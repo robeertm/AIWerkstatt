@@ -126,13 +126,11 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 
 **On a phone**
 
-<p align="center"><img src="docs/screenshots/03-project-phone.png" alt="Project view on a phone (390 px wide): provider, model and effort fields fit the card" width="300"></p>
+<p align="center"><img src="docs/screenshots/03-project-phone.png" alt="Project view on a phone (390 px wide): provider, model and effort fields share one width inside the card" width="300"></p>
 
-<p align="center"><img src="docs/screenshots/12-task-model-phone.png" alt="New task form on a phone with the Model field inside the card" width="300"></p>
+<p align="center"><img src="docs/screenshots/12-task-model-phone.png" alt="New task form on a phone (cropped to the form) with the Model field inside the card" width="300"></p>
 
-<p align="center"><img src="docs/screenshots/10-publish-phone.png" alt="Publish panel on a phone" width="300"></p>
-
-<p align="center"><img src="docs/screenshots/13-activity-phone.png" alt="Project view with the activity ticker on a phone" width="300"></p>
+<p align="center"><img src="docs/screenshots/10-publish-phone.png" alt="Publish panel on a phone (cropped to the panel)" width="300"></p>
 
 ## ✨ Why AIWerkstatt
 
