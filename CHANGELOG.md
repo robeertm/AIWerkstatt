@@ -41,6 +41,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed — phone layout found by the new check
 - Phone widths (<= 560 px): buttons, chips and inputs are at least 44 px tall, and an odd last pool tile spans the row instead of standing alone.
 - Tests with fixture pages (`backend/tests/fixtures/layout_*.html`), `docs/layout-check.md`, README section.
+### Fixed — select overflow on phones
+- Phone layout: `<select>` fields (task model, project provider/model/effort) are never wider than the row or card they sit in, so long option labels no longer push the card past the 390 px screen edge.
+
+### Added — phone screenshots
+- README shows four phone screenshots (one per row) rendered with the screenshot tool's phone mode, which now passes its overflow check.
 
 ## 0.49.1 — 2026-11-28
 ### Added — test gaps closed for modules with outward effect

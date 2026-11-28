@@ -124,6 +124,16 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 
 <p align="center"><img src="docs/screenshots/01-login.png" alt="PIN login screen" width="640"></p>
 
+**On a phone**
+
+<p align="center"><img src="docs/screenshots/03-project-phone.png" alt="Project view on a phone (390 px wide): provider, model and effort fields fit the card" width="300"></p>
+
+<p align="center"><img src="docs/screenshots/12-task-model-phone.png" alt="New task form on a phone with the Model field inside the card" width="300"></p>
+
+<p align="center"><img src="docs/screenshots/10-publish-phone.png" alt="Publish panel on a phone" width="300"></p>
+
+<p align="center"><img src="docs/screenshots/13-activity-phone.png" alt="Project view with the activity ticker on a phone" width="300"></p>
+
 ## ✨ Why AIWerkstatt
 
 - **🖱️ One-click install.** Download the release zip, unzip, and **double-click the launcher for your OS** — it builds everything, starts it, and opens your browser. No command line. (Prefer the terminal? `docker compose up -d --build` still works.) Windows, macOS, Linux.
