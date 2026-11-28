@@ -68,6 +68,7 @@ button { font: inherit; }
 .proj .top { display: flex; align-items: center; gap: .6rem; }
 .emoji { font-size: 1.7rem; }
 .row { display: flex; align-items: center; gap: .6rem; }
+.row > select.input { min-width: 0; }
 .between { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .stack { display: flex; flex-direction: column; gap: .8rem; }
 
@@ -86,6 +87,8 @@ select.input {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%239aa3c4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right .85rem center; background-size: 12px 8px;
 }
+/* never wider than the row/card it sits in (long option labels on a phone) */
+select.input { min-width: 0; max-width: 100%; }
 select.input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 select.input option { background: var(--surface); color: var(--text); }
 label.lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
