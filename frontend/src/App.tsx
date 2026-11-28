@@ -195,7 +195,7 @@ function FileBrowser({ id, name, onClose }: { id: string; name: string; onClose:
 // ---------- Live link ----------
 function LiveLink({ project, building }: { project: { live_port: number | null; live_ready: boolean }; building: boolean }) {
   const url = api.liveUrl(project.live_port)
-  if (project.live_ready && url) return <a className="btn primary" href={url} target="_blank" rel="noreferrer">▶ Open live</a>
+  if (project.live_ready && url) return <a className="btn primary" style={{ whiteSpace: 'nowrap' }} href={url} target="_blank" rel="noreferrer">▶ Open live</a>
   if (building) return <span className="chip" style={{ color: 'var(--warn)' }}><Working color="var(--warn)" /> building…</span>
   return <span className="chip muted">preview appears after the first build</span>
 }
@@ -590,7 +590,7 @@ function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmi
         <div className="card pad stack" style={{ marginBottom: '1rem' }}>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <label className="lbl">Provider</label>
-            <select className="input" style={{ width: 'auto' }} value={project.provider}
+            <select className="input sel-auto" value={project.provider}
               onChange={(e) => { const p = providers.find((x) => x.id === e.target.value); changeSettings(e.target.value, p?.default_model || '', '') }}>
               {providers.filter((p) => p.id !== 'demo' || p.available || p.id === project.provider)
                 .map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.label}{p.connected ? '' : ' (not connected)'}</option>)}
@@ -598,14 +598,14 @@ function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmi
             {spec && spec.models.length > 1 && (
               <>
                 <label className="lbl">Model</label>
-                <select className="input" style={{ width: 'auto' }} value={project.model} onChange={(e) => changeSettings(project.provider, e.target.value, project.effort)}>
+                <select className="input sel-auto" value={project.model} onChange={(e) => changeSettings(project.provider, e.target.value, project.effort)}>
                   {spec.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
               </>
             )}
             {/* On 🤖 Auto the AI picks the intensity per task → hide the effort control. */}
             {spec && spec.efforts.length > 0 && project.model !== 'auto' && (
-              <select className="input" style={{ width: 'auto' }} value={project.effort} onChange={(e) => changeSettings(project.provider, project.model, e.target.value)}>
+              <select className="input sel-auto" value={project.effort} onChange={(e) => changeSettings(project.provider, project.model, e.target.value)}>
                 <option value="">default effort</option>
                 {spec.efforts.map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
