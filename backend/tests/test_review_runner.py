@@ -515,6 +515,19 @@ class Finding(Base):
             self.assertIsNone(f)
             self.assertIn(msg, err)
 
+    def test_green_with_open_layout_findings_needs_reason(self):
+        f, err = rj.check_finding({"decision": "green", "layout": "LAYOUT: checked 390/1512 light/dark, findings 2 (half_row 2)"})
+        self.assertIsNone(f)
+        self.assertIn("LAYOUT line reports 2", err)
+        f, err = rj.check_finding({"decision": "green", "layout": "LAYOUT: checked 390/1512 light/dark, findings 2 (half_row 2)",
+                                   "override_reason": "single card is intended in this view"})
+        self.assertIsNone(err)
+        f, err = rj.check_finding({"decision": "green", "layout": "LAYOUT: checked 390/1512 light/dark, findings 0 (-)"})
+        self.assertIsNone(err)
+        f, err = rj.check_finding({"decision": "rework", "layout": "LAYOUT: checked 390 light, findings 3 (x 3)",
+                                   "findings": [{"expected": "e"}]})
+        self.assertIsNone(err)
+
     def test_green_with_red_steps_needs_reason(self):
         jid = self.ran(statuses=("green", "red"))
         j, err = rj.record_finding(jid, {"decision": "green"}, "rev", store_dir=self.data)

@@ -152,6 +152,9 @@ Files below `data/review/jobs/`: `<job>.json` (hand-off, written once), `<job>.r
   are optional; `severity` is `critical`, `high`, `medium` (default) or `low`. At most 50 findings; long texts are cut.
 - **Green although a step is not green** needs `override_reason` (at least 15 characters), for example a flaky test that passed on
   a rerun. The runner measures; the reviewer decides, and says why.
+- **Layout duty:** a finding about anything visible carries the `layout` line printed by
+  [`scripts/layout_check.py`](layout-check.md). **Green while that line reports open findings** (`findings n`, n > 0) needs
+  `override_reason` as well; rework is always accepted.
 - The stored finding carries `by`, `time`, `job` and `commit`. `review_jobs.rework_text()` renders it as plain text for the builder.
 
 ## Differences to the private original

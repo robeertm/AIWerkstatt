@@ -397,6 +397,13 @@ def check_finding(data, run=None):
     if decision == "rework" and not clean:
         return None, "rework needs at least one finding"
     override = str(data.get("override_reason") or "").strip()[:500]
+    layout_line = str(data.get("layout") or "")[:400]
+    if decision == "green":
+        # layout duty: a LAYOUT line (scripts/layout_check.py) with open findings does not go green without a reason
+        m = re.search(r"findings\s+(\d+)", layout_line)
+        if m and int(m.group(1)) > 0 and len(override) < OVERRIDE_MIN:
+            return None, ("green although the LAYOUT line reports %s open finding(s) needs override_reason (at least %d characters)"
+                          % (m.group(1), OVERRIDE_MIN))
     if decision == "green" and run is not None:
         red = [s for s in (run.get("steps") or []) if s.get("status") != "green"]
         if red and len(override) < OVERRIDE_MIN:

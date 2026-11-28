@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format is based on
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added — layout check and layout duty
+- `scripts/layout_check.py`: measures card rows (uneven bottoms, misaligned edges, half rows, holes), duplicates, clipped text,
+  text beyond its card, page overflow, tap targets (phone widths) and raw identifiers; Chromium/WebKit/Firefox, any widths,
+  light and dark. Parameters instead of constants (`--tap-min`, `--row-tolerance`, `--max-per-kind`), justified exceptions only
+  (`data-layout-ok` or an exceptions file with a reason), report `layout_findings.json` plus the `LAYOUT:` line. Playwright is
+  optional; a clear message and exit 2 if it is missing.
+- Review finding: a green decision whose `layout` line reports open findings now needs `override_reason`.
+### Fixed — phone layout found by the new check
+- Phone widths (<= 560 px): buttons, chips and inputs are at least 44 px tall, and an odd last pool tile spans the row instead of standing alone.
+- Tests with fixture pages (`backend/tests/fixtures/layout_*.html`), `docs/layout-check.md`, README section.
 
 ## 0.49.1 — 2026-11-28
 ### Added — test gaps closed for modules with outward effect

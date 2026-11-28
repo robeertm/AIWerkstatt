@@ -310,6 +310,13 @@ containers (no credentials, no network unless a target allows it), with limits p
 commit, and a reviewer records green or rework in a fixed finding format. Off by default (off / probe / on). See
 [docs/review-runner.md](docs/review-runner.md).
 
+### 📐 Layout check
+
+`scripts/layout_check.py` measures what the eye catches first: card rows whose bottoms or edges do not line up, holes in a
+grid, lonely half rows, clipped text, duplicates, raw identifiers and tap targets under 44 px. It runs in Chromium and WebKit,
+at several widths, light and dark, and prints one `LAYOUT:` line for the review finding. Playwright is an optional dependency;
+without it the script says how to install it. See [docs/layout-check.md](docs/layout-check.md).
+
 ### ✅ Release check
 
 After each release, a standard-library script checks that the **published** release contains every deliverable the project

@@ -240,3 +240,11 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
   .qmain { flex-basis: calc(100% - 2.6rem); }
   .qbtns { flex-basis: 100%; justify-content: flex-end; }
 }
+
+/* Layout duty (phone): tap targets of at least 44 px, no lonely half row in the pool tiles */
+@media (max-width: 560px) {
+  .btn, .chip, .input, select.input { min-height: 44px; }
+  .chip { min-width: 44px; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; }
+  .pooltiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
