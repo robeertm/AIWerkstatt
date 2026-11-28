@@ -42,6 +42,9 @@ MAX_CMD = 2000
 MAX_FINDINGS = 50
 OVERRIDE_MIN = 15
 PROBE_MAX_DEFAULT = 2
+REVIEWERS = ("agent", "manual")
+REVIEW_SLOTS_MAX = 8
+ROUNDS_MAX_DEFAULT = 3
 DEFAULT_TARGETS = {
     # isolated: no network at all — unit tests, linters, builds with vendored dependencies
     "local": {"limit": 1, "network": "none"},
@@ -106,27 +109,82 @@ def _env_mode():
     return m if m in MODES else "off"
 
 
+def _env_int(name, default, lo, hi):
+    try:
+        v = int(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+    return v if lo <= v <= hi else default
+
+
+def _defaults():
+    """Part 2 settings and their environment defaults (reviewer slots, round limit, who reviews)."""
+    reviewer = os.environ.get("AIWERKSTATT_REVIEWER", "agent").strip().lower()
+    return {"review_slots": _env_int("AIWERKSTATT_REVIEW_SLOTS", 1, 0, REVIEW_SLOTS_MAX),
+            "rounds_max": _env_int("AIWERKSTATT_REVIEW_ROUNDS_MAX", ROUNDS_MAX_DEFAULT, 1, 10),
+            "reviewer": reviewer if reviewer in REVIEWERS else "agent",
+            "reviewer_model": os.environ.get("AIWERKSTATT_REVIEWER_MODEL", "").strip()[:80],
+            "reviewer_effort": os.environ.get("AIWERKSTATT_REVIEWER_EFFORT", "").strip()[:40]}
+
+
+def _clean_settings(d, base):
+    """Validate the part 2 settings of ``d`` on top of ``base``. -> (settings, error)."""
+    out = dict(base)
+    for key, lo, hi in (("review_slots", 0, REVIEW_SLOTS_MAX), ("rounds_max", 1, 10)):
+        if d.get(key) in (None, ""):
+            continue
+        v = d[key]
+        if isinstance(v, bool):
+            return None, "%s must be a whole number" % key
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            return None, "%s must be a whole number" % key
+        if not lo <= v <= hi:
+            return None, "%s must be between %d and %d" % (key, lo, hi)
+        out[key] = v
+    if d.get("reviewer") not in (None, ""):
+        r = str(d["reviewer"]).strip().lower()
+        if r not in REVIEWERS:
+            return None, "reviewer must be one of: %s" % ", ".join(REVIEWERS)
+        out["reviewer"] = r
+    for key, n in (("reviewer_model", 80), ("reviewer_effort", 40)):
+        if key in d and d[key] is not None:
+            v = str(d[key]).strip()
+            if v and not re.match(r"^[A-Za-z0-9._:/-]{1,%d}$" % n, v):
+                return None, "%s: letters, digits and . _ : / - only" % key
+            out[key] = v
+    return out, None
+
+
 def load_mode(data=None):
     """Current setting. A missing or broken file means the environment default (``off`` unless set)."""
     d = read_json(mode_file(data))
     out = {"format": FORMAT_MODE, "mode": _env_mode(), "probe_max": PROBE_MAX_DEFAULT, "since": None, "by": None,
            "source": "environment"}
+    out.update(_defaults())
     if isinstance(d, dict) and d.get("mode") in MODES:
         out.update(mode=d["mode"], since=d.get("since"), by=d.get("by"), source="file")
         try:
             out["probe_max"] = max(1, min(20, int(d.get("probe_max") or PROBE_MAX_DEFAULT)))
         except (TypeError, ValueError):
             pass
+        clean, err = _clean_settings(d, out)
+        if not err:
+            out.update(clean)
     out["stopped"] = os.path.exists(stop_file(data))
     return out
 
 
-def set_mode(mode, by, probe_max=None, reason="", data=None, now=None):
-    """Write the switch (only the API calls this) and log one JSON line. -> (setting, error)."""
-    mode = str(mode or "").strip().lower()
+def set_mode(mode, by, probe_max=None, reason="", data=None, now=None, settings=None):
+    """Write the switch (only the API calls this) and log one JSON line. -> (setting, error).
+
+    ``mode`` empty keeps the current mode (to change only the part 2 ``settings``: review_slots, rounds_max, reviewer,
+    reviewer_model, reviewer_effort)."""
+    cur = load_mode(data)
+    mode = str(mode or "").strip().lower() or cur["mode"]
     if mode not in MODES:
         return None, "mode must be one of: %s" % ", ".join(MODES)
-    cur = load_mode(data)
     pm = cur["probe_max"]
     if probe_max not in (None, ""):
         try:
@@ -135,13 +193,19 @@ def set_mode(mode, by, probe_max=None, reason="", data=None, now=None):
             return None, "probe_max must be a number"
         if not 1 <= pm <= 20:
             return None, "probe_max must be between 1 and 20"
+    extra, err = _clean_settings(settings or {}, {k: cur[k] for k in _defaults()})
+    if err:
+        return None, err
     now = int(now or time.time())
     rec = {"format": FORMAT_MODE, "mode": mode, "probe_max": pm, "since": now, "by": str(by or "")[:80]}
+    rec.update(extra)
     write_json(mode_file(data), rec)
     os.makedirs(base_dir(data), exist_ok=True)
+    line = {"time": now, "by": rec["by"], "from": cur["mode"], "to": mode, "probe_max": pm,
+            "reason": str(reason or "")[:300]}
+    line.update({k: v for k, v in extra.items() if cur.get(k) != v})
     with open(mode_log(data), "a", encoding="utf-8") as f:
-        f.write(json.dumps({"time": now, "by": rec["by"], "from": cur["mode"], "to": mode, "probe_max": pm,
-                            "reason": str(reason or "")[:300]}, ensure_ascii=False) + "\n")
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
     return load_mode(data), None
 
 
@@ -336,6 +400,22 @@ def hand_over(req, project, by, targets=None, data=None, now=None):
     return read_job(jid, data), True, None
 
 
+def update_run(jid, fn, data=None):
+    """Read-modify-write of a job's run state under the hand-off lock (the flow and a concurrent hand-off never
+    overwrite each other). ``fn(run)`` changes the dict in place; it returns False to skip the write.
+    -> the combined job after the change, or None when the job does not exist."""
+    os.makedirs(jobs_dir(data), exist_ok=True)
+    with _LOCK, open(os.path.join(jobs_dir(data), ".handover.lock"), "a") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        j = read_job(jid, data)
+        if not j:
+            return None
+        run = dict(j.get("run") or {})
+        if fn(run) is not False:
+            write_run(jid, run, data)
+    return read_job(jid, data)
+
+
 def cancel(jid, by, reason="", data=None, now=None):
     """-> (job, error). Only open jobs can be cancelled; a running step is ended by the runner on its next tick."""
     j = read_job(jid, data)
@@ -498,7 +578,10 @@ def public_job(j, tail=None):
             "run": {"status": run.get("status"), "start": run.get("start"), "end": run.get("end"),
                     "green": run.get("green"), "prepared": run.get("prepared"), "steps": steps,
                     "cancel_reason": run.get("cancel_reason"), "source_error": run.get("source_error")},
-            "finding": j.get("finding")}
+            "finding": j.get("finding"),
+            # part 2: who reviews, what happened after the decision (rework task, escalation, deploy)
+            "reviewer": run.get("reviewer"), "after": run.get("after"), "rework_task": run.get("rework_task"),
+            "escalated": run.get("escalated"), "deployed": run.get("deployed")}
 
 
 def counts(jobs):

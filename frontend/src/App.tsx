@@ -3,6 +3,7 @@ import type {
   Me, User, Provider, Project, ThreadSummary, ThreadDetail, FileEntry, FileListing,
   UsageSummary, LimitStatus, UpdateInfo, GithubStatus, ActivityItem, ScanResult, PublishStatus,
   LiveEntry, LiveFeed, PlanLimit, PoolRun, PoolSnapshot, QueueAction, QueueRow, TestRunnerLoad,
+  FlowItem, FlowStage, ReviewFlow,
 } from './types'
 import * as api from './api'
 import { focusInField, hasDraft, loopGuard, reloadAllowed } from './updateReload'
@@ -499,6 +500,7 @@ function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; accent: str
           if (e.type === 'stopped') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--bad)' }}>⏹️ {e.text}</div>
           if (e.type === 'limited') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--warn)' }}>⏸️ {e.text}</div>
           if (e.type === 'hung') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--warn)' }}>{e.text}</div>
+          if (e.type === 'review') return <div key={e.id} className="bub b-sys b-review" data-testid="review-event">{e.text}</div>
           return <div key={e.id}><div className="b-label">🤖 Agent</div><div className="bub b-agent">{e.text}</div></div>
         })}
         {working && <div className="bub b-agent"><Working color={STATUS[t.status].color} /> <span className="muted">Agent {STATUS[t.status].label}…</span></div>}
@@ -793,7 +795,15 @@ function PoolStrip({ names }: { names: Record<string, string> }) {
   if (!pool) return null
   const active = pool.active == null ? pool.max : pool.active
   const slots = pool.max > 0 ? pool.max : Math.max(pool.busy, 5)
-  const tiles = Array.from({ length: Math.max(slots, pool.busy) }, (_, i) => pool.runs[i] || null)
+  // build/review split, part 2: the last `review_slots` active slots belong to reviewers (0 = one shared pool)
+  const rs = Math.max(0, Math.min(pool.review_slots || 0, Math.max(0, active - 1)))
+  const reviewRuns = rs > 0 ? pool.runs.filter((r) => r.role === 'review') : []
+  const buildRuns = rs > 0 ? pool.runs.filter((r) => r.role !== 'review') : pool.runs
+  type Tile = { run: PoolRun | null; kind: 'build' | 'review' | 'off' }
+  const fill = (runs: PoolRun[], n: number, kind: 'build' | 'review'): Tile[] =>
+    Array.from({ length: Math.max(n, runs.length) }, (_, i) => ({ run: runs[i] || null, kind }))
+  const tiles: Tile[] = [...fill(buildRuns, Math.max(0, active - rs), 'build'), ...fill(reviewRuns, rs, 'review'),
+    ...Array.from({ length: Math.max(0, slots - active) }, () => ({ run: null, kind: 'off' as const }))]
   return (
     <div className="card pad poolstrip" style={{ marginBottom: '1.2rem' }}>
       <div className="row" style={{ flexWrap: 'wrap', gap: '.5rem' }}>
@@ -801,6 +811,7 @@ function PoolStrip({ names }: { names: Record<string, string> }) {
         <span className="chip" style={{ cursor: 'default', color: pool.busy ? 'var(--warn)' : 'var(--muted)' }}>
           {pool.max > 0 ? `${pool.busy}/${pool.max}` : pool.busy} busy</span>
         {pool.waiting > 0 && <span className="chip" style={{ cursor: 'default', color: 'var(--muted)' }}>{pool.waiting} waiting</span>}
+        {rs > 0 && <span className="chip" style={{ cursor: 'default', color: 'var(--review)' }} data-testid="review-slots-chip">🔍 {rs} for review</span>}
       </div>
       {pool.configurable && pool.max > 0 && (
         <div className="slotbar" data-testid="slotbar">
@@ -815,8 +826,8 @@ function PoolStrip({ names }: { names: Record<string, string> }) {
         </div>
       )}
       <div className="pooltiles">
-        {tiles.map((r, i) => r ? (
-          <div key={r.project} className={`pooltile busy${r.api_error ? ' apierr' : ''}`}
+        {tiles.map(({ run: r, kind }, i) => r ? (
+          <div key={r.project} className={`pooltile busy${r.api_error ? ' apierr' : ''}${kind === 'review' ? ' review' : ''}`}
                title={r.api_error ? `${r.title} — API error${r.api_error.reason ? ` (${r.api_error.reason})` : ''}` : r.title}>
             <div className="pt-name">{names[r.project] || r.project}</div>
             {/* An API error replaces the step line: short head, the time on its own line (never cut off) */}
@@ -828,7 +839,8 @@ function PoolStrip({ names }: { names: Record<string, string> }) {
             <EtaBlock r={r} />
           </div>
         ) : (
-          <div key={'free' + i} className={`pooltile free${i >= active ? ' off' : ''}`}><div className="pt-name">{i >= active ? 'switched off' : 'free'}</div></div>
+          <div key={'free' + i} className={`pooltile free${kind === 'off' ? ' off' : ''}${kind === 'review' ? ' review' : ''}`}>
+            <div className="pt-name">{kind === 'off' ? 'switched off' : kind === 'review' ? 'free · review' : 'free'}</div></div>
         ))}
       </div>
       {pool.waiting_reason && <div className="muted" style={{ fontSize: '.75rem', marginTop: '.5rem' }} data-testid="waiting-reason">⏸ {pool.waiting_reason}</div>}
@@ -850,8 +862,116 @@ function PoolStrip({ names }: { names: Record<string, string> }) {
   )
 }
 
+// ---------- Build → review flow (admins; build/review split, part 2) ----------
+const FLOW_STAGES: { id: FlowStage; label: string; hint: string }[] = [
+  { id: 'plan', label: 'Plan', hint: 'waiting in the queue' },
+  { id: 'build', label: 'Build', hint: 'a builder is working' },
+  { id: 'review', label: 'Review', hint: 'checks and reviewer' },
+  { id: 'rework', label: 'Rework', hint: 'back to the builder' },
+  { id: 'release', label: 'Release', hint: 'green, not live yet' },
+  { id: 'live', label: 'Live', hint: 'deployed after green' },
+]
+const STAGE_LABEL: Record<FlowStage, string> = { plan: 'Plan', build: 'Build', review: 'Review', rework: 'Rework', release: 'Release', live: 'Live', escalated: 'Escalated' }
+function sinceText(ts: number | null): string {
+  if (!ts) return ''
+  const m = Math.max(0, Math.floor((Date.now() / 1000 - ts) / 60))
+  return m < 1 ? 'since <1 min' : m < 60 ? `since ${m} min` : m < 1440 ? `since ${Math.floor(m / 60)} h ${m % 60} min` : `since ${Math.floor(m / 1440)} d`
+}
+function flowDetail(it: FlowItem): string {
+  const parts: string[] = []
+  if (it.round) parts.push(`round ${it.round} of ${it.rounds_max}`)
+  if (it.stage === 'review') {
+    parts.push(it.job_phase === 'waiting_runner' ? 'checks waiting' : it.job_phase === 'running' ? 'checks running'
+      : it.job_phase === 'in_review' ? 'reviewer deciding' : it.checks_green ? 'checks green, reviewer next' : 'checks red, reviewer next')
+  } else if (it.stage === 'rework') {
+    parts.push(`${it.findings} finding${it.findings === 1 ? '' : 's'}`)
+    parts.push(it.working ? 'builder fixing' : 'waiting for the builder')
+  } else if (it.stage === 'release') parts.push(it.release && it.release !== 'none' ? `release: ${it.release}` : 'ready to release')
+  else if (it.stage === 'escalated') parts.push('a human decides')
+  const s = sinceText(it.since)
+  if (s) parts.push(s)
+  return parts.join(' · ')
+}
+// Polls only while the tab is visible; hidden while the switch is off and nothing is in the flow.
+function FlowCard({ names, onOpenThread }: { names: Record<string, string>; onOpenThread: (tid: number) => void }) {
+  const [flow, setFlow] = useState<ReviewFlow | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(() => {
+    if (document.visibilityState !== 'visible') return
+    api.getReviewFlow().then(setFlow).catch(() => {})
+  }, [])
+  useEffect(() => {
+    load(); const t = setInterval(load, 8000)
+    document.addEventListener('visibilitychange', load)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', load) }
+  }, [load])
+  if (!flow || !Array.isArray(flow.items)) return null
+  const jobsTotal = Object.values(flow.jobs || {}).reduce((a, b) => a + b, 0)
+  if (flow.mode === 'off' && !flow.items.length && !jobsTotal) return null
+  const max = flow.slots?.active ?? flow.slots?.max ?? 0
+  const pickSlots = (n: number) => {
+    if (busy) return
+    setBusy(true); setErr(null)
+    api.setReviewSettings({ review_slots: n }).then(load).catch((e) => setErr(String(e?.message || e))).finally(() => setBusy(false))
+  }
+  const escalated = flow.items.filter((it) => it.stage === 'escalated')
+  const shown = flow.items.slice(0, 8)
+  return (
+    <div className="card pad flowcard" data-testid="flow-card">
+      <div className="row" style={{ flexWrap: 'wrap', gap: '.5rem' }}>
+        <b>🔀 Build → review flow</b>
+        <span className="chip" style={{ cursor: 'default', color: flow.mode === 'off' ? 'var(--muted)' : 'var(--good)' }}>
+          {flow.mode === 'off' ? 'switch off' : flow.mode === 'probe' ? 'probe' : 'on'}</span>
+        <span className="muted flow-sub">rework up to {flow.settings.rounds_max} rounds, then a human decides</span>
+      </div>
+      <div className="flowstages" role="list">
+        {FLOW_STAGES.map((st) => (
+          <div key={st.id} className={`flowstage st-${st.id}${flow.counts[st.id] ? ' has' : ''}`} role="listitem" data-testid={`flow-stage-${st.id}`}>
+            <span className="fs-label">{st.label}</span>
+            <span className="fs-count">{flow.counts[st.id] || 0}</span>
+            <span className="fs-hint">{st.hint}</span>
+          </div>
+        ))}
+      </div>
+      {escalated.length > 0 && (
+        <div className="flow-alert" role="alert" data-testid="flow-escalated">🛑 {escalated.length} escalated after {flow.settings.rounds_max} rounds — a human decides</div>
+      )}
+      {shown.length > 0 && (
+        <ul className="flowlist">
+          {shown.map((it) => (
+            <li key={it.thread_id}>
+              <button type="button" className="flowrow" onClick={() => onOpenThread(it.thread_id)} data-testid="flow-row">
+                <span className={`flowchip st-${it.stage}`}>{STAGE_LABEL[it.stage]}</span>
+                <span className="fr-main">
+                  <span className="fr-title">{(it.project && names[it.project]) || 'Project'}{it.title ? ` — ${it.title}` : ''}</span>
+                  <span className="fr-meta muted">{flowDetail(it) || '\u00a0'}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!shown.length && <div className="muted" style={{ fontSize: '.8rem' }}>Nothing in the flow right now. Builders hand over with a commit and checks; the review decides.</div>}
+      {max > 1 && (
+        <div className="slotbar" data-testid="review-slotbar" style={{ margin: 0 }}>
+          <span className="slotbar-label">Reviewer slots</span>
+          <div className="slotbar-pick" role="group" aria-label="Reviewer slots">
+            {Array.from({ length: Math.min(4, max - 1) + 1 }, (_, n) => (
+              <button key={n} type="button" className={`slotbtn${n === flow.settings.review_slots ? ' on' : ''}`} disabled={busy}
+                      aria-pressed={n === flow.settings.review_slots} onClick={() => n !== flow.settings.review_slots && pickSlots(n)}>{n}</button>
+            ))}
+          </div>
+          <span className="muted" style={{ fontSize: '.75rem' }}>{flow.mode === 'off' ? 'used once the switch is on' : `of ${max} active slots`}</span>
+          {err && <span className="slotbar-err">{err}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ---------- Gallery ----------
-function Gallery({ onOpen, isAdmin }: { onOpen: (id: string) => void; isAdmin: boolean }) {
+function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string) => void; onOpenThread: (tid: number) => void; isAdmin: boolean }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
   const [creating, setCreating] = useState(false)
@@ -887,6 +1007,7 @@ function Gallery({ onOpen, isAdmin }: { onOpen: (id: string) => void; isAdmin: b
   return (
     <div className="wrap fadein">
       {isAdmin && <PoolStrip names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} />}
+      {isAdmin && <FlowCard names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} onOpenThread={onOpenThread} />}
       <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ New project</button>
       {creating && (
         <div className="card pad stack" style={{ marginBottom: '1.2rem' }}>
@@ -1545,7 +1666,8 @@ export default function App() {
       {isAdmin && <UpdateBanner />}
       <AutoReload />
       <LimitBanner />
-      {view.v === 'gallery' && <Gallery isAdmin={isAdmin} onOpen={(id) => setView({ v: 'project', id })} />}
+      {view.v === 'gallery' && <Gallery isAdmin={isAdmin} onOpen={(id) => setView({ v: 'project', id })}
+        onOpenThread={(tid) => setView({ v: 'thread', tid, accent: '#7c6cf0' })} />}
       {view.v === 'project' && <ProjectView id={view.id} isAdmin={isAdmin} onBack={() => setView({ v: 'gallery' })}
         onOpenThread={(tid) => setView({ v: 'thread', tid, accent: '#7c6cf0' })} />}
       {view.v === 'thread' && <ThreadView tid={view.tid} accent={view.accent} isAdmin={isAdmin} onBack={() => { const cur = view; setView({ v: 'gallery' }); void cur }} />}

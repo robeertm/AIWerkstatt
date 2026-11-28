@@ -53,6 +53,12 @@ class WorkerPool(unittest.TestCase):
         os.makedirs(orchestrator.TASK_QUEUE)
         self.old = orchestrator.MAX_PARALLEL_RUNS
         orchestrator.MAX_PARALLEL_RUNS = 5
+        # the test modules share one data folder: a review switch left "on" by another module would reserve a reviewer
+        # slot (build/review split, part 2); this module tests the plain pool
+        try:
+            os.remove(orchestrator.review_jobs.mode_file())
+        except OSError:
+            pass
 
     def tearDown(self):
         orchestrator.MAX_PARALLEL_RUNS = self.old

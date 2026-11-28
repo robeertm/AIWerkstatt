@@ -76,6 +76,10 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 
 <p align="center"><img src="docs/screenshots/15-queue-priority.png" alt="The Queue list of the Agents at work strip: waiting orders in start order, one marked urgent, buttons for urgent, next, up and down" width="640"></p>
 
+**Build → review flow** — builders hand over and are free at once, reviewers have their own slot, rework goes back to the same builder session
+
+<p align="center"><img src="docs/screenshots/16-review-flow.png" alt="Agents at work with one slot reserved for a reviewer, and the Build to review flow card: counts for plan, build, review, rework, release and live, one row per task with its stage, round and state, and the reviewer slot switch" width="640"></p>
+
 **Inside a project**
 
 <p align="center"><img src="docs/screenshots/03-project.png" alt="Project view with per-project provider and model" width="640"></p>
@@ -303,12 +307,14 @@ Heavy test suites can run on a second machine through a forced-command SSH key, 
 at 2 runs at once, with the machine's load shown in the admin overview. Standard library only, off unless
 configured. See [docs/test-runner.md](docs/test-runner.md).
 
-### 🔍 AI-free review runner
+### 🔍 Build/review split
 
-Builders hand over a commit and its check commands and are free at once; the review runner runs the checks in throwaway
-containers (no credentials, no network unless a target allows it), with limits per target and green results reused per
-commit, and a reviewer records green or rework in a fixed finding format. Off by default (off / probe / on). See
-[docs/review-runner.md](docs/review-runner.md).
+Builders hand over a commit and its check commands and are free at once; the AI-free review runner runs the checks in
+throwaway containers (no credentials, no network unless a target allows it), with limits per target and green results reused
+per commit. A reviewer agent then starts in its own slot class and records green or rework in a fixed finding format. Green
+can deploy; rework goes back to the **same** parked builder session, ahead of normal work; after 3 rounds (configurable) a
+human decides. A flow card and `GET /api/review/flow` show every task on its way from plan to live. Off by default
+(off / probe / on). See [docs/review-runner.md](docs/review-runner.md).
 
 ### 📐 Layout check
 

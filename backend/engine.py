@@ -191,13 +191,15 @@ def _resolve_model(project, kind, text, log=True, req_model=None, req_effort=Non
 
 
 def _drop_descriptor(task_id, project, thread_id, kind, text, session_id="", log=True,
-                     req_model=None, req_effort=None):
+                     req_model=None, req_effort=None, urgent=False):
     os.makedirs(TASK_QUEUE, exist_ok=True)
     provider, model, effort, extra = _resolve_model(project, kind, text, log=log,
                                                     req_model=req_model, req_effort=req_effort)
     d = {"id": task_id, "slug": project["id"], "thread_id": thread_id, "repo": "",
          "kind": kind, "text": text, "provider": provider,
          "model": model, "effort": effort, "session_id": session_id or "", **extra}
+    if urgent:
+        d["urgent"] = True          # queue_priority reads it (a rework from the review starts before normal work)
     p = os.path.join(TASK_QUEUE, "%d.json" % task_id)
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -233,9 +235,11 @@ def create_thread(project, title, body, author, model=None, effort=None, origin=
     return {"thread_id": thread_id}
 
 
-def create_comment(project, thread_id, text, author, model=None, effort=None, origin=None):
+def create_comment(project, thread_id, text, author, model=None, effort=None, origin=None, urgent=False):
     """A follow-up. ``origin`` ("api:<service>", from the token only) is recorded on the task;
-    whether the thread is restricted depends on the thread, never on who follows up."""
+    whether the thread is restricted depends on the thread, never on who follows up. It resumes the
+    thread's parked session (``session_id``). ``urgent`` puts it before normal orders in the queue
+    (rework from the review). Returns the task id."""
     req_m, req_e = _clean_override(project["provider"], model, effort)
     th = db.query_one("SELECT * FROM threads WHERE id=?", (thread_id,))
     if not th:
@@ -248,7 +252,19 @@ def create_comment(project, thread_id, text, author, model=None, effort=None, or
     task_id = cur.lastrowid
     _add_event(thread_id, task_id, "user", text.strip(), author)
     _drop_descriptor(task_id, project, thread_id, "followup", text.strip(), th["session_id"] or "",
-                     req_model=req_m, req_effort=req_e)
+                     req_model=req_m, req_effort=req_e, urgent=urgent)
+    return task_id
+
+
+def add_review_event(thread_id, text):
+    """A line of the build/review flow in a task's timeline (type ``review``)."""
+    _add_event(thread_id, None, "review", text, "Review")
+
+
+def thread_task_text(thread_id):
+    """The task of a thread: its first user message (what a reviewer judges the change against)."""
+    row = db.query_one("SELECT text FROM events WHERE thread_id=? AND type='user' ORDER BY id LIMIT 1", (thread_id,))
+    return (row["text"] if row else "") or ""
 
 
 def thread_is_open(thread_id):

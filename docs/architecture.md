@@ -111,7 +111,9 @@ credentials, the task queue.
 The optional [review runner](review-runner.md) adds one short-lived volume per review
 job (`aiwerkstatt-review-<job>`): a sandboxed prepare container extracts the handed-over
 commit from `workspaces` (mounted read-only) into it, the check containers mount only that
-volume, and it is removed when the job ends.
+volume, and it is removed when the job ends. Part 2 of the build/review split adds no volume: builder
+and reviewer agents exchange two small JSON files in the project workspace (`.aiwerkstatt/`), and
+reviewer agents run as ordinary tasks in their own slot class of the worker pool.
 
 ### Why named volumes, not bind mounts
 

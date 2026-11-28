@@ -287,6 +287,15 @@ with less than an agent run has:
 - **No total limit, but limits per target**, an output-silence and a maximum-runtime stop per step, and removal of containers and
   the job volume when the job ends.
 - The mode switch is admin-only (signed-in), the emergency stop is a file in the data volume.
+- **Hand-off and finding files (part 2).** A builder agent hands over by writing `.aiwerkstatt/handoff.json` into its workspace,
+  a reviewer agent writes `.aiwerkstatt/review-finding.json`. The workspace belongs to the agent, so the web app opens these with
+  directory file descriptors and `O_NOFOLLOW` (a symlinked folder or file is refused), reads only a regular file of at most
+  64 KB, parses it as JSON and removes it. A builder's check commands therefore come from the agent itself; they run in the same
+  credential-free step containers as above, never in the agent's own run container and never in the web container.
+- **Reviewer agents** are ordinary tasks of the project (same provider credentials and workspace as any task); they get no API
+  token. Their decision only counts through the finding format, and a green decision deploys only when the hand-off asked for it
+  (`release: deploy`) and no restricted task holds the project. An optional notify command (`AIWERKSTATT_REVIEW_NOTIFY`) receives
+  the escalation text on stdin, never as an argument.
 
 ## Honest residual risk
 

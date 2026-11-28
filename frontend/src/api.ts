@@ -84,6 +84,9 @@ export const setQueuePriority = (thread: number, action: import('./types').Queue
   req(`/api/queue/${thread}/priority`, 'POST', position == null ? { action } : { action, position })
     .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); return d as { ok: boolean; unchanged: boolean } })
 export const getPool = () => fetch('/api/pool').then(j<import('./types').PoolSnapshot>)
+export const getReviewFlow = () => fetch('/api/review/flow').then(j<import('./types').ReviewFlow>)
+export const setReviewSettings = (settings: { review_slots?: number; rounds_max?: number }) =>
+  req('/api/review/runner/mode', 'POST', settings).then(j<{ mode: string; review_slots: number; rounds_max: number }>)
 export const getLimit = () => fetch('/api/limit').then(j<LimitStatus>)
 export const getUpdate = (force?: boolean) => fetch('/api/update' + (force ? '?force=1' : '')).then(j<UpdateInfo>)
 export const installUpdate = () => req('/api/update/install', 'POST').then(j<{ ok: boolean }>)

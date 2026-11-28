@@ -33,6 +33,8 @@ import config
 import eta
 import pool_slots
 import queue_priority
+import review_flow
+import review_jobs
 import context_pack
 import db
 import engine
@@ -309,6 +311,13 @@ class Orchestrator:
         # heard it); the vault path is still exported for every run.
         vault_path = self._ensure_vault(slug)
         first_text = d.get("text", "")
+        role = d.get("role") or "build"
+        if d.get("kind") == "new" and role == "build":
+            # build/review split on (probe or on): a new builder task learns how to hand over (docs/review-runner.md)
+            try:
+                first_text = review_flow.build_block(review_jobs.load_mode()) + first_text
+            except Exception as e:   # a broken settings file must never block a run
+                _log("build block skipped for %s/%s: %r" % (slug, thread_id, e))
         reading_env: dict = {}
         if vault_path and d.get("kind") == "new":
             title = d.get("title") or ""
@@ -382,7 +391,7 @@ class Orchestrator:
         )
         with self._lock:
             self._running[slug] = {"container": container, "thread_id": thread_id,
-                                   "task_id": d.get("id"), "model": d.get("model") or ""}
+                                   "task_id": d.get("id"), "model": d.get("model") or "", "role": role}
         threading.Thread(target=self._monitor, args=(slug, container),
                          daemon=True, name="run-%s" % slug).start()
 
@@ -404,12 +413,42 @@ class Orchestrator:
         _log("run for %s finished" % slug)
 
     # ---- queue poll -------------------------------------------------------
-    def _pool_full(self) -> bool:
+    @staticmethod
+    def _review_settings():
+        try:
+            return review_jobs.load_mode()
+        except Exception:   # never a reason for a stuck pool
+            return {"mode": "off"}
+
+    def review_slots(self, settings=None) -> int:
+        """Slots reserved for reviewers right now (0 = shared pool, see review_flow.review_slot_count)."""
+        return review_flow.review_slot_count(settings or self._review_settings(), pool_slots.limit(MAX_PARALLEL_RUNS))
+
+    def _live_by_role(self):
+        build = review = 0
+        for slug in list(self._running):
+            info = self._alive(slug)
+            if info:
+                if info.get("role") == "review":
+                    review += 1
+                else:
+                    build += 1
+        return build, review
+
+    def _pool_full(self, role="build", settings=None) -> bool:
         cap = pool_slots.limit(MAX_PARALLEL_RUNS)   # None = unlimited, else the active slots (0 = nothing starts)
         if cap is None:
             return False
-        live = sum(1 for slug in list(self._running) if self._alive(slug))
-        return live >= cap
+        build, review = self._live_by_role()
+        return review_flow.pool_full(role, build, review, cap, self.review_slots(settings))
+
+    @staticmethod
+    def _with_role(d, index):
+        """Reviewer tasks run in the reviewer slot class; the role comes from the reviewer index, so a retried or
+        re-queued reviewer order keeps it."""
+        d = dict(d)
+        d["role"] = review_flow.role_of(d.get("thread_id"), index)
+        return d
 
     def pool_snapshot(self) -> dict:
         """Live view of the worker pool for the admin overview. Counts exactly like the pool
@@ -440,7 +479,8 @@ class Orchestrator:
                 title = title[:79].rstrip() + "…"
             # "started_at" = when the TASK began (first attempt; a retry does not move it)
             started = ((row["first_started_at"] or row["started_at"]) if row else None) or None
-            run = {"project": slug, "title": title, "started_at": started, "model": info.get("model") or ""}
+            run = {"project": slug, "title": title, "started_at": started, "model": info.get("model") or "",
+                   "role": info.get("role") or "build", "thread_id": tid}
             ae = engine.api_error_state(engine._status_file(tid))
             if ae:
                 run["api_error"] = ae
@@ -477,8 +517,14 @@ class Orchestrator:
         waiting_orders = queue_priority.order(waiting_orders, prio)    # start order (priority, else FIFO)
         snap = {"max": max(MAX_PARALLEL_RUNS, 0), "busy": len(runs), "waiting": waiting, "runs": runs}
         snap.update(pool_slots.view(MAX_PARALLEL_RUNS))
+        # build/review split, part 2 (additive): reviewer slot class
+        snap["review_slots"] = self.review_slots()
+        snap["busy_review"] = sum(1 for r in runs if r.get("role") == "review")
         snap["waiting_reason"] = pool_slots.waiting_reason(MAX_PARALLEL_RUNS, waiting)
         snap["queue"] = self._queue_view(waiting_orders, prio)
+        index = review_flow.reviewer_index()
+        for r in snap["queue"]:
+            r["role"] = review_flow.role_of(r.get("thread_id"), index)
         try:
             self._add_eta(snap, live_threads, waiting_orders)
         except Exception:   # the remaining-time display is an extra, never a reason for a broken overview
@@ -576,8 +622,10 @@ class Orchestrator:
         vals.sort()
         return vals[len(vals) // 2]
 
-    def _handle(self, d, pool_full=False):
-        """Route one descriptor. Returns "requeued_pool" when it had to wait for a free slot."""
+    def _handle(self, d, pool_full=False, settings=None):
+        """Route one descriptor. Returns "requeued_pool" when it had to wait for a free slot of its role
+        (``d["role"]``: build or review; ``pool_full`` = an earlier order of the same role already waits)."""
+        role = d.get("role") or "build"
         slug = d["slug"]
         kind = d.get("kind", "new")
         thread_id = int(d["thread_id"])
@@ -593,7 +641,7 @@ class Orchestrator:
                 self._requeue(d)
                 return None
             if kind == "followup" and not alive:
-                if pool_full or self._pool_full():
+                if pool_full or self._pool_full(role, settings):
                     self._requeue(d)
                     return "requeued_pool"
                 self._launch(d)   # resume via session_id if present
@@ -604,7 +652,7 @@ class Orchestrator:
             # project busy with another thread → requeue this descriptor for later
             self._requeue(d)
             return None
-        if pool_full or self._pool_full():
+        if pool_full or self._pool_full(role, settings):
             self._requeue(d)
             return "requeued_pool"
         self._launch(d)
@@ -651,16 +699,20 @@ class Orchestrator:
         # Priority (0.48.0): urgent before normal, a manual rank inside the class; without any priority this is the
         # old strict FIFO by task id. sorted() is stable, so equal keys keep the order of the listing above.
         items.sort(key=lambda it: queue_priority.sort_key(it[2], prio))
-        pool_full = False
+        index = review_flow.reviewer_index()
+        settings = self._review_settings()
+        full = set()              # roles whose slots are full in this pass
         for n, p, d in items:
             try:
                 os.remove(p)
             except OSError:
                 continue          # claimed or removed (stop) meanwhile
             try:
-                # Once the pool is full, every later order waits too (no overtaking).
-                if self._handle(d, pool_full=pool_full) == "requeued_pool":
-                    pool_full = True
+                d = self._with_role(d, index)
+                # Once the slots of a role are full, every later order of that role waits too (no overtaking inside
+                # the class); reviewer orders never wait behind builders and the other way round.
+                if self._handle(d, pool_full=d["role"] in full, settings=settings) == "requeued_pool":
+                    full.add(d["role"])
             except Exception as e:
                 _log("handle error for %s: %s" % (n, e))
 

@@ -1,29 +1,32 @@
-# Review runner (build/review split, part 1)
+# Review runner and build/review flow (build/review split)
 
 Agents that build should never wait for test suites: tests cost no tokens, only machine time. The build/review split
 separates the two. A builder hands over *branch + commit + check commands* and is free at once; an **AI-free review
 runner** executes the checks; a reviewer then decides **green** (merge, release) or **rework** (back to the builder).
 
-This page covers part 1, which is in the app now:
+This page covers both parts:
 
-- the **review runner**: a service inside the web app that runs the check commands of a handed-over commit in
-  throwaway containers, with limits per target, a green cache per commit and clear job states;
-- the **finding format**: how a reviewer records the decision (file, line, photo, expected, measured, severity).
+- part 1 (0.49.0): the **review runner**, a service inside the web app that runs the check commands of a handed-over commit
+  in throwaway containers, with limits per target, a green cache per commit and clear job states; and the **finding format**,
+  how a reviewer records the decision (file, line, photo, expected, measured, severity);
+- part 2 (0.50.0): **reviewer slots** in the worker pool, the builder's **hand-off file**, the **reviewer agent** that starts by
+  itself when the runner has finished, **rework back to the same builder session** with priority, **escalation** after the round
+  limit, and the **flow API** plus a flow card for dashboards ([Part 2](#part-2-reviewer-slots-rework-and-the-flow)).
 
-Not yet part of the app (part 2): reviewer slots in the worker pool, starting the reviewer automatically when the runner
-has finished, sending rework back to the *same* builder session with priority, and a flow API for dashboards. Until then a
-signed-in admin or a coordinator token records the finding through the API.
-
-The runner is **off by default**. Nothing changes for an install that does not switch it on.
+Everything is **off by default**. Nothing changes for an install that does not switch it on.
 
 ## Flow
 
 ```
-builder (task) ── hand-off: commit + check commands ──► review runner (no AI, containers)
-                                                         │  prepare: extract exactly this commit
-                                                         │  step 1, step 2, ... (one container each)
-                                                         ▼
-                                              waiting for review ──► finding: green | rework
+plan (queue) ─► builder (task) ── hand-off file: commit + check commands ──► review runner (no AI, containers)
+                    ▲                                                           │  prepare: extract exactly this commit
+                    │                                                           │  step 1, step 2, ... (one container each)
+                    │                                                           ▼
+                    │                                       reviewer agent (own slot class) ──► finding
+                    │                                                                            │
+                    └──── rework: urgent follow-up in the SAME builder session ◄── rework ───────┤
+                          (round limit reached: escalated, a human decides)                      │
+                                                                       release (deploy) ◄── green ┘ ─► live
 ```
 
 ## Switch: off, probe, on
@@ -124,10 +127,10 @@ A green step is remembered per (project, commit, command, target, target image) 
 | `waiting_runner` | handed over, the runner has not started it |
 | `running` | prepare or a step is running (or waits for a free place of its target) |
 | `waiting_review` | all steps ran (`run.green` says whether all are green) |
-| `in_review` | a reviewer took it (part 2) |
+| `in_review` | a reviewer agent took it |
 | `green` | the reviewer decided green |
 | `rework` | the reviewer decided rework |
-| `escalated` | rework, and the round limit is reached (part 2) |
+| `escalated` | rework, and the round limit is reached: a human decides |
 | `cancelled` | cancelled or superseded by a newer round |
 
 Files below `data/review/jobs/`: `<job>.json` (hand-off, written once), `<job>.run.json` (runner state), `<job>.finding.json`
@@ -156,6 +159,8 @@ Files below `data/review/jobs/`: `<job>.json` (hand-off, written once), `<job>.r
   [`scripts/layout_check.py`](layout-check.md). **Green while that line reports open findings** (`findings n`, n > 0) needs
   `override_reason` as well; rework is always accepted.
 - The stored finding carries `by`, `time`, `job` and `commit`. `review_jobs.rework_text()` renders it as plain text for the builder.
+- A finding recorded through the API drives the flow exactly like one from a reviewer agent (rework goes back to the builder,
+  green may deploy, see part 2).
 
 ## Differences to the private original
 
@@ -164,8 +169,112 @@ Files below `data/review/jobs/`: `<job>.json` (hand-off, written once), `<job>.r
 | host service as root, commands run as a system user with `nice` | containers through the socket proxy, unprivileged, no credentials |
 | check in the builder's work tree or a detached git worktree on the host | `git archive` of the commit into a fresh volume, in a sandboxed prepare container |
 | fixed places (second machine, this machine, release gate) with their limits | named targets with limits and network policy, configurable |
-| switch file written by the app, plus places per department | `off/probe/on` switch with probe limit; slots per department follow in part 2 |
-| reviewer agent and rework hand-back built in | part 2 |
+| switch file written by the app, plus places per department | `off/probe/on` switch with probe limit; reviewer slots as a part of the worker pool |
+| builder hands over with a host command that pushes the branch | builder writes `.aiwerkstatt/handoff.json` into its workspace; no push, the runner reads the commit from the workspace |
+| reviewer merges onto main and releases through the release train | reviewer fast-forwards the main branch in the workspace; green deploys when the hand-off says `release: deploy`; publishing stays an admin action |
+| rework as a note to the build order, escalation to the coordinator | rework as an urgent follow-up in the builder's thread (its session resumes), escalation as a task event, flow view and optional notify command |
+| department board for the private map (departments, quota) | flow API `review-flow/1` and a flow card (stages, slots, rounds) |
+
+## Part 2: reviewer slots, rework and the flow
+
+### Settings
+
+Part 2 acts while the switch is `probe` or `on` (jobs that are still open finish also after `off`). Defaults come from the
+environment; an admin changes them in the running app with the same route as the switch, `mode` may then be left out:
+
+```
+POST /api/review/runner/mode   {"review_slots": 2, "rounds_max": 3, "reviewer": "agent", "reason": "..."}
+```
+
+| Setting | Environment | Default | Meaning |
+|---|---|---|---|
+| `review_slots` | `AIWERKSTATT_REVIEW_SLOTS` | 1 | slots of the worker pool reserved for reviewer agents (0-8; builders always keep at least one slot) |
+| `rounds_max` | `AIWERKSTATT_REVIEW_ROUNDS_MAX` | 3 | review rounds of one task; rework in the last round escalates instead (1-10) |
+| `reviewer` | `AIWERKSTATT_REVIEWER` | `agent` | `agent` starts a reviewer agent; `manual` leaves the finding to a person or a coordinator token (API) |
+| `reviewer_model`, `reviewer_effort` | `AIWERKSTATT_REVIEWER_MODEL`, `..._EFFORT` | project setting | model and effort of reviewer tasks (checked against the project's provider) |
+| — | `AIWERKSTATT_REVIEW_NOTIFY` | unset | command (JSON list) run in the web container on escalation; the text goes through stdin |
+
+Every change is a line in `data/review/mode.jsonl` (who, when, which values changed). The flow card has a switch for the reviewer
+slots.
+
+### Slots: builders and reviewers
+
+The worker pool (`AIWERKSTATT_MAX_PARALLEL_RUNS`, the active-slot switch) is split while the switch is on: the last
+`review_slots` active slots take **reviewer tasks only**, the others take everything else. Builders never use a reviewer slot,
+and a waiting reviewer never stands behind waiting builders (no overtaking inside each class, FIFO and queue priority as before).
+With `review_slots` 0, an unlimited pool, a single slot or the switch off, there is one shared pool as before. A reviewer task is
+recognised by the reviewer index (`data/review/reviewers.json`), so a retried reviewer order keeps its class. `GET /api/pool`
+adds `review_slots`, `busy_review`, `role` per run and per queue row.
+
+### Hand-off by the builder
+
+While the switch is on, the first message of every new builder task explains the hand-off. When the change is done the builder
+commits and writes `.aiwerkstatt/handoff.json` in the workspace root (it should list `.aiwerkstatt/` in `.gitignore`):
+
+```json
+{"commit": "<git rev-parse HEAD>", "branch": "feature/dark-mode",
+ "checks": ["python3 -m unittest discover -s tests", {"cmd": "npm ci && npm run build", "target": "online"}],
+ "hint": "settings page has a new switch", "release": "deploy"}
+```
+
+When the builder's reply arrives, the web app reads the file (no symlinks, at most 64 KB, removed after reading) and hands it over
+exactly like `POST /api/review/jobs` (by `builder`). The builder's run ends as usual, so its slot is free at once; its session stays
+parked in the thread. The reply is **not deployed** then: the review decides. A broken file or a refused hand-off (for example the
+switch is off) is shown as a line in the task and the reply is delivered the usual way, including the deploy. Without a file
+nothing changes (short way, e.g. a one-line fix).
+
+### The reviewer agent
+
+When the runner has finished a job and `reviewer` is `agent`, the flow starts a reviewer task in the same project:
+"🔍 Review · <task title> · round n". Its brief holds the commit, branch, hint, release wish, every step with its result (the last
+lines of red steps), the task text it judges against, the layout duty for visible changes and the finding format. The reviewer reads
+the change (`git show`, `git diff`) without changing the shared workspace and writes `.aiwerkstatt/review-finding.json` (the finding
+format above, plus `"job"`). On green it fast-forwards the main branch to exactly that commit (`git fetch . <commit>:main`, no
+checkout; never force; not a fast-forward = rework instead).
+
+When the reviewer replies, the web app records the finding (`by: reviewer:<task>`). A reviewer that ends without a valid finding gets
+one reminder in the same session; after that, or when its task ends without a reply, the job stays `in_review` for a manual finding
+through the API, with a line in the builder's task and the notify command. A reviewer's reply never deploys by itself.
+
+### After the finding
+
+Each decision is acted on once (the marker is written before the action: at most once, never twice):
+
+- **Rework, round below the limit:** a follow-up in the **builder's own thread** with the findings
+  ("🔁 Rework from the review (round n of N) ..."). It resumes the builder's parked session (`session_id`) and stands as **urgent** in
+  the queue, before normal work. The builder fixes, commits and writes a new hand-off file: the next round (`j<task>-r<n+1>`).
+- **Rework in the last round:** the job is `escalated`. No further rework is sent; the builder's task gets the findings as a line,
+  the flow shows it as escalated, and `AIWERKSTATT_REVIEW_NOTIFY` (if set) receives the text. A human decides.
+- **Green:** a line in the builder's task; with `"release": "deploy"` (or `live`) the project is deployed as after a normal reply
+  (unless a restricted task holds the project) and the result is stored in the job (`deployed`). Publishing to GitHub stays an
+  admin action.
+
+### Flow API for dashboards
+
+`GET /api/review/flow` (signed-in admin or coordinator token), format `review-flow/1`; fields are only ever added:
+
+```
+{format, time, mode, settings{review_slots, rounds_max, reviewer, probe_max},
+ slots{max, active, review_slots, build_slots, busy_build, busy_review},
+ stages: ["plan","build","review","rework","release","live"],
+ counts{plan, build, review, rework, release, live, escalated},
+ items: [{thread_id, title, project, stage, since, job, round, rounds_max, job_phase, commit, branch, release,
+          checks_green, findings, reviewer_thread, working, waiting,
+          steps: [{stage, from, to, job?, result?}]}],
+ jobs{<job phase>: n}, review_lead_median_s}
+```
+
+- One item per **builder task**; reviewer tasks are not items, they appear as `reviewer_thread` of the task they review.
+- `stage`: `plan` (waiting in the queue), `build` (its agent runs), `review` (job open: runner or reviewer), `rework` (rework sent;
+  also while the builder fixes it), `release` (green, not deployed), `live` (deployed after green), `escalated`.
+- `steps` is the timeline in Unix seconds: build, review, rework, review, ..., release, live (`to: null` = still running).
+- Green and escalated items stay 24 hours after their last change; `review_lead_median_s` is the median time from the first
+  hand-off to green over the last 7 days.
+
+The admin home view shows the same data as the **Build → review flow** card: one count per stage (one row on wide screens, 3 x 2
+on phones), an alert line for escalated tasks, the latest eight tasks with stage, round and state (a tap opens the task), and the
+reviewer slot switch. Reviewer slots are marked in the "Agents at work" strip.
 
 Tests: `backend/tests/test_review_runner.py` (hand-off, phases, targets, cache, emergency stop, restart, finding format, API,
-container settings).
+container settings) and `backend/tests/test_review_flow.py` (slot classes, settings, exchange files, reviewer start, rework to the same
+session with priority, escalation, deploy after green, flow view, API).

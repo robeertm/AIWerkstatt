@@ -42,16 +42,34 @@ export type PoolRun = {
   project: string; title: string; started_at: string | null; model: string; api_error?: ApiErrorState; background_wait?: BackgroundWait
   eta_s?: number | null; eta_text?: string; eta_spanne?: (number | null)[] | null; phase?: string | null; run?: EtaRun | null; eta_line?: string
   eta_overdue_since?: number | null; stall_guard?: StallGuardView | null
+  role?: 'build' | 'review'; thread_id?: number      // build/review split, part 2 (older backends: absent = build)
 }
 export type WaitingStart = { project: string | null; thread_id?: number | string | null; start_in_s?: number | null; start_text?: string }
 // Waiting orders in start order (0.48.0), one row per order; an older backend does not send it.
 export type QueueRow = {
   thread_id: number; task_ids: number[]; slug: string; title: string; urgent: boolean; position: number; followups: number
   can_up: boolean; can_down: boolean; class_position: number; class_size: number
+  role?: 'build' | 'review'
 }
 export type QueueAction = 'urgent' | 'normal' | 'front' | 'up' | 'down' | 'end' | 'position'
 export type TestRunnerLoad = { fresh: boolean; stand: number | null; load: number[] | null; cores: number | null; cpu_percent: number | null; test_runs: number | null; max_runs: number | null; queue_waiting?: number }
-export type PoolSnapshot = { max: number; busy: number; waiting: number; runs: PoolRun[]; test_runner?: TestRunnerLoad; waiting_list?: WaitingStart[]; eta_runs?: EtaRun[]; active?: number | null; configurable?: boolean; waiting_reason?: string | null; queue?: QueueRow[] }
+export type PoolSnapshot = { max: number; busy: number; waiting: number; runs: PoolRun[]; test_runner?: TestRunnerLoad; waiting_list?: WaitingStart[]; eta_runs?: EtaRun[]; active?: number | null; configurable?: boolean; waiting_reason?: string | null; queue?: QueueRow[]; review_slots?: number; busy_review?: number }
+// Build/review flow (review-flow/1, GET /api/review/flow): plan -> build -> review -> rework -> release -> live.
+export type FlowStage = 'plan' | 'build' | 'review' | 'rework' | 'release' | 'live' | 'escalated'
+export type FlowStep = { stage: FlowStage; from: number | null; to: number | null; job?: string; result?: string | null }
+export type FlowItem = {
+  thread_id: number; title: string; project: string | null; stage: FlowStage; since: number | null
+  job: string | null; round: number | null; rounds_max: number; job_phase: string | null; commit: string | null
+  branch: string | null; release: string | null; checks_green: boolean | null; findings: number
+  reviewer_thread: number | null; working: boolean; waiting: boolean; steps: FlowStep[]
+}
+export type ReviewFlow = {
+  format: string; time: number; mode: 'off' | 'probe' | 'on'
+  settings: { review_slots: number; rounds_max: number; reviewer: 'agent' | 'manual'; probe_max: number }
+  slots: { max: number; active: number | null; review_slots: number; build_slots: number | null; busy_build: number; busy_review: number }
+  stages: FlowStage[]; counts: Record<FlowStage, number>; items: FlowItem[]; jobs: Record<string, number>
+  review_lead_median_s: number | null
+}
 export type LimitStatus = { active: boolean; until?: number; resumes_at?: string; reset_known?: boolean }
 export type UpdateInfo = { current: string; latest: string | null; update_available: boolean; url: string }
 export type GithubStatus = { connected: boolean; login: string | null }

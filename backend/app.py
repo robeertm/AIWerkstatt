@@ -30,6 +30,7 @@ import service_token
 import planlimit
 import pool_slots
 import queue_priority
+import review_flow
 import review_jobs
 import review_runner
 import orchestrator as orch
@@ -83,7 +84,7 @@ API_ENDPOINTS["coordinator"] |= {"app_wish_pending", "app_wish_release", "app_wi
 # review runner (docs/review-runner.md): a coordinator hands over commits, reads jobs and records findings; the mode
 # switch stays sign-in only (admins)
 API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_jobs_list", "review_job_get",
-                                 "review_step_log", "review_finding", "review_cancel"}
+                                 "review_step_log", "review_finding", "review_cancel", "review_flow_view"}
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
               "reporter": frozenset({"thread_create", "thread_comment"}),
               "chain": frozenset({"thread_create", "thread_comment"}),
@@ -1383,10 +1384,70 @@ def review_mode():
     if u.get("api"):
         return jsonify(error="Admins only."), 403
     d = request.get_json(silent=True) or {}
-    res, err = review_jobs.set_mode(d.get("mode"), u.get("name"), d.get("probe_max"), d.get("reason") or "")
+    if not isinstance(d, dict):
+        return jsonify(error="a JSON object is expected"), 400
+    settings = {k: d.get(k) for k in ("review_slots", "rounds_max", "reviewer", "reviewer_model", "reviewer_effort")
+                if k in d}
+    if d.get("mode") in (None, "") and not settings:
+        return jsonify(error="mode must be one of: %s" % ", ".join(review_jobs.MODES)), 400
+    res, err = review_jobs.set_mode(d.get("mode"), u.get("name"), d.get("probe_max"), d.get("reason") or "",
+                                    settings=settings)
     if err:
         return jsonify(error=err), 400
     return jsonify(res)
+
+
+@app.get("/api/review/flow")
+@_review_access
+def review_flow_view():
+    """Plan -> build -> review -> rework -> release -> live for dashboards (``review-flow/1``, fields only additive)."""
+    return jsonify(_flow_snapshot())
+
+
+def _flow_snapshot():
+    snap = ORCH.pool_snapshot()
+    settings = review_jobs.load_mode()
+    index = review_flow.reviewer_index()
+    live = {}
+    for r in snap.get("runs") or []:
+        if r.get("thread_id"):
+            live[int(r["thread_id"])] = {"slug": r.get("project"), "started": _epoch(r.get("started_at")),
+                                         "role": r.get("role")}
+    waiting = []
+    for q in snap.get("queue") or []:
+        waiting.append({"thread_id": q.get("thread_id"), "slug": q.get("slug"), "since": _thread_waiting_since(q)})
+
+    def info(tid):
+        th = db.query_one("SELECT title, project_id FROM threads WHERE id=?", (tid,))
+        if not th:
+            return None
+        row = db.query_one("SELECT MIN(COALESCE(first_started_at, started_at)) AS s FROM tasks WHERE thread_id=?",
+                           (tid,))
+        return {"title": (th["title"] or "").strip()[:120], "project": th["project_id"],
+                "started": _epoch(row["s"]) if row else None}
+    cap = snap.get("active") if snap.get("active") is not None else (snap.get("max") or None)
+    slots = {"max": snap.get("max"), "active": snap.get("active"), "review_slots": snap.get("review_slots", 0),
+             "build_slots": (cap - snap.get("review_slots", 0)) if cap else None,
+             "busy_build": snap.get("busy", 0) - snap.get("busy_review", 0), "busy_review": snap.get("busy_review", 0)}
+    return review_flow.flow_view(review_jobs.list_jobs(), waiting, live, info, settings, slots, index=index)
+
+
+def _epoch(iso):
+    if not iso:
+        return None
+    try:
+        return int(orch._utc_epoch(iso)) or None
+    except Exception:
+        return None
+
+
+def _thread_waiting_since(q):
+    try:
+        row = db.query_one("SELECT MIN(created_at) AS c FROM tasks WHERE thread_id=? AND status='queued'",
+                           (int(q.get("thread_id")),))
+        return _epoch(row["c"]) if row else None
+    except Exception:
+        return None
 
 
 @app.post("/api/review/jobs")
@@ -1482,13 +1543,45 @@ def _deploy_now(project_id, thread_id=None):
     return False
 
 
+def _flow_create_thread(project, title, body, model, effort):
+    return engine.create_thread(project, title, body, "Review", model=model, effort=effort)["thread_id"]
+
+
+def _flow_create_comment(project, tid, text, urgent):
+    return engine.create_comment(project, tid, text, "Review", urgent=urgent)
+
+
+def _flow_title(tid):
+    row = db.query_one("SELECT title FROM threads WHERE id=?", (tid,))
+    return ((row["title"] if row else "") or "").strip()
+
+
+# build/review split, part 2 (docs/review-runner.md): reviewer start, rework back to the builder session, escalation
+FLOW = review_flow.Flow({
+    "get_project": engine.get_project, "thread_title": _flow_title, "task_text": engine.thread_task_text,
+    "thread_open": engine.thread_is_open, "create_thread": _flow_create_thread,
+    "create_comment": _flow_create_comment, "add_event": engine.add_review_event,
+    "deploy": lambda pid, tid: _deploy_now(pid, tid), "notify": review_flow.notify,
+    "log": lambda m: print("[review-flow] %s" % m, file=sys.stderr, flush=True),
+}, orch.WORKSPACES_BIND)
+
+
 def _on_event(project_id, thread_id, etype):
     """React to one ingested agent event. A reply deploys the app, except while the project
     is held by a restricted task (then the workspace holds unreviewed changes and nothing
-    goes live until an admin approves). Returns True when a deploy happened."""
+    goes live until an admin approves), and except when the build/review flow takes the reply
+    (a builder handed over, or a reviewer answered: then a green review decides about the deploy).
+    Returns True when a deploy happened."""
     if etype in ("reply", "stopped"):
         engine.review_settle(thread_id)
     if etype != "reply":
+        return False
+    try:
+        taken = FLOW.on_reply(project_id, thread_id)
+    except Exception as e:   # the flow must never block an ordinary reply
+        _log_loop_error("review flow", e)
+        taken = None
+    if taken:
         return False
     if engine.project_held(project_id):
         ORCH._note_live(thread_id, "⏸️ Not deployed: a task from a service token is awaiting "
@@ -1512,6 +1605,28 @@ def _log_loop_error(step, exc):
     print("[ingest] %s failed: %s: %s" % (step, type(exc).__name__, exc), file=sys.stderr, flush=True)
 
 
+FLOW_TICK_S = 6
+
+
+def _review_loop():
+    """The AI-free review runner and the part 2 flow (reviewer start, rework hand-back, escalation, deploy after
+    green). Runs only where Docker is reachable: without it no step and no agent could start anyway."""
+    print("[review-runner] started", file=sys.stderr, flush=True)
+    last_flow = 0.0
+    while True:
+        try:
+            REVIEW.tick()
+        except Exception as e:
+            _log_loop_error("review runner", e)
+        if time.time() - last_flow >= FLOW_TICK_S:
+            last_flow = time.time()
+            try:
+                FLOW.tick()
+            except Exception as e:
+                _log_loop_error("review flow", e)
+        time.sleep(review_runner.TICK_S)
+
+
 def _ingest_loop():
     time.sleep(2)
     while True:
@@ -1533,7 +1648,7 @@ def _start_background():
     threading.Thread(target=ORCH.run_loop, daemon=True, name="orchestrator").start()
     threading.Thread(target=_ingest_loop, daemon=True, name="ingest").start()
     if ORCH._client is not None:
-        threading.Thread(target=REVIEW.run_loop, daemon=True, name="review-runner").start()
+        threading.Thread(target=_review_loop, daemon=True, name="review-runner").start()
 
 
 _start_background()

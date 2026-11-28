@@ -5,6 +5,32 @@ All notable changes to this project are documented here. The format is based on
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added — build/review split, part 2: reviewer slots, rework to the same builder session, flow API and card
+- **Reviewer slot class** in the worker pool: while the review switch is probe or on, the last `review_slots` active slots
+  (default 1, `AIWERKSTATT_REVIEW_SLOTS`) take reviewer tasks only; builders never use them and a waiting reviewer never stands
+  behind waiting builders. `review_slots` 0, the switch off, a single slot or an unlimited pool keep one shared pool.
+  `GET /api/pool` adds `review_slots`, `busy_review` and `role` per run and queue row.
+- **Hand-off by the builder:** new builder tasks learn to commit and write `.aiwerkstatt/handoff.json` (commit, branch, checks,
+  hint, release). The web app reads it when the reply arrives (no symlinks, 64 KB cap, removed after reading) and hands it to the
+  review runner; the builder's slot is free at once and its session stays parked. A handed-over reply is not deployed; without a
+  file nothing changes (short way).
+- **Reviewer agent** started by itself when the runner has finished (`AIWERKSTATT_REVIEWER=agent`, or `manual` for findings
+  through the API): a brief with commit, step results, task text, layout duty and the finding format; it writes
+  `.aiwerkstatt/review-finding.json` and fast-forwards the main branch on green. One reminder for a reviewer without a valid
+  finding, then a human decides.
+- **Rework back to the same builder session:** an urgent follow-up in the builder's thread (resumes its session, before normal
+  work) with the findings. Rework in the last round (`rounds_max`, default 3) escalates instead: a line in the task, the flow
+  view and an optional notify command (`AIWERKSTATT_REVIEW_NOTIFY`, text on stdin). Green deploys when the hand-off asked for it.
+  Every decision is acted on once.
+- **Flow API** `GET /api/review/flow` (`review-flow/1`, admins and coordinator tokens): plan, build, review, rework, release,
+  live and escalated per task with round, state, timeline, slots and counts. Admins see it as the **Build → review flow** card
+  (stage counts, latest tasks, reviewer slot switch); reviewer slots are marked in "Agents at work" and review lines show in the
+  task view.
+- Settings `review_slots`, `rounds_max`, `reviewer`, `reviewer_model`, `reviewer_effort` through `POST /api/review/runner/mode`
+  (admins; `mode` may be left out), logged in `data/review/mode.jsonl`. Docs: `docs/review-runner.md` (part 2), security and
+  architecture notes, parity inventory, README section and picture; 35 new tests (`backend/tests/test_review_flow.py`).
+### Fixed — gallery half row
+- The project gallery uses fixed column steps (1 / 2 / 3); a lonely last card spans its row instead of standing alone.
 ### Added — layout check and layout duty
 - `scripts/layout_check.py`: measures card rows (uneven bottoms, misaligned edges, half rows, holes), duplicates, clipped text,
   text beyond its card, page overflow, tap targets (phone widths) and raw identifiers; Chromium/WebKit/Firefox, any widths,
