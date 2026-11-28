@@ -634,7 +634,7 @@ function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmi
             {isAdmin && taskModels.length > 1 && (
               <label className="row" style={{ gap: '.5rem', alignItems: 'center' }}>
                 <span className="muted" style={{ fontSize: '.85rem' }}>Model</span>
-                <select className="input" style={{ flex: 1 }} value={taskModel} onChange={(e) => setTaskModel(e.target.value)}>
+                <select className="input" style={{ flex: 1, minWidth: 0 }} value={taskModel} onChange={(e) => setTaskModel(e.target.value)}>
                   <option value="">as project setting</option>
                   {taskModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
