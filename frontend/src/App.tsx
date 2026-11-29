@@ -30,7 +30,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
 function Pill({ status }: { status: string }) {
   const s = STATUS[status] || STATUS.done
   return <span className="pill" style={{ color: s.color, background: 'currentColor' }}>
-    <span style={{ color: '#0f1020', mixBlendMode: 'normal' }}>{s.label}</span></span>
+    <span style={{ color: 'var(--on-status)', mixBlendMode: 'normal' }}>{s.label}</span></span>
 }
 // Service token that created a task ("api:<name>" → "via <name>"); nothing for ordinary tasks.
 function OriginBadge({ origin }: { origin?: string | null }) {
@@ -111,7 +111,7 @@ function ProvidersModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
           <div key={p.id} className="card pad stack" style={{ background: 'var(--surface-2)' }}>
             <div className="between">
               <b>{p.label}</b>
-              <span className="chip" style={{ color: p.connected ? 'var(--good)' : 'var(--muted)', borderColor: p.connected ? '#34d39955' : 'var(--border)' }}>
+              <span className="chip" style={{ color: p.connected ? 'var(--good)' : 'var(--muted)', borderColor: p.connected ? 'color-mix(in srgb, var(--good) 33%, transparent)' : 'var(--border)' }}>
                 {p.connected ? '● connected' : '○ not connected'}
               </span>
             </div>
@@ -234,7 +234,7 @@ function LiveVitals({ v, at, working }: { v: LiveFeed; at: number; working: bool
     else if (st === 'waiting_background') head = { icon: '⏳', text: 'waiting for background run', color: 'var(--accent)' }
     else if (st === 'command' && v.command_since) head = { icon: '⚙️', text: `command running for ${span(now - v.command_since)}`, color: 'var(--accent)' }
     else if (st === 'subagent' && v.command_since) head = { icon: '🧩', text: `subagent working for ${span(now - v.command_since)}`, color: 'var(--warn)' }
-    else if (st === 'thinking') head = { icon: '💭', text: 'thinking', color: '#a78bfa' }
+    else if (st === 'thinking') head = { icon: '💭', text: 'thinking', color: 'var(--violet)' }
     else if (st === 'stalled_yellow') head = { icon: '⚠️', text: `no sign of life for ${span(quiet)}`, color: 'var(--warn)' }
     else if (st === 'stalled_red') head = { icon: '🛑', text: `no sign of life for ${span(quiet)}`, color: 'var(--bad)' }
     else head = { icon: '💤', text: 'quiet', color: 'var(--muted)' }
@@ -362,7 +362,7 @@ function AgentLive({ tid, working }: { tid: number; working: boolean }) {
   const fullBtn = (
     <button type="button" className="chip" aria-pressed={full} onClick={() => persistFull(!full)}
             title="Show every line in full (stays on)"
-            style={full ? { color: '#34d399', borderColor: '#34d39955' } : undefined}>
+            style={full ? { color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 33%, transparent)' } : undefined}>
       📜 {full ? 'Full text on' : 'Full text'}
     </button>
   )
@@ -373,12 +373,12 @@ function AgentLive({ tid, working }: { tid: number; working: boolean }) {
       <div className="row" style={{ gap: '.35rem', flexWrap: 'wrap' }}>
         {meta.auto && (
           <button type="button" className="chip" aria-pressed={planOpen} onClick={() => setPlanOpen((v) => !v)}
-                  title="Show the auto-choice plan" style={{ color: '#34d399', borderColor: '#34d39955' }}>
+                  title="Show the auto-choice plan" style={{ color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 33%, transparent)' }}>
             🤖 Auto {meta.plan ? (planOpen ? '▾' : '▸') : ''}
           </button>
         )}
-        <span className="chip" style={{ color: '#a78bfa', borderColor: '#a78bfa55' }}>🧠 {meta.model}</span>
-        {meta.effort && <span className="chip" style={{ color: '#f59e0b', borderColor: '#f59e0b55' }}>⚡ {meta.effort}</span>}
+        <span className="chip" style={{ color: 'var(--violet)', borderColor: 'color-mix(in srgb, var(--violet) 33%, transparent)' }}>🧠 {meta.model}</span>
+        {meta.effort && <span className="chip" style={{ color: 'var(--amber)', borderColor: 'color-mix(in srgb, var(--amber) 33%, transparent)' }}>⚡ {meta.effort}</span>}
       </div>
       {meta.auto && meta.reason && <div className="muted">💡 {meta.reason}</div>}
       {meta.auto && planOpen && meta.plan && (
@@ -1519,7 +1519,7 @@ function VaultPanel({ id }: { id: string }) {
                 {files.map((f, i) => (
                   <button key={f.name} type="button" className="chip" aria-pressed={i === sel}
                           onClick={() => setSel(i)}
-                          style={i === sel ? { color: '#34d399', borderColor: '#34d39955' } : undefined}>
+                          style={i === sel ? { color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 33%, transparent)' } : undefined}>
                     {f.name}
                   </button>
                 ))}

@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Light theme**: the UI now follows the system colour scheme (`prefers-color-scheme`). All palette values, tints, overlays and status colours are CSS variables; the dark look is unchanged.
+
 ## 0.52.0 — 2026-11-29
 
 ### Added
