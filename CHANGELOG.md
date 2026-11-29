@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format is based on
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## 0.51.1 — 2026-11-29
+
 ### Fixed
 - Phone: the "Project knowledge" header is a full 44 px tap target and no longer wraps its title; the "Where do I get a key?"
   link in the provider list stays on one line.
