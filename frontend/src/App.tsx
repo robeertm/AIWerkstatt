@@ -125,7 +125,7 @@ function ProvidersModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
                     <button className="btn primary" disabled={busy === p.id} onClick={() => connect(p.id, 'api_key')}>Connect key</button>}
                   {p.auth_modes.includes('oauth') &&
                     <button className="btn" disabled={busy === p.id} onClick={() => connect(p.id, 'oauth')}>Connect token</button>}
-                  {p.key_help_url && <a className="chip" href={p.key_help_url} target="_blank" rel="noreferrer">Where do I get a key? ↗</a>}
+                  {p.key_help_url && <a className="chip nowrap" href={p.key_help_url} target="_blank" rel="noreferrer">Where do I get a key? ↗</a>}
                 </div>
                 <div className="muted" style={{ fontSize: '.78rem' }}>{p.key_help}</div>
               </>
@@ -1052,7 +1052,7 @@ function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string) => vo
             <div className="row" style={{ marginTop: '.7rem', fontSize: '.78rem' }}>
               {p.active ? <span className="chip" style={{ color: 'var(--warn)' }}><Working color="var(--warn)" /> working</span>
                 : p.live_ready ? <span className="chip" style={{ color: 'var(--good)' }}>● live</span> : <span className="chip muted">new</span>}
-              <span className="muted">· {p.threads || 0} tasks</span>
+              <span className="muted">· {p.threads || 0} {p.threads === 1 ? 'task' : 'tasks'}</span>
             </div>
           </button>
         ))}
@@ -1497,11 +1497,11 @@ function VaultPanel({ id }: { id: string }) {
   const cur = files[Math.min(sel, Math.max(0, files.length - 1))]
   return (
     <div className="card pad stack" style={{ marginBottom: '1rem', gap: '.5rem' }}>
-      <button type="button" className="row between" onClick={() => setOpen((v) => !v)}
+      <button type="button" className="row between kbhead" onClick={() => setOpen((v) => !v)}
               style={{ background: 'none', border: 0, cursor: 'pointer', width: '100%', textAlign: 'left' }}>
         <span className="row" style={{ gap: '.4rem' }}><span>{open ? '▾' : '▸'}</span>
-          <b style={{ fontSize: '.9rem' }}>📚 Project knowledge</b>
-          <span className="muted" style={{ fontSize: '.74rem' }}>· what the AI remembers across runs</span></span>
+          <b style={{ fontSize: '.9rem', whiteSpace: 'nowrap' }}>📚 Project knowledge</b>
+          <span className="muted kbhint" style={{ fontSize: '.74rem' }}>· what the AI remembers across runs</span></span>
         {files.length > 0 && <span className="chip">{files.length} file{files.length !== 1 ? 's' : ''}</span>}
       </button>
       {open && (
