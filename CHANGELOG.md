@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format is based on
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## 0.51.0 — 2026-11-29
+
 ### Added
 - **Measured plan pace per model family**: `GET /api/threads/<id>` reports `started` (first real run start). The multi-project
   plan keeps one measurement per finished task (slot time vs. plan hours) and derives the pace factor per model family
