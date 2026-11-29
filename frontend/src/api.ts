@@ -83,6 +83,8 @@ export const setPoolSlots = (active: number) => req('/api/pool/slots', 'POST', {
 export const setQueuePriority = (thread: number, action: import('./types').QueueAction, position?: number) =>
   req(`/api/queue/${thread}/priority`, 'POST', position == null ? { action } : { action, position })
     .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); return d as { ok: boolean; unchanged: boolean } })
+export const getQuota = () => fetch('/api/quota').then(j<import('./types').QuotaView>)
+export const setQuotaMode = (mode: 'off' | 'observe' | 'on') => req('/api/quota', 'POST', { mode }).then(j<import('./types').QuotaView>)
 export const getPool = () => fetch('/api/pool').then(j<import('./types').PoolSnapshot>)
 export const getReviewFlow = () => fetch('/api/review/flow').then(j<import('./types').ReviewFlow>)
 export const setReviewSettings = (settings: { review_slots?: number; rounds_max?: number }) =>

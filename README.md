@@ -80,6 +80,10 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 
 <p align="center"><img src="docs/screenshots/16-review-flow.png" alt="Agents at work with one slot reserved for a reviewer, and the Build to review flow card: counts for plan, build, review, rework, release and live, one row per task with its stage, round and state, and the reviewer slot switch" width="640"></p>
 
+**Quota controller** — keeps the weekly spend of a plan on a target curve (90 % twelve hours before the reset) by moving the number of build slots; urgent orders keep a reserve, a person's slot setting always wins, and it only watches until you switch it on ([details](docs/quota-controller.md))
+
+<p align="center"><img src="docs/screenshots/17-quota-controller.png" alt="The Quota card: mode buttons Off, Observe and On, one sentence about the state, four figures (used, target now, gap, build slots), and the week chart with the target curve, the used line, the forecast and the goal marker" width="640"></p>
+
 **Inside a project**
 
 <p align="center"><img src="docs/screenshots/03-project.png" alt="Project view with per-project provider and model" width="640"></p>

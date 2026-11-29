@@ -2,7 +2,7 @@
 
 AIWerkstatt is the public, platform-independent sibling of a private, single-site control plane. The two codebases are
 separate (container-per-agent here, host broker there), so features are mirrored by hand. This table is the checkpoint
-for that work. Status as of 0.46.0 (wave 2 of the private side, 0.205.0 - 0.212.0, bundled in one release); the private side was compared by its changelog, entry by entry.
+for that work. Status as of 0.52.0 (the private side compared by its changelog up to the quota controller, 0.228.0 - 0.230.8); the private side was compared by its changelog, entry by entry.
 
 Legend: **mirrored** = present here · **by design** = the architecture makes it unnecessary · **gap** = generic and missing ·
 **private** = tied to one site's hardware, accounts, houses or tooling and deliberately not mirrored.
@@ -17,6 +17,7 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | Pool | Ghost slot released when its session is gone | by design | a run is busy only while its container is alive |
 | Pool | CPU cap per agent run | **mirrored in 0.40.0** | `AIWERKSTATT_RUN_CPUS`, default no cap |
 | Pool | **Build/review split** — builder slots hand off branch + commit + test plan and are freed at once; AI-free test runners execute suites and gates; reviewer slots decide green (merge, release) or rework, which goes back to the same parked builder session with priority; switch off/probe/on | **mirrored in 0.50.0** (part 1 in 0.49.0) | part 1: AI-free review runner (containers per step instead of a host service, limits per target, green cache per commit, job phases, switch off/probe/on, default off) and the finding format; part 2: reviewer slot class in the worker pool (reserved slots, builders never use them), hand-off and finding as small files in the workspace instead of a host command, reviewer agent started automatically, rework as an urgent follow-up in the same builder thread (resumes its parked session), escalation after the round limit (event, flow view, optional notify command), flow API `review-flow/1` and a flow card; not mirrored: department board of the private control plane (quota controller, departments), merge and release by the reviewer go through the project's own workspace git instead of a release train; see [review runner](review-runner.md) |
+| Pool | **Quota controller** — target curve of the plan week (90 % twelve hours before the reset), short window only when the source reports one, dead band + damping, priority reserve, emergency brake, hand limit, modes off/observe/on (default observe), usage source as an exchangeable adapter (without one: inert), control variable = build slots | **mirrored in 0.52.0** | private: 0.228.0 - 0.230.8; see [quota controller](quota-controller.md); not mirrored: per-model limits, fine steps/big pause/night pause, start lock for plan orders, token-cost model (they depend on the private plan chain) |
 | Queue | Remaining time per run and per task | mirrored | 0.25.0 |
 | Queue | Queues instead of wait locks | mirrored | 0.24.0 |
 | Queue | **Priority in the queue** (urgent, next, move up/down, drag) | **mirrored in 0.48.0** | one rule for orchestrator and overview; deviations: no issue-watch class and no plan-chain insertion (`before` action), those belong to private services; see [queue priority](queue-priority.md) |

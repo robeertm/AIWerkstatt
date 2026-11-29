@@ -122,3 +122,21 @@ export type ThreadDetail = {
 
 export type FileEntry = { name: string; dir: boolean; size: number; mtime: number }
 export type FileListing = { available: boolean; reason?: string; path: string; entries: FileEntry[] }
+
+// Quota controller (quota-controller/1, GET /api/quota): target curve of the plan week and the one control variable, the build slots.
+export type QuotaPoint = { ts: number; pct: number | null }
+export type QuotaView = {
+  format: string; mode: 'off' | 'observe' | 'on'; mode_source: string; state: string; sentence: string; stale: boolean
+  readable: boolean; short_window: boolean; source_in_use: string | null; plan: string | null; setting_invalid: boolean
+  week: { actual_pct: number | null; target_pct: number | null; gap_pct: number | null; reset: string | null; goal: string | null
+          goal_pct: number; pace_actual: number | null; pace_target: number; forecast_goal_pct: number | null
+          forecast_reset_pct: number | null; estimated: boolean }
+  measurement: { measured: string | null; age_s: number | null; calculated_age_s: number | null }
+  window: { pct: number; target_pct: number | null; margin_pct: number } | null
+  slots: { build_active: number | null; build_target: number | null; build_min: number | null; build_max: number | null
+           busy: number | null; review_reserved: number | null; hand_cap: number | null; reserve: number
+           urgent_waiting: number; urgent_before_plan: number }
+  curve: { start_ts: number; goal_ts: number; reset_ts: number; target_pct: number; now_ts: number
+           target: QuotaPoint[]; actual: QuotaPoint[]; forecast: QuotaPoint[] } | null
+  events: { at: string; kind: string; before?: number | string; after?: number | string; reason?: string; by?: string; observed_only?: boolean }[]
+}

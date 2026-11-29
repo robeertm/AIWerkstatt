@@ -29,6 +29,7 @@ import review
 import service_token
 import planlimit
 import pool_slots
+import quota_controller
 import queue_priority
 import review_flow
 import review_jobs
@@ -1076,6 +1077,28 @@ def pool_slots_set():
     return jsonify(ok=True, change=change, **dict(pool_slots.view(orch.MAX_PARALLEL_RUNS), max=max(orch.MAX_PARALLEL_RUNS, 0)))
 
 
+@app.get("/api/quota")
+@admin_required
+def quota_get():
+    """Quota controller view (format quota-controller/1): target curve of the week, state, slots, events. Admins only."""
+    return jsonify(quota_controller.view())
+
+
+@app.post("/api/quota")
+@admin_required
+def quota_set():
+    """The one write path of the controller setting. Body: {"mode": "off"|"observe"|"on", "param": {...}, "source": "auto"|
+    "file"|"planlimit"|"none", "source_user": "<name>", "reason": "<text>"}. Admins only; every change is logged."""
+    d = request.get_json(silent=True) or {}
+    try:
+        change = quota_controller.settings_change(current_user()["name"], mode=d.get("mode"), param=d.get("param"),
+                                                  source=d.get("source"), source_user=d.get("source_user"),
+                                                  reason=d.get("reason"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True, change=change, **quota_controller.view())
+
+
 @app.get("/api/model-usage")
 @login_required
 def model_usage():
@@ -1644,9 +1667,24 @@ def _ingest_loop():
         time.sleep(2)
 
 
+QUOTA_TICK_S = 60
+
+
+def _quota_loop():
+    """One regulation round a minute (quota_controller.step). Inert without a usage source; in mode observe it only logs."""
+    time.sleep(10)
+    while True:
+        try:
+            quota_controller.step(plant=lambda: ORCH.quota_plant(quota_controller.settings_read()["param"]["urgent_wait_s"]))
+        except Exception as e:
+            _log_loop_error("quota controller", e)
+        time.sleep(QUOTA_TICK_S)
+
+
 def _start_background():
     threading.Thread(target=ORCH.run_loop, daemon=True, name="orchestrator").start()
     threading.Thread(target=_ingest_loop, daemon=True, name="ingest").start()
+    threading.Thread(target=_quota_loop, daemon=True, name="quota-controller").start()
     if ORCH._client is not None:
         threading.Thread(target=_review_loop, daemon=True, name="review-runner").start()
 

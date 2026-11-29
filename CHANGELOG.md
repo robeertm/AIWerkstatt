@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format is based on
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **Quota controller** (`docs/quota-controller.md`): keeps the weekly spend of a plan on a target curve (90 % twelve hours before
+  the reset by default) and moves one control variable, the number of build slots. Short window only when the usage source
+  reports one, dead band and damping (one slot at a time, fresh measurement, rest after a switch), priority reserve for urgent
+  orders (never while ahead of plan), emergency brake, hand limit (never regulates against the operator), estimate between
+  whole percents (always labelled), quiet in normal operation. Modes `off` / `observe` (default) / `on`, emergency file
+  `quota-controller-OFF`. The usage source is an exchangeable adapter (`file` via `AIWERKSTATT_QUOTA_USAGE_FILE`, the connected
+  Claude account, or your own via `quota_source.register`); without a source the controller is inert.
+- `GET/POST /api/quota` (admins, format `quota-controller/1`) and a "Quota" card in the overview: target curve, used, gap,
+  build slots, forecast, recent events, mode buttons.
+- Tests: `test_quota_controller` (rules, setting, adapters, API and a simulated week with outages, stale data, a person
+  switching the slots, urgent orders, a short-window plan and reviewer slots).
 
 ## 0.51.1 — 2026-11-29
 

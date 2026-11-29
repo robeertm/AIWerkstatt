@@ -161,6 +161,12 @@ def get_status(user):
     return out
 
 
+def fetched_at(user):
+    """Unix time of the cached status for ``user`` (when the endpoint was last asked), or None."""
+    c = _cache.get(user)
+    return c[0] if c else None
+
+
 def _last_or(user, fallback):
     """On a transient failure keep showing the last good value rather than blanking."""
     c = _cache.get(user)
