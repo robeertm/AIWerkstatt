@@ -264,6 +264,16 @@ Nothing is warned while no plan is approved.
 - `status.json` gains `runway` (`rest_h`, `slots`, `runway_h`, `tasks`, `pace_factor`, `warn_h`, `warned`; additive), and
   `status` prints one line "runway: ...".
 
+### Measured pace per model (0.51.0)
+
+The pace factor is no longer a guess. The server reports the first real start of a run (`started` in `GET /api/threads/<id>`,
+never the queue entry), the plan records it as `start_ts` and, when a task finishes, keeps one measurement: real slot time
+divided by the plan `hours`. The factor per model family (haiku, sonnet, opus) is the **median of the newest 8** measurements
+of that family; with fewer than 3 the family inherits the factor of all families, without any data it is 1.0. Quick proofs
+(under 5 minutes), runs over 24 h (or 10x plan + 2 h) and tasks without a real start are no measurements. The runway multiplies
+every task with the factor of its own model. `AIWERKSTATT_PLAN_PACE_FACTOR` still works as an operator override (any valid
+value other than 1.0). `status.json` -> `runway.pace` lists factor, sample count and `inherited` per family (additive).
+
 ## Tests
 
 `python3 -m unittest discover -s scripts/chain` (chain and multi-project plans) and

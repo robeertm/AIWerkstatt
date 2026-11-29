@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- **Measured plan pace per model family**: `GET /api/threads/<id>` reports `started` (first real run start). The multi-project
+  plan keeps one measurement per finished task (slot time vs. plan hours) and derives the pace factor per model family
+  (median of the newest 8, inherited when fewer than 3). The runway warning uses it; the environment override still wins.
+  Quick proofs, hangs and tasks without a real start are ignored. See `docs/chain.md`, "Measured pace per model".
+- Tests: `test_measured_pace_per_model_family`.
+
 ## 0.50.1 — 2026-11-29
 ### Security — dependency maintenance
 - Frontend: `npm audit fix` clears three high findings (nanoid, source-map-js, Vite dev server); all in-range updates applied

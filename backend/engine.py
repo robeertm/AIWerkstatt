@@ -901,7 +901,10 @@ def thread_timeline(thread_id):
     evs = db.query_all("SELECT * FROM events WHERE thread_id=? ORDER BY id", (thread_id,))
     timeline = [{"id": "e-%d" % e["id"], "type": e["type"], "author": e["author"],
                  "text": e["text"], "created_at": e["created_at"]} for e in evs]
+    first = db.query_one("SELECT MIN(COALESCE(first_started_at, started_at)) AS s FROM tasks WHERE thread_id=?", (thread_id,))
+    started = (_iso_epoch(first["s"]) if first and first["s"] else 0) or None
     return {"id": thread_id, "title": th["title"], "status": _thread_status(thread_id),
+            "started": started,      # epoch of the first real start of a run (not the queue entry); None = never started
             "timeline": timeline, "session": thread_session(thread_id),
             "review": get_review(thread_id), "origin": th["origin"] or None}
 

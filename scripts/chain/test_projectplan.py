@@ -571,6 +571,31 @@ class Runway(Base):
         with mock.patch.dict(os.environ, {"AIWERKSTATT_PLAN_PACE_FACTOR": "-3"}):
             self.assertEqual(pp.pace_factor(), 1.0)
 
+    def test_measured_pace_per_model_family(self):
+        """0.51.0 - the factor comes from real run times (start_ts to end_ts) per model family; quick proofs, hangs and
+        tasks without a real start are no measurements; an operator override wins."""
+        mk = lambda fam, plan_h, ist_h: {"family": fam, "plan_h": plan_h, "ist_h": ist_h}
+        t = pp.pace_table([mk("sonnet", 2, 1), mk("sonnet", 2, 1), mk("sonnet", 2, 1), mk("opus", 1, 2)])
+        self.assertEqual(t["sonnet"], {"factor": 0.5, "n": 3, "inherited": False})
+        self.assertTrue(t["opus"]["inherited"])           # one sample only: inherits "all"
+        self.assertEqual(t["opus"]["factor"], t["all"]["factor"])
+        self.assertEqual(pp.pace_table([])["haiku"], {"factor": 1.0, "n": 0, "inherited": True})
+        self.assertEqual(pp.family_of("claude-sonnet-5-5"), "sonnet")
+        self.assertIsNone(pp.family_of("gpt-x"))
+        self.go(self.plan_of([2]))
+        ts = {"hours": 2, "family": "sonnet", "start_ts": 1000.0}
+        for end, ok in ((1100.0, False), (1000 + 3600.0, True), (1000 + 30 * 3600.0, False)):
+            n = len(self.pl.s.get("pace", []))
+            self.pl.measure_pace(dict(ts, end_ts=end))
+            self.assertEqual(len(self.pl.s.get("pace", [])) - n, 1 if ok else 0)
+        self.pl.measure_pace({"hours": 2, "family": "sonnet", "end_ts": 5000.0})   # no real start
+        self.assertEqual(len(self.pl.s["pace"]), 1)
+        for _ in range(3):
+            self.pl.measure_pace(dict(ts, end_ts=1000 + 3600.0))
+        self.assertEqual(self.pl.pace_for("sonnet"), 0.5)
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_PLAN_PACE_FACTOR": "2"}):
+            self.assertEqual(self.pl.pace_for("sonnet"), 2.0)
+
     def test_failed_delivery_is_tried_again_and_the_text_stays_off_the_command_line(self):
         self.pl._notify = lambda text: False
         self.go(self.plan_of([1, 1]))                          # the check inside go() tries and fails

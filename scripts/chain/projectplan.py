@@ -131,6 +131,58 @@ def pace_factor():
     return v if 0 < v < 100 else 1.0
 
 
+PACE_LAST = 8                 # newest measurements per model family that make up the factor
+PACE_MIN = 3                  # fewer measurements: the family inherits "all", else 1.0
+PACE_KEEP = 40                # measurements kept in the state
+PACE_QUICK_S = 300            # a run shorter than 5 min is "already done, just proven", not a pace
+PACE_MAX_H = 24.0             # a run over 24 h (or 10x plan + 2 h) is a hang / resumption, not a pace
+FAMILIES = ("haiku", "sonnet", "opus")
+
+
+def family_of(model):
+    m = str(model or "").lower()
+    for f in FAMILIES:
+        if f in m:
+            return f
+    return None
+
+
+def pace_env():
+    """Operator override: AIWERKSTATT_PLAN_PACE_FACTOR set to a valid value that is not 1.0 wins over any measurement."""
+    v = pace_factor()
+    return v if v != 1.0 else None
+
+
+def pace_table(samples):
+    """Measured pace per model family from ``samples`` ([{family, plan_h, ist_h}]): median of ist_h/plan_h over the newest
+    PACE_LAST of a family. Fewer than PACE_MIN: inherit "all" (if it has enough), else 1.0 with ``inherited: true``."""
+    def med(vals):
+        v = sorted(vals)
+        n = len(v)
+        return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2.0
+    ratios = {}
+    for sm in samples:
+        try:
+            r = float(sm["ist_h"]) / float(sm["plan_h"])
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        ratios.setdefault("all", []).append(r)
+        if sm.get("family") in FAMILIES:
+            ratios.setdefault(sm["family"], []).append(r)
+    out = {}
+    base = None
+    for key in ("all",) + FAMILIES:
+        vals = ratios.get(key, [])[-PACE_LAST:]
+        if len(vals) >= PACE_MIN:
+            out[key] = {"factor": round(med(vals), 3), "n": len(vals), "inherited": False}
+    base = out.get("all")
+    for key in FAMILIES:
+        if key not in out:
+            out[key] = {"factor": base["factor"] if base else 1.0, "n": len(ratios.get(key, [])), "inherited": True}
+    out.setdefault("all", {"factor": 1.0, "n": len(ratios.get("all", [])), "inherited": True})
+    return out
+
+
 def notify_command(text):
     """Deliver an early-warning text to the operator's own channel: env AIWERKSTATT_PLAN_NOTIFY = JSON list (the command,
     the text goes through stdin, never through the command line). Not set -> True (the warning stays in the log and the
@@ -643,13 +695,18 @@ class ProjectPlans:
 
     def thread_info(self, nr):
         """{"active", "finished", "question", "stopped", "failed", "answer"} from the API view of one task."""
-        out = {"active": False, "finished": False, "question": False, "stopped": False, "failed": False, "answer": ""}
+        out = {"active": False, "finished": False, "question": False, "stopped": False, "failed": False, "answer": "",
+               "started": None}
         try:
             th = self.api.get(int(nr))
         except chain.ChainError:
             out["active"] = True        # cannot tell: wait rather than file twice
             return out
         st = th.get("status")
+        try:
+            out["started"] = float(th.get("started")) or None     # first real run start (0.51.0), absent in older servers
+        except (TypeError, ValueError):
+            out["started"] = None
         replies = [e for e in th.get("timeline", []) if e.get("type") == "reply"]
         out["answer"] = (replies[-1].get("text") if replies else "") or ""
         if st in ("working", "queued", "waiting", "retrying"):
@@ -729,6 +786,8 @@ class ProjectPlans:
         if st not in ACTIVE:
             return
         info = self.thread_info(ts["thread"])
+        if info.get("started") and not ts.get("start_ts"):
+            ts["start_ts"] = info["started"]          # real start of the run, not the filing time
         if info["stopped"]:
             ts.update(state="stopped", end_ts=self.now())
             self.note("stopped", task=k, thread=ts["thread"])
@@ -755,6 +814,7 @@ class ProjectPlans:
             self.note("stuck", task=k, thread=ts["thread"])
             return
         ts.update(state="done", end_ts=self.now())
+        self.measure_pace(ts)
         m = RELEASE_LINE_RE.search(answer)
         if m:
             ts["release_slug"], ts["release_version"] = m.group(1).lower(), m.group(2)
@@ -929,7 +989,7 @@ class ProjectPlans:
         rel = e["release"]
         repo = repo_of(p)
         ts.update({"state": "running", "thread": thread, "since": chain.iso(self.now()), "since_ts": self.now(),
-                   "hours": float(t["hours"]), "project": p["id"], "repo": repo, "release_kind": rel["kind"],
+                   "hours": float(t["hours"]), "family": family_of(t.get("model")), "project": p["id"], "repo": repo, "release_kind": rel["kind"],
                    "live_required": bool(e["live"]["required"])})
         self.s["created"].append({"plan": name, "task": k, "project": p["id"], "thread": thread, "ts": self.now()})
         self.note("filed", plan=name, task=k, thread=thread)
@@ -991,11 +1051,36 @@ class ProjectPlans:
                 return v
         return LIMITS_MAX["total"]
 
+    def measure_pace(self, ts):
+        """Remember how long a finished task really took on a slot (start_ts to end_ts) against its plan hours. Tasks without a
+        real start (old state, API without ``started``), quick proofs and hangs are not measurements."""
+        try:
+            plan_h, s0, e0 = float(ts.get("hours")), float(ts.get("start_ts")), float(ts.get("end_ts"))
+        except (TypeError, ValueError):
+            return
+        if plan_h <= 0 or s0 <= 0 or e0 < s0 or e0 - s0 < PACE_QUICK_S:
+            return
+        ist_h = (e0 - s0) / 3600.0
+        if ist_h > PACE_MAX_H or ist_h > plan_h * 10 + 2:
+            return
+        lst = self.s.setdefault("pace", [])
+        lst.append({"family": ts.get("family"), "plan_h": plan_h, "ist_h": round(ist_h, 4), "end_ts": e0})
+        del lst[:-PACE_KEEP]
+
+    def pace_for(self, family, table=None):
+        """The one pace rule: operator override, else measured per model family, else 1.0."""
+        env = pace_env()
+        if env is not None:
+            return env
+        table = table or pace_table(self.s.get("pace") or [])
+        return (table.get(family) or table["all"])["factor"]
+
     def runway(self, active=None):
         """Remaining plan hours of all approved, not paused plans x pace factor against the switched-on slots.
         -> {rest_h, slots, runway_h, tasks, pace_factor, warn_h}; ``runway_h`` = hours the slots would be busy with it."""
         active = active if active is not None else self.load_plans("active")
         rest, n = 0.0, 0
+        table = pace_table(self.s.get("pace") or [])
         for name, (plan, _sha) in active.items():
             ps = self.s["plans"].get(name) or {}
             if not ps.get("approved") or ps.get("withdrawn") or ps.get("paused"):
@@ -1005,12 +1090,12 @@ class ProjectPlans:
                 e = allt[k]
                 if e["t"].get("optional") or self.state_of(name, k, e, True) in RUNWAY_SKIPPED:
                     continue
-                rest += float(e["t"]["hours"])
+                rest += float(e["t"]["hours"]) * self.pace_for(family_of(e["t"].get("model")), table)
                 n += 1
         slots = max(1, self.slots_on())
-        pace = pace_factor()
-        rest = round(rest * pace, 2)
-        return {"rest_h": rest, "slots": slots, "runway_h": round(rest / slots, 2), "tasks": n, "pace_factor": pace,
+        pace = pace_env() if pace_env() is not None else table["all"]["factor"]
+        rest = round(rest, 2)
+        return {"rest_h": rest, "slots": slots, "runway_h": round(rest / slots, 2), "tasks": n, "pace_factor": pace, "pace": table,
                 "warn_h": RUNWAY_WARN_H}
 
     def warn_runway(self, active=None):
