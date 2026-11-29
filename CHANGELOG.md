@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- Phone: the "Project knowledge" header is a full 44 px tap target and no longer wraps its title; the "Where do I get a key?"
+  link in the provider list stays on one line.
+- Project cards say "1 task" instead of "1 tasks".
+
 ## 0.50.1 — 2026-11-29
 ### Security — dependency maintenance
 - Frontend: `npm audit fix` clears three high findings (nanoid, source-map-js, Vite dev server); all in-range updates applied
