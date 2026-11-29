@@ -120,7 +120,7 @@ function ProvidersModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bo
               <>
                 <input className="input" type="password" placeholder={p.auth_modes.includes('api_key') ? 'Paste API key' : 'Paste token'}
                   value={drafts[p.id] || ''} onChange={(e) => setDrafts((d) => ({ ...d, [p.id]: e.target.value }))} />
-                <div className="row">
+                <div className="row" style={{ flexWrap: 'wrap' }}>
                   {p.auth_modes.includes('api_key') &&
                     <button className="btn primary" disabled={busy === p.id} onClick={() => connect(p.id, 'api_key')}>Connect key</button>}
                   {p.auth_modes.includes('oauth') &&
