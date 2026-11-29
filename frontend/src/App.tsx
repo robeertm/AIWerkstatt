@@ -6,6 +6,7 @@ import type {
   FlowItem, FlowStage, ReviewFlow,
 } from './types'
 import * as api from './api'
+import QuotaCard from './QuotaCard'
 import { focusInField, hasDraft, loopGuard, reloadAllowed } from './updateReload'
 
 // ---------- helpers ----------
@@ -1007,6 +1008,7 @@ function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string) => vo
   return (
     <div className="wrap fadein">
       {isAdmin && <PoolStrip names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} />}
+      {isAdmin && <QuotaCard />}
       {isAdmin && <FlowCard names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} onOpenThread={onOpenThread} />}
       <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ New project</button>
       {creating && (

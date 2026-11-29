@@ -450,6 +450,47 @@ class Orchestrator:
         d["role"] = review_flow.role_of(d.get("thread_id"), index)
         return d
 
+    def quota_plant(self, urgent_wait_s=90.0) -> dict:
+        """What the quota controller needs to know about the pool, in one cheap call: ``max`` slots, ``review`` slots reserved at
+        full size, ``active_total`` (None = unlimited), ``busy_build`` live build runs and ``urgent_waiting`` = urgent build orders
+        that have waited at least ``urgent_wait_s`` seconds in the queue."""
+        cap = pool_slots.limit(MAX_PARALLEL_RUNS)
+        review = review_flow.review_slot_count(self._review_settings(), MAX_PARALLEL_RUNS if MAX_PARALLEL_RUNS > 0 else None)
+        busy_build = self._live_by_role()[0]
+        live_threads = {}
+        for slug in list(self._running):
+            info = self._alive(slug)
+            if info:
+                live_threads[slug] = int(info["thread_id"])
+        prio = queue_priority.load(PRIORITY_FILE)
+        index = review_flow.reviewer_index()
+        urgent = 0
+        now = time.time()
+        try:
+            names = os.listdir(TASK_QUEUE)
+        except OSError:
+            names = []
+        for n in names:
+            if not n.endswith(".json"):
+                continue
+            path = os.path.join(TASK_QUEUE, n)
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                age = now - os.path.getmtime(path)
+            except (OSError, ValueError):
+                continue
+            if d.get("kind", "new") not in ("new", "followup"):
+                continue
+            if d.get("kind") == "followup" and live_threads.get(d.get("slug")) == int(d.get("thread_id") or 0):
+                continue
+            if review_flow.role_of(d.get("thread_id"), index) == "review":
+                continue
+            if queue_priority.is_urgent(d, prio) and age >= urgent_wait_s:
+                urgent += 1
+        return {"max": max(MAX_PARALLEL_RUNS, 0), "review": review, "active_total": cap, "busy_build": busy_build,
+                "urgent_waiting": urgent}
+
     def pool_snapshot(self) -> dict:
         """Live view of the worker pool for the admin overview. Counts exactly like the pool
         itself: a run is busy while its container is alive; an order is waiting while its
