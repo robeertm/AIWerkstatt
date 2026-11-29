@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format is based on
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## 0.52.0 — 2026-11-29
+
 ### Added
 - **Quota controller** (`docs/quota-controller.md`): keeps the weekly spend of a plan on a target curve (90 % twelve hours before
   the reset by default) and moves one control variable, the number of build slots. Short window only when the usage source
