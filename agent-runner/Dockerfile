@@ -1,7 +1,7 @@
 # Agent-runner image — one ephemeral container per agent run. Ships every
 # supported provider CLI plus the provider-neutral session driver. Launched by
 # the orchestrator (never long-lived), runs UNPRIVILEGED with no Docker access.
-FROM node:20-bookworm-slim
+FROM node:22-bookworm-slim
 
 # Python (session driver) + git + a small toolbox so agents can build projects.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -13,11 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # A failed install or a wrong version fails the build (no `|| echo` fallback).
 RUN set -eu; \
     npm install -g \
-      @anthropic-ai/claude-code@2.1.310 \
+      @anthropic-ai/claude-code@2.1.332 \
       @openai/codex \
       @google/gemini-cli; \
     got="$(claude --version | cut -d' ' -f1)"; \
-    [ "$got" = "2.1.310" ] || { echo "claude CLI version mismatch: got '$got', expected 2.1.310" >&2; exit 1; }
+    [ "$got" = "2.1.332" ] || { echo "claude CLI version mismatch: got '$got', expected 2.1.332" >&2; exit 1; }
 
 WORKDIR /runner
 COPY . /runner

@@ -52,18 +52,18 @@ LIZENZ_UEBERSCHREIBEN = {
 
 # What the images add. (name, licence, note)
 IMAGES = [
-    ("node:20-alpine (build stage of the web image)", "Node.js: MIT; Alpine Linux: the licences of its packages", "used only to build the frontend; not part of the running image"),
+    ("node:22-alpine (build stage of the web image)", "Node.js: MIT; Alpine Linux: the licences of its packages", "used only to build the frontend; not part of the running image"),
     ("python:3.12-slim (web image)", "CPython: Python Software Foundation License 2.0; Debian GNU/Linux: the licences of its packages", ""),
     ("gosu (web image, apt)", "GPL-3.0-or-later", "drops root to the app user at start; separate program"),
     ("git (web image and updater, apt/apk)", "GPL-2.0-only", "separate program"),
-    ("node:20-bookworm-slim (agent-runner image)", "Node.js: MIT; Debian GNU/Linux: the licences of its packages", ""),
+    ("node:22-bookworm-slim (agent-runner image)", "Node.js: MIT; Debian GNU/Linux: the licences of its packages", ""),
     ("python3, ca-certificates, curl (agent-runner image, apt)", "Python Software Foundation License 2.0; MPL-2.0 / GPL-2.0-or-later (ca-certificates); curl license", ""),
     ("docker:cli with docker-cli-compose (updater image)", "Apache-2.0", "Docker CLI and Compose"),
     ("ghcr.io/tecnativa/docker-socket-proxy (docker-compose.yml)", "Apache-2.0 (proxy configuration); HAProxy: GPL-2.0-or-later and LGPL-2.1 components", "pulled by Docker Compose; not part of this repository"),
 ]
 # The provider CLIs installed into the agent-runner image at build time (agent-runner/Dockerfile).
 PROVIDER_CLIS = [
-    ("@anthropic-ai/claude-code", "2.1.310", "Proprietary - (c) Anthropic PBC. All rights reserved. Use is subject to Anthropic's legal agreements (https://www.anthropic.com/legal)."),
+    ("@anthropic-ai/claude-code", "2.1.332", "Proprietary - (c) Anthropic PBC. All rights reserved. Use is subject to Anthropic's legal agreements (https://www.anthropic.com/legal)."),
     ("@openai/codex", "latest at build time", "Apache-2.0 - Copyright OpenAI"),
     ("@google/gemini-cli", "latest at build time", "Apache-2.0 - Copyright Google LLC"),
 ]

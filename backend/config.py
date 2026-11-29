@@ -27,7 +27,7 @@ def _read_version(fallback="0.14.3"):
 VERSION = _read_version()
 
 # Claude CLI version pinned in the agent-runner image (pyproject.toml [tool.aiwerkstatt]).
-def _read_cli_version(fallback="2.1.310"):
+def _read_cli_version(fallback="2.1.332"):
     here = os.path.dirname(__file__)
     for p in (os.path.join(here, "pyproject.toml"), os.path.join(here, "..", "pyproject.toml")):
         try:

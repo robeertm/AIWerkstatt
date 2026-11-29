@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.50.1 — 2026-11-29
+### Security — dependency maintenance
+- Frontend: `npm audit fix` clears three high findings (nanoid, source-map-js, Vite dev server); all in-range updates applied
+  and the Vite floor raised to 6.4.6. `npm audit`: 0 findings.
+- Backend pins raised: Flask 3.1.3 (two low findings), requests 2.34.2 (two medium findings), gunicorn 27.0.1, docker 7.2.0.
+  The full backend suite (470 tests) passes unchanged and the app boots under gunicorn 27. The `packaging` package is no
+  longer pulled in transitively.
+- Claude CLI pin in the agent-runner image 2.1.310 → 2.1.332 (all three provider CLIs install and start); web and
+  agent-runner images and CI move from Node 20 (end of life) to Node 22 LTS.
+- Third-party notices regenerated for the new versions.
+- Not taken (major jumps, left as findings): React 19, Vite 8 with plugin-react 6, TypeScript 7 (needs a declaration for
+  the CSS side-effect import). React 19 and Vite 8 build without code changes, but the in-browser behaviour was not proven yet.
+
 ## 0.50.0 — 2026-11-29
 ### Added — build/review split, part 2: reviewer slots, rework to the same builder session, flow API and card
 - **Reviewer slot class** in the worker pool: while the review switch is probe or on, the last `review_slots` active slots
