@@ -9,6 +9,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - Quota controller: the temporary file of an atomic write is unique per call, and the live regulation thread can be switched off (`AIWERKSTATT_QUOTA_LOOP=off`, used by the tests), so it can no longer collide with a caller in the same process (flaky test run).
 
+### Added
+- **Plain-language errors and empty states** (`frontend/src/friendly.ts`): every failure the UI shows is now one sentence for what happened plus a "What now?" line — GitHub token missing/expired/rejected, GitHub request limit reached or GitHub down, no GitHub account connected, nothing to publish, secret scan stopped a publish, review runner off, signed out, no permission, server error, server unreachable, failed task. Never a status code, JSON, stack text or token fragment (token-like strings are scrubbed).
+- A banner (and, before the first load, a full-screen notice that retries by itself) while the server does not answer; an unreachable server is no longer mistaken for "signed out".
+- Empty-project and stale-test-runner states carry a "What now?" hint.
+- Tests: `frontend/tests/friendly.test.mjs`; walk-through `scripts/errors_rundgang.py` (fixture + intercepted API answers, phone and wide, light and dark).
+
 ## 0.53.0 — 2026-11-30
 
 ### Added
