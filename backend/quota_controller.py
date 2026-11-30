@@ -35,6 +35,7 @@ import fcntl
 import json
 import os
 import time
+import uuid
 from datetime import datetime, timezone
 
 import config
@@ -148,7 +149,8 @@ def check_param(param):
 
 
 def _atomic(path, data):
-    tmp = "%s.tmp%d" % (path, os.getpid())
+    # unique per call: the app's own regulation thread and a caller in the same process must never share a temp file
+    tmp = "%s.tmp%d-%s" % (path, os.getpid(), uuid.uuid4().hex[:8])
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, sort_keys=True)
     os.replace(tmp, path)

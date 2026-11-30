@@ -14,6 +14,7 @@ from unittest import mock
 _TMP_DATA = tempfile.mkdtemp(prefix="aiw-quota-data-")
 atexit.register(shutil.rmtree, _TMP_DATA, True)
 os.environ.setdefault("AIWERKSTATT_DATA", _TMP_DATA)
+os.environ["AIWERKSTATT_QUOTA_LOOP"] = "off"    # importing app starts the live regulation thread; it must not write into the simulated week
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import config  # noqa: E402
@@ -187,6 +188,34 @@ class Decide(unittest.TestCase):
         self.assertIn("ahead of plan", qc.sentence(d, "on"))
         self.assertTrue(qc.sentence(d, "observe").endswith("(observing only)"))
         self.assertIn("not readable", qc.sentence({"state": "unreadable"}))
+
+
+class AtomicWrite(unittest.TestCase):
+    """The app's regulation thread runs in the same process as its callers: two writers of one file must not share a temp file."""
+
+    def setUp(self):
+        clean()
+        self.addCleanup(clean)
+
+    def test_parallel_writers_in_one_process_do_not_collide(self):
+        import threading
+        path = os.path.join(config.DATA, "quota-controller-state.json")
+        errors = []
+
+        def hammer():
+            try:
+                for i in range(300):
+                    qc._atomic(path, {"i": i})
+            except Exception as e:  # noqa: BLE001
+                errors.append(repr(e))
+
+        ts = [threading.Thread(target=hammer) for _ in range(4)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertFalse([n for n in os.listdir(config.DATA) if ".tmp" in n])
 
 
 class Setting(unittest.TestCase):

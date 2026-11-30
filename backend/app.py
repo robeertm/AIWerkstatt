@@ -1675,6 +1675,9 @@ def _quota_loop():
     time.sleep(10)
     while True:
         try:
+            if os.environ.get("AIWERKSTATT_QUOTA_LOOP") == "off":     # tests drive step() themselves; the live loop must not touch their files
+                time.sleep(QUOTA_TICK_S)
+                continue
             quota_controller.step(plant=lambda: ORCH.quota_plant(quota_controller.settings_read()["param"]["urgent_wait_s"]))
         except Exception as e:
             _log_loop_error("quota controller", e)
