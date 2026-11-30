@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **A session never ends silently without an answer**: 20 minutes before the maximum session duration (`WK_MAX_SESSION`, default
+  2 h) the agent gets one heads-up in its session (save state, no new long runs; `WK_MAX_SESSION_WARN`, seconds, 0 = off).
+  A session that runs into the maximum with an unanswered task now reports a distinct `no_answer` result field
+  (`reason: max_session`) and an explicit event instead of a plain failure; the task is queued again and resumes the same session.
+- Tests: `test_session_max_duration`.
+
 ## 0.53.0 — 2026-11-30
 
 ### Added

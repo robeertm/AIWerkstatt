@@ -2,8 +2,8 @@
 
 AIWerkstatt is the public, platform-independent sibling of a private, single-site control plane. The two codebases are
 separate (container-per-agent here, host broker there), so features are mirrored by hand. This table is the checkpoint
-for that work. Status as of 0.52.0. The private side was compared by its changelog, entry by entry, from 0.213.0 up to
-0.230.8 (the 0.213–0.230 range, "welle 6"); the rows below for build/review split (part 1 and 2), queue priority and the
+for that work. Status as of 0.53.0 plus Unreleased. The private side was compared by its changelog, entry by entry, from 0.213.0 up to
+0.230.8 (the 0.213–0.230 range, "welle 6") and again for 0.231.0–0.235.0 ("welle 7", see the rows below); the rows below for build/review split (part 1 and 2), queue priority and the
 quota controller reflect what is actually on main.
 
 Legend: **mirrored** = present here · **by design** = the architecture makes it unnecessary · **gap** = generic and missing ·
@@ -30,6 +30,14 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | Agent | Open background work is not a finished task | mirrored | 0.23.0 |
 | Agent | **Stall guard**: hung runs detected on several axes, three stages, re-queue at the front | mirrored | 0.44.0, on by default (`WK_STALL_GUARD=0` turns it off); see [stall guard](stall-guard.md) for the deviations |
 | Queue | Remaining time says "overdue since ..." instead of a frozen estimate | mirrored | 0.44.0 |
+| Agent | **Session ends never silently without an answer** — one heads-up before the maximum duration, distinct `no_answer` result, task re-queued into the same session (private: 0.234.0) | **mirrored (Unreleased)** | `WK_MAX_SESSION_WARN`; not mirrored: front re-queue with a counter of three and the night-watch figure, which belong to the private broker |
+| Release | Release train: a finished gate no longer counts as running (flock instead of file existence, private: 0.232.1) | private | fixes the private train's lock handling; the public train has no such lock file |
+| Release | Gate step "service runs healthy on this version" accepts a newer live version (private: 0.231.1) | private | the check reads the operator's live instance; this product has no live instance to measure |
+| Security | Key-expiry watch across VPN, home-automation and forge tokens, token helper for an OAuth client (private: 0.231.0) | private | tied to one operator's accounts and VPN; secrets never sit on a command line here either (0.14.1) |
+| Review | Read-only optics session for the review agents, photo tool with login ticket (private: 0.232.0) | private | the private control plane has a PIN login; this UI has no such session; the generic layout measurement is mirrored below |
+| Review | **Layout duty** — measurable checklist, layout measuring module, gate refuses green without a measurement (private: 0.233.0) | mirrored | module = `scripts/layout_check.py` (see [layout check](layout-check.md)); the gate that refuses green is part of the review runner's findings |
+| Tests | Release gate aligns test-suite commit with the app commit (private: 0.235.0) | private | the product it serves is a private one |
+| UI | Help-symbol tap target 44 x 44 px on the phone | gap (not applicable) | the public UI has no such help symbol; layout check covers tap targets |
 | Agent | Context pack with knowledge and rule block | mirrored | 0.17.0 |
 | Agent | Reading proof | mirrored | 0.29.0, opt-in |
 | Agent | One working tree per project, follow-ups never lost | mirrored | 0.18.1 |
