@@ -2,7 +2,9 @@
 
 AIWerkstatt is the public, platform-independent sibling of a private, single-site control plane. The two codebases are
 separate (container-per-agent here, host broker there), so features are mirrored by hand. This table is the checkpoint
-for that work. Status as of 0.52.0 (the private side compared by its changelog up to the quota controller, 0.228.0 - 0.230.8); the private side was compared by its changelog, entry by entry.
+for that work. Status as of 0.52.0. The private side was compared by its changelog, entry by entry, from 0.213.0 up to
+0.230.8 (the 0.213–0.230 range, "welle 6"); the rows below for build/review split (part 1 and 2), queue priority and the
+quota controller reflect what is actually on main.
 
 Legend: **mirrored** = present here · **by design** = the architecture makes it unnecessary · **gap** = generic and missing ·
 **private** = tied to one site's hardware, accounts, houses or tooling and deliberately not mirrored.
@@ -22,6 +24,7 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | Queue | Queues instead of wait locks | mirrored | 0.24.0 |
 | Queue | **Priority in the queue** (urgent, next, move up/down, drag) | **mirrored in 0.48.0** | one rule for orchestrator and overview; deviations: no issue-watch class and no plan-chain insertion (`before` action), those belong to private services; see [queue priority](queue-priority.md) |
 | Queue | Stopped task never stays in the queue | mirrored | 0.27.0 |
+| Queue | **Stop with a reserved slot** — stopping a task can hand the freed slot exclusively to a named waiting task; a "now" stage stands above urgent work; a stopped plan entry is re-queued by the plan chain | gap | private: 0.216.0, 0.226.1 (two reservations at once must both hold); needs a reservation field in the pool and a stop option with a target task; the plan re-queue belongs to the plan chain here |
 | Agent | Live feed, timestamps, vital signs, API-error state | mirrored | 0.16.0 – 0.18.0 |
 | Agent | API errors heal themselves, bounded retries (3, 5/15/45 min) | mirrored | 0.14.3, 0.17.0 |
 | Agent | Open background work is not a finished task | mirrored | 0.23.0 |
@@ -42,9 +45,15 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | Plans | Task chain and multi-project plans, credit limit | mirrored | 0.20.0 – 0.38.0 |
 | Plans | **Early warning "the plans run dry"** (plan hours x pace against the slots, one event below 6 h) | **mirrored in 0.46.0** | `AIWERKSTATT_PLAN_PACE_FACTOR`, optional `AIWERKSTATT_PLAN_NOTIFY`; see [chain](chain.md) |
 | Plans | **Dependency on an entry of another plan** (`<plan>:<project>/<ID>`; private: 0.227.0) | **mirrored in 0.47.0** | form checked on save, state read at run time, simulation treats it as met; see [chain](chain.md) |
+| Plans | **Plan pace measured per model** (real start of the slot per entry, median per model as the pace factor; only a manual switch overrides it) | gap | private: 0.219.0; here the pace factor is a fixed environment value (`AIWERKSTATT_PLAN_PACE_FACTOR`), see [chain](chain.md) |
+| Plans | **Runway warning at a configurable horizon** (private default 24 h, with the quota controller on; running entries count only their remaining part, waiting non-plan work counts too) | gap | private: 0.230.0; here the warning is fixed at 6 h and counts plan hours only, see [chain](chain.md) |
 | Tests | **Queue classes**: release gate runs before probe runs, aged probe runs catch up (private: gate traffic light, 0.205.0) | **mirrored in 0.46.0** | `--queue-class`, `AIWERKSTATT_TEST_RUNNER_CLASS`; no deadline, nothing aborted; see [test runner](test-runner.md) |
 | Tests | Gate traffic light with a protocol and weekly wait report | private | the report reads one site's gate service; the generic part (order of the queue) is the row above |
 | Tests | Browser-test virtual environment tool (shared browsers, pinned test tools) | private | tooling of one host; the containerised test runner here brings its own images |
+| Release | Default branch read per repo (origin default, fallback main) | mirrored | `publish.py` reads the default branch from the forge; the commit checker itself is private (private: 0.213.1) |
+| Quota | Reset time rounded to whole seconds, same-week check with a tolerance of one hour for the pace | mirrored | `pick_reset` and `measure_pace` in `quota_controller.py` (private: 0.230.6) |
+| Pool | Heavy test runs wait while the host is short of memory (memory pressure check, bounded wait, never on urgent or release work) | private | the thresholds come from one host's load log and its systemd slice; this container-per-run setup does not share a host with other services (private: 0.218.0) |
+| Release | Per-product release gate profiles with a mandatory security stage | private | the profiles name the operator's own products; the generic gate and its dependency and history scans are mirrored (see the security rows above) (private: 0.214.0–0.215.0) |
 | Release | One delivery way for small services without a release manifest, commit checker without release target | by design | every repo here is released by the release train or has no release target at all; the branch check (0.31.0, 0.36.0) already covers "is it on main" |
 | Overlap guard | Reply draft for an already finished issue case (follow-up draft) | private | belongs to the issue watcher, which is private (see the overlap-guard row below) |
 | Wishes | Wish list status derived from the claim book and published tags | private | reads the claim book of the private issue watcher; the public intake (`app_feedback.py`) has no such list |
@@ -63,7 +72,7 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 Mac bridge and its waiting list, notification gateway (messaging agent), claim book and decision register, issue watcher
 and trusted-reporter care, night watch and morning report, update watch, firewall/UniFi/Home Assistant brokers, mail-order
 service, license tooling, site-map collectors and their signing, per-site token profiles (`oberboss`, `pi-slots`),
-Pi/NAS load cards and load guard, host systemd units, vault bridge. They depend on one operator's houses, hardware and
+Pi/NAS load cards and load guard, host systemd units, vault bridge. Master-doc condensing for the vault, night report and mail-order flow (0.213.0, 0.226.0, 0.230.x), link register for service endpoints (0.217.0), release-train waits for a host's deploy (0.225.0), project book fields for the operator's projects (0.219.0–0.220.0). They depend on one operator's houses, hardware and
 accounts; mirroring them would add personal infrastructure to a public, generic product.
 
 ## How to keep this current
