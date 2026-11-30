@@ -64,6 +64,11 @@ RUNLOG      = os.environ.get("WK_RUNLOG", "/tmp/agent-runlog.jsonl")
 # via WK_IDLE_TIMEOUT if you want a longer warm window.
 IDLE_TIMEOUT = int(os.environ.get("WK_IDLE_TIMEOUT", "30"))
 MAX_SESSION  = int(os.environ.get("WK_MAX_SESSION", "7200"))
+# One hint into the session this long before the maximum duration (save state, no new long runs). 0 = off.
+MAX_WARN_S   = int(os.environ.get("WK_MAX_SESSION_WARN", "1200"))
+MAX_WARN_TEXT = ("Heads-up from the workshop: this session reaches its maximum duration in about %d minutes. Save your state "
+                 "now (commit, note the next step in the todo list), start no new long runs and answer the open task "
+                 "as far as it is done. A task without an answer is queued again at the front and continues in this same session.")
 # Stall watchdog: if the agent produces NO output for this long while tasks are still
 # pending (e.g. it hangs in an API-retry dead end / on a dead socket), treat it as stuck,
 # terminate it and re-queue the tasks. Without this the session would stay open forever
@@ -438,6 +443,8 @@ def main():
     rl_size = 0               # last seen runlog size (truncation detection)
     sg = _sg.Guard(STALL_STAGES) if STALL_GUARD else None    # 0.44.0 stall guard
     sg_tick = 0.0             # last measuring time
+    max_warned = False        # the heads-up before MAX_SESSION went out
+    ended_by_max = False      # the session ran into MAX_SESSION (maybe with an unanswered task)
     hung = None               # stage 3 reached: {"task_id","quiet_s","last_action","state","stage"} -> result + "hung" event
     sg_info = {"reached": 0, "healed": 0, "ended": [], "deferred": False}
     last_action = [""]        # short text of the agent's last tool action (for the nudge and the hang report)
@@ -862,7 +869,12 @@ def main():
         idle = not expected
         if idle and now - last_activity > IDLE_TIMEOUT:
             log("idle timeout — closing session"); break
+        if (MAX_WARN_S > 0 and not max_warned and expected and now - start > MAX_SESSION - min(MAX_WARN_S, MAX_SESSION // 2)):
+            max_warned = True
+            feed(MAX_WARN_TEXT % max(1, MAX_WARN_S // 60))
+            log("max session in %ds — heads-up sent" % int(MAX_SESSION - (now - start)))
         if now - start > MAX_SESSION:
+            ended_by_max = True
             log("max session reached — closing"); break
         time.sleep(0.4)
 
@@ -907,7 +919,14 @@ def main():
         expected.clear()
     for kind, tid in expected:
         if kind == "task" and tid is not None and tid not in result["requeue"]:
-            emit(tid, "failed", "Session ended before answering — the task will be retried.")
+            if ended_by_max and not stopped:
+                # Real work cut off by the maximum duration: say so (not a plain failure) and re-queue the task.
+                emit(tid, "failed", "🔚 Session reached its maximum duration (%d min) without an answer — the task is "
+                                    "queued again and continues in the same session." % (MAX_SESSION // 60))
+                result["no_answer"] = {"reason": "max_session", "after_s": int(time.time() - start),
+                                       "warned": max_warned}
+            else:
+                emit(tid, "failed", "Session ended before answering — the task will be retried.")
             result["requeue"].append(tid)
 
     try:
