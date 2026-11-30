@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   Me, User, Provider, Project, ThreadSummary, ThreadDetail, FileEntry, FileListing,
   UsageSummary, LimitStatus, UpdateInfo, GithubStatus, ActivityItem, ScanResult, PublishStatus,
@@ -7,7 +7,21 @@ import type {
 } from './types'
 import * as api from './api'
 import QuotaCard from './QuotaCard'
+import { explainFailed, parts, EMPTY_PROJECTS, RUNNER_STALE, OFFLINE } from './friendly'
 import { focusInField, hasDraft, loopGuard, reloadAllowed } from './updateReload'
+
+// Friendly error: what happened (bold) + "What now?" on its own line. Text comes from friendly.ts, never raw.
+function ErrMsg({ text }: { text: string }) {
+  const { what, now } = parts(text)
+  return <span className="errmsg">{now ? <b>{what}</b> : what}{now && <span className="errnow">{now}</span>}</span>
+}
+
+// Shown on every page while the server doesn't answer; leaves by itself with the next answer.
+function OfflineBanner() {
+  const off = useSyncExternalStore(api.subscribeOffline, api.isOffline)
+  if (!off) return null
+  return <div className="banner offline" role="alert"><span>📡</span><ErrMsg text={OFFLINE} /></div>
+}
 
 // ---------- helpers ----------
 function relTime(iso: string): string {
@@ -83,7 +97,7 @@ function Login({ users, onDone, version }: { users: { name: string; emoji: strin
             </div>
           </>
         )}
-        {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem', textAlign: 'center' }}>{err}</div>}
+        {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem', textAlign: 'center' }} role="alert"><ErrMsg text={err} /></div>}
         <div className="muted" style={{ fontSize: '.72rem', textAlign: 'center' }}>First run? Default is admin / PIN 1234.</div>
       </div>
     </div>
@@ -443,7 +457,7 @@ function ReviewCard({ tid, isAdmin, onDone }: { tid: number; isAdmin: boolean; o
         <div className="muted review-text">This task came in through a service token. Its changes stay in the
           workspace, but nothing of this project is deployed, published or released until an admin decides.</div>
       </div>
-      {err && <div className="b-bad bub" style={{ maxWidth: '100%' }}>Error: {err}</div>}
+      {err && <div className="b-bad bub" style={{ maxWidth: '100%' }} role="alert"><ErrMsg text={err} /></div>}
       {isAdmin
         ? <div className="review-actions">
             <button className="btn primary" disabled={busy} onClick={() => decide('approve')}>✅ Approve &amp; deploy</button>
@@ -480,7 +494,7 @@ function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; accent: str
     setBusy(true); try { await api.stopThread(tid); setT(await api.getThread(tid)) } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
   const compact = async () => { setBusy(true); try { await api.compactThread(tid); setT(await api.getThread(tid)) } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) } }
-  if (!t) return <div className="wrap"><div className="muted pad">{err ? `Error: ${err}` : 'Loading…'}</div></div>
+  if (!t) return <div className="wrap"><div className="muted pad">{err ? <ErrMsg text={err} /> : 'Loading…'}</div></div>
   const s = t.session
   return (
     <div className="wrap fadein">
@@ -492,12 +506,12 @@ function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; accent: str
         <LiveLink project={t} building={working} />
       </div>
       <h2 style={{ color: accent, margin: '.2rem 0 1rem' }}>{t.title}</h2>
-      {err && <div className="b-bad bub" style={{ maxWidth: '100%' }}>Error: {err}</div>}
+      {err && <div className="b-bad bub" style={{ maxWidth: '100%' }} role="alert"><ErrMsg text={err} /></div>}
       <div className="bubbles">
         {t.timeline.map((e) => {
           if (e.type === 'user') return <div key={e.id} className="bub b-user">{e.text}</div>
           if (e.type === 'ack') return <div key={e.id} className="bub b-sys">🛠️ {e.text}</div>
-          if (e.type === 'failed') return <div key={e.id} className="bub b-bad">{e.text}</div>
+          if (e.type === 'failed') return <div key={e.id} className="bub b-bad"><ErrMsg text={explainFailed(e.text)} /></div>
           if (e.type === 'stopped') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--bad)' }}>⏹️ {e.text}</div>
           if (e.type === 'limited') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--warn)' }}>⏸️ {e.text}</div>
           if (e.type === 'hung') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--warn)' }}>{e.text}</div>
@@ -569,7 +583,7 @@ function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmi
     if (!project || !confirm(`Delete “${project.name}” and its live app?`)) return
     try { await api.deleteProject(id); onBack() } catch (e) { setErr(String((e as Error).message)) }
   }
-  if (!project) return <div className="wrap"><div className="muted pad">{err ? `Error: ${err}` : 'Loading…'}</div></div>
+  if (!project) return <div className="wrap"><div className="muted pad">{err ? <ErrMsg text={err} /> : 'Loading…'}</div></div>
   const active = threads.some((t) => t.status === 'working' || t.status === 'queued')
   const spec = providers.find((p) => p.id === project.provider)
   const taskModels = (spec?.models || []).filter((m) => m.id !== 'auto')
@@ -641,7 +655,7 @@ function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmi
                 </select>
               </label>
             )}
-            {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }}>{err}</div>}
+            {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
             <div className="row">
               <button className="btn primary" disabled={busy || !title.trim() || !body.trim()} onClick={submit}>{busy ? 'sending…' : '🚀 Send task'}</button>
               <button className="btn ghost" onClick={() => setComposing(false)}>Cancel</button>
@@ -771,7 +785,7 @@ function QueueList({ pool, names, reload }: { pool: PoolSnapshot; names: Record<
           )
         })}
       </ol>
-      {err && <div className="slotbar-err" role="alert">{err}</div>}
+      {err && <div className="slotbar-err" role="alert"><ErrMsg text={err} /></div>}
     </div>
   )
 }
@@ -854,9 +868,10 @@ function PoolStrip({ names }: { names: Record<string, string> }) {
         </div>
       )}
       {pool.test_runner && (
-        <div className="testrunner-line muted" title={pool.test_runner.fresh ? 'Second test machine' : 'No fresh sample from the second test machine'}>
+        <div className="testrunner-line muted" title={pool.test_runner.fresh ? 'Second test machine' : parts(RUNNER_STALE).what + ' ' + parts(RUNNER_STALE).now}>
           <b>Test runner</b>{!pool.test_runner.fresh && <span className="chip" style={{ cursor: 'default', color: 'var(--warn)' }}>stale</span>}
           <span>{testRunnerLine(pool.test_runner)}</span>
+          {!pool.test_runner.fresh && <span className="errnow" style={{ flexBasis: '100%' }}><ErrMsg text={RUNNER_STALE} /></span>}
         </div>
       )}
     </div>
@@ -964,7 +979,7 @@ function FlowCard({ names, onOpenThread }: { names: Record<string, string>; onOp
             ))}
           </div>
           <span className="muted" style={{ fontSize: '.75rem' }}>{flow.mode === 'off' ? 'used once the switch is on' : `of ${max} active slots`}</span>
-          {err && <span className="slotbar-err">{err}</span>}
+          {err && <span className="slotbar-err"><ErrMsg text={err} /></span>}
         </div>
       )}
     </div>
@@ -1039,12 +1054,12 @@ function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string) => vo
             )
           })()}
           <textarea className="area" rows={3} placeholder="First idea (optional) — the agent starts on it right away" value={idea} onChange={(e) => setIdea(e.target.value)} />
-          {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }}>{err}</div>}
+          {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
           <div className="row"><button className="btn primary" disabled={busy || !name.trim()} onClick={create}>{busy ? 'creating…' : 'Create'}</button>
             <button className="btn ghost" onClick={() => setCreating(false)}>Cancel</button></div>
         </div>
       )}
-      {projects.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>No projects yet. Create one to get started 🎈</div>}
+      {projects.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>🎈 <ErrMsg text={EMPTY_PROJECTS} /></div>}
       <div className="grid">
         {projects.map((p) => (
           <button key={p.id} className="card pad proj" style={{ borderColor: `${p.accent}44` }} onClick={() => onOpen(p.id)}>
@@ -1084,7 +1099,7 @@ function ChangePin({ forced, onDone, onClose }: { forced: boolean; onDone: () =>
           value={pin} onChange={(e) => setPin(digits(e.target.value))} />
         <input className="input" type="password" inputMode="numeric" placeholder="Repeat new PIN"
           value={confirm} onChange={(e) => setConfirm(digits(e.target.value))} />
-        {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }}>{err}</div>}
+        {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
         <button className="btn primary" disabled={busy || !pin} onClick={save}>{busy ? 'saving…' : 'Save PIN'}</button>
       </div>
     </div>
@@ -1137,7 +1152,7 @@ function AdminUsersModal({ meName, onClose }: { meName: string; onClose: () => v
               <option value="member">member</option><option value="admin">admin</option>
             </select>
           </div>
-          {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }}>{err}</div>}
+          {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
           <button className="btn primary" disabled={busy || !name.trim() || pin.length < 4} onClick={add}>{busy ? 'adding…' : 'Add user'}</button>
         </div>
       </div>
@@ -1216,7 +1231,7 @@ function PlanLimitSection() {
           </div>
         </>
       )}
-      {err && <div className="muted" style={{ color: 'var(--danger, #e66)', fontSize: '.76rem' }}>{err}</div>}
+      {err && <div className="muted" style={{ color: 'var(--bad)', fontSize: '.76rem' }} role="alert"><ErrMsg text={err} /></div>}
     </div>
   )
 }
@@ -1344,7 +1359,7 @@ function UpdateBanner() {
         {state === 'checking' ? 'Checking…' : '⟳ Check for updates'}
       </button>
       {state === 'error'
-        ? <span style={{ color: 'var(--bad)' }}>Couldn’t reach GitHub — try again.</span>
+        ? <span style={{ color: 'var(--bad)' }}>Couldn’t reach GitHub. What now? Check the internet connection and try again in a minute.</span>
         : checked && u && !u.update_available
           ? <span style={{ color: 'var(--good)' }}>✓ You’re on the latest{u.current ? ` (v${u.current})` : ''}.</span>
           : u?.current ? <span style={{ color: 'var(--muted)' }}>Running v{u.current}.</span> : null}
@@ -1619,7 +1634,7 @@ function PublishPanel({ id, initial, isAdmin }: { id: string; initial: PublishSt
             </div>
           )}
 
-          {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }}>{err}</div>}
+          {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
           {msg && <div style={{ color: 'var(--good)', fontSize: '.85rem' }}>{msg}</div>}
           <div className="muted" style={{ fontSize: '.72rem' }}>The app you built is yours. Publishing pushes your project's files to a repository you own.</div>
         </>
@@ -1641,11 +1656,17 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false)
   const [onboard, setOnboard] = useState(() => !localStorage.getItem('aiw_onboarded'))
   const [version, setVersion] = useState('')
-  const refreshMe = useCallback(() => api.getMe().then(setMe).catch(() => setMe({ logged_in: false, users: [] })), [])
+  const [down, setDown] = useState(false)
+  // A dead server is not "signed out": keep the screen, say what's wrong, retry by itself.
+  const refreshMe = useCallback(() => api.getMe().then((m) => { setDown(false); setMe(m) })
+    .catch((e) => { if ((e as { network?: boolean }).network || ((e as { status?: number }).status ?? 0) >= 500) setDown(true); else setMe({ logged_in: false, users: [] }) }), [])
   useEffect(() => { refreshMe() }, [refreshMe])
+  useEffect(() => { if (!down) return; const t = setInterval(refreshMe, 5000); return () => clearInterval(t) }, [down, refreshMe])
   useEffect(() => { api.getHealth().then((h) => setVersion(h.version)).catch(() => {}) }, [])
 
-  if (!me) return <div className="center muted">Loading…</div>
+  if (!me) return down
+    ? <div className="center"><div className="card pad stack" style={{ maxWidth: 420, textAlign: 'center' }} role="alert"><div style={{ fontSize: '1.6rem' }}>📡</div><ErrMsg text={OFFLINE} /></div></div>
+    : <div className="center muted">Loading…</div>
   if (!me.logged_in) return <Login users={me.users} onDone={refreshMe} version={version} />
 
   const user: User = me.user
@@ -1666,6 +1687,7 @@ export default function App() {
         <button className="chip" onClick={() => api.logout().then(refreshMe)}>Sign out</button>
       </div>
       {isAdmin && <UpdateBanner />}
+      <OfflineBanner />
       <AutoReload />
       <LimitBanner />
       {view.v === 'gallery' && <Gallery isAdmin={isAdmin} onOpen={(id) => setView({ v: 'project', id })}

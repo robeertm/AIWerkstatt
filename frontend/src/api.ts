@@ -3,12 +3,28 @@ import type {
   UsageSummary, LimitStatus, UpdateInfo, GithubStatus, ActivityItem, ScanResult, PublishStatus,
   LiveFeed,
 } from './types'
+import { explain } from './friendly'
+
+// Server reachability, shared with the offline banner (App.tsx): any network failure flips it, any answer flips it back.
+let offline = false
+const listeners = new Set<() => void>()
+const setOffline = (v: boolean) => { if (v !== offline) { offline = v; listeners.forEach((f) => f()) } }
+export const subscribeOffline = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
+export const isOffline = () => offline
+
+// Every call in this file goes through this fetch: a failed connection becomes a friendly error, never "Failed to fetch".
+const rawFetch = window.fetch.bind(window)
+const fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+  rawFetch(input, init).then(
+    (r) => { setOffline(false); return r },
+    () => { setOffline(true); const e = new Error(explain({ network: true })) as Error & { network?: boolean }; e.network = true; throw e },
+  )
 
 async function j<T>(r: Response): Promise<T> {
   if (!r.ok) {
-    let msg = String(r.status)
-    try { msg = (await r.json()).error || msg } catch { /* ignore */ }
-    const e = new Error(msg) as Error & { status?: number }
+    let raw = ''
+    try { raw = String((await r.json()).error || '') } catch { /* not JSON (proxy page): the status decides */ }
+    const e = new Error(explain({ status: r.status, raw })) as Error & { status?: number }
     e.status = r.status
     throw e
   }
@@ -82,7 +98,7 @@ export const planLimitDisconnect = () => req('/api/planlimit/connect', 'DELETE')
 export const setPoolSlots = (active: number) => req('/api/pool/slots', 'POST', { active }).then(j<{ ok: boolean; active: number | null; max: number }>)
 export const setQueuePriority = (thread: number, action: import('./types').QueueAction, position?: number) =>
   req(`/api/queue/${thread}/priority`, 'POST', position == null ? { action } : { action, position })
-    .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); return d as { ok: boolean; unchanged: boolean } })
+    .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(explain({ status: r.status, raw: String(d.error || '') })); return d as { ok: boolean; unchanged: boolean } })
 export const getQuota = () => fetch('/api/quota').then(j<import('./types').QuotaView>)
 export const setQuotaMode = (mode: 'off' | 'observe' | 'on') => req('/api/quota', 'POST', { mode }).then(j<import('./types').QuotaView>)
 export const getPool = () => fetch('/api/pool').then(j<import('./types').PoolSnapshot>)

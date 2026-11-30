@@ -158,6 +158,9 @@ label.lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
   font-family: ui-monospace, monospace; font-size: .8rem; }
 .banner a { text-decoration: underline; }
 .banner.warn { background: #fbbf2420; color: var(--ink-warn); }
+.banner.offline { background: #fb71831f; color: var(--ink-bad); }
+.errmsg { display: block; overflow-wrap: anywhere; }
+.errnow { display: block; font-weight: 400; margin-top: .15rem; }
 .banner.info { background: #7c6cf026; color: var(--ink-accent); }
 
 /* unread badge */
