@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.54.0 — 2026-11-30
+
 ### Fixed
 - Quota controller: the temporary file of an atomic write is unique per call, and the live regulation thread can be switched off (`AIWERKSTATT_QUOTA_LOOP=off`, used by the tests), so it can no longer collide with a caller in the same process (flaky test run).
 
