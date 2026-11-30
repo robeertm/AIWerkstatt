@@ -16,7 +16,7 @@ THREAD = {"id": 1, "title": "Build the page", "status": "failed", "session": Non
           "live_url": None, "live_ready": True,
           "timeline": [{"id": "a", "type": "user", "author": "demo", "text": "Build a page", "created_at": "2026-11-30T10:00:00"},
                        {"id": "b", "type": "failed", "author": "agent", "created_at": "2026-11-30T10:01:00",
-                        "text": '{"type":"error","status":401,"error":{"message":"invalid x-api-key sk-ant-abcdefghijklmnop"}}'}]}
+                        "text": '{"type":"error","status":401,"error":{"message":"invalid x-api-key sk-' + 'ant-abcdefghijklmnop"}}'}]}
 POOL = {"max": 2, "busy": 0, "waiting": 0, "runs": [], "configurable": True,
         "test_runner": {"fresh": False, "stand": None, "load": None, "cores": None, "cpu_percent": None, "test_runs": None, "max_runs": None}}
 

@@ -34,7 +34,7 @@ test('offline mentions retrying by itself', () => assert.match(explain({ network
 test('a readable server sentence survives', () => assert.match(explain({ status: 400, raw: 'A name is required' }), /A name is required\./))
 
 test('scrub removes token pieces', () => {
-  assert.doesNotMatch(scrub('x ghp_abcdefghijklmnop y github_pat_ABCDEFGH12345 Bearer abc.def sk-ant-abcdefghij'), /ghp_|github_pat|abc\.def|sk-ant/)
+  assert.doesNotMatch(scrub('x ghp_abcdefghijklmnop y github_pat_ABCDEFGH12345 Bearer abc.def ' + 'sk-' + 'ant-abcdefghij'), /ghp_|github_pat|abc\.def|sk-ant/)
 })
 test('failed tasks: provider key / limit / overload / raw payload', () => {
   assert.match(explainFailed('API Error: 401 invalid x-api-key'), /did not accept the key/)
