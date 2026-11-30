@@ -3,7 +3,7 @@
 Serves frontend/dist statically and answers /api/* from fixtures, so no backend is needed.
 Run (after `cd frontend && npm run build`):
   python3 scripts/errors_rundgang.py --out OUT [--breiten 390,1512] [--farben hell,dunkel]
-Optional: put /srv/wk/bin on the path to use the shared Rundgang library (layout checker); otherwise plain screenshots.
+Optional: put a shared walk-through library (layout checker) on PYTHONPATH; otherwise plain screenshots.
 """
 import argparse, functools, http.server, json, os, sys, threading
 
