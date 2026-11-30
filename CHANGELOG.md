@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.54.1 — 2026-11-30
+
 ### Fixed
 - Release gate: two test placeholders that looked like an API key (token-scrubber test, error-state demo script) are assembled at runtime, and the two matches in the commit history are listed in `security-exceptions.json` (dummy values, with expiry).
 
