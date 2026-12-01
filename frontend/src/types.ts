@@ -1,7 +1,7 @@
 export type User = { name: string; role: 'admin' | 'member'; emoji: string; must_change?: boolean }
 export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
-  | { logged_in: true; user: User }
+  | { logged_in: true; user: User; features?: { firm?: boolean } }   // features: which optional areas exist (AIWERKSTATT_FIRM)
 
 export type ProviderModel = { id: string; label: string; context_window: number }
 export type Provider = {

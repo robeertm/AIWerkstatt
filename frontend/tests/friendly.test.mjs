@@ -2,7 +2,15 @@
 // Pins the rule: every failure gets a sentence + "What now?"; never a status code, JSON or token piece on screen.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { explain, explainFailed, scrub, parts } from '../src/friendly.ts'
+import fs from 'node:fs'
+import { explain, explainFailed, scrub, parts, offlineText, emptyProjectsText, runnerStaleText } from '../src/friendly.ts'
+import { registerCatalog, setLang } from '../src/i18n/core.ts'
+
+// The wording lives in the catalogs; the tests read both and check the English text (the rule pins) and the German one.
+const cat = (l) => JSON.parse(fs.readFileSync(new URL(`../src/i18n/${l}.json`, import.meta.url), 'utf8'))
+registerCatalog('en', cat('en'))
+registerCatalog('de', cat('de'))
+setLang('en')
 
 const cases = {
   'no connection': { network: true },
@@ -47,4 +55,17 @@ test('failed tasks: provider key / limit / overload / raw payload', () => {
 test('failed task keeps a plain sentence but adds What now', () => {
   const m = explainFailed('The build step could not find package.json')
   assert.match(m, /package\.json/); assert.match(m, /What now\?/)
+})
+
+test('the same failure speaks German after the language switch, with the same two-line shape', () => {
+  setLang('de')
+  try {
+    const m = explain({ status: 401 })
+    const p = parts(m)
+    assert.ok(p.what && p.now.startsWith('Und jetzt? '), m)
+    assert.notEqual(m, (setLang('en'), explain({ status: 401 })))
+    setLang('de')
+    for (const f of [offlineText, emptyProjectsText, runnerStaleText]) assert.ok(parts(f()).now, f.name)
+    assert.ok(parts(explainFailed('invalid api key (401)')).what.startsWith('Der Auftrag'))
+  } finally { setLang('en') }
 })

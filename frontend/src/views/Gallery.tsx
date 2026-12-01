@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Provider, Project } from '../types'
 import * as api from '../api'
 import QuotaCard from '../QuotaCard'
-import { EMPTY_PROJECTS } from '../friendly'
+import { emptyProjectsText } from '../friendly'
 import { FlowCard } from '../pool/Flow'
 import { PoolStrip } from '../pool/Pool'
 
 import { ErrMsg, Working } from '../ui'
+import { t } from '../i18n'
 
 // ---------- Gallery ----------
 export function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string) => void; onOpenThread: (tid: number) => void; isAdmin: boolean }) {
@@ -20,7 +21,7 @@ export function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string
     api.getProviders().then((r) => setProviders(r.providers)).catch(() => {})
   }, [])
   useEffect(() => {
-    load(); const t = setInterval(load, 6000); return () => clearInterval(t)
+    load(); const timer = setInterval(load, 6000); return () => clearInterval(timer)
   }, [load])
   // Default the new-project provider to a connected one — never a hidden demo.
   useEffect(() => {
@@ -47,16 +48,16 @@ export function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string
       {isAdmin && <PoolStrip names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} />}
       {isAdmin && <QuotaCard />}
       {isAdmin && <FlowCard names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} onOpenThread={onOpenThread} />}
-      <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ New project</button>
+      <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ {t('gallery.newProject')}</button>
       {creating && (
         <div className="card pad stack" style={{ marginBottom: '1.2rem' }}>
           <div className="row">
             <input className="input" style={{ width: '4rem', textAlign: 'center' }} value={emoji} maxLength={2} onChange={(e) => setEmoji(e.target.value)} />
-            <input className="input" placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input" placeholder={t('gallery.projectName')} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
             {providers.filter((p) => p.id !== 'demo' || p.available)
-              .map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.label}{p.connected ? '' : ' (connect first)'}</option>)}
+              .map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.connected ? p.label : t('gallery.connectFirst', { label: p.label })}</option>)}
           </select>
           {/* Model — including 🤖 Auto — right at creation. Hidden for the demo (single builder). */}
           {(() => {
@@ -69,29 +70,29 @@ export function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string
                 </select>
                 {model === 'auto' && (
                   <div className="muted" style={{ fontSize: '.72rem', marginTop: '-.3rem' }}>
-                    🤖 The AI picks model + intensity for every task. You can change this anytime in the project.
+                    🤖 {t('gallery.autoHint')}
                   </div>
                 )}
               </>
             )
           })()}
-          <textarea className="area" rows={3} placeholder="First idea (optional) — the agent starts on it right away" value={idea} onChange={(e) => setIdea(e.target.value)} />
+          <textarea className="area" rows={3} placeholder={t('gallery.ideaPlaceholder')} value={idea} onChange={(e) => setIdea(e.target.value)} />
           {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-          <div className="row"><button className="btn primary" disabled={busy || !name.trim()} onClick={create}>{busy ? 'creating…' : 'Create'}</button>
-            <button className="btn ghost" onClick={() => setCreating(false)}>Cancel</button></div>
+          <div className="row"><button className="btn primary" disabled={busy || !name.trim()} onClick={create}>{busy ? t('gallery.creating') : t('gallery.create')}</button>
+            <button className="btn ghost" onClick={() => setCreating(false)}>{t('gallery.cancel')}</button></div>
         </div>
       )}
-      {projects.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>🎈 <ErrMsg text={EMPTY_PROJECTS} /></div>}
+      {projects.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>🎈 <ErrMsg text={emptyProjectsText()} /></div>}
       <div className="grid">
         {projects.map((p) => (
           <button key={p.id} className="card pad proj" style={{ borderColor: `${p.accent}44` }} onClick={() => onOpen(p.id)}>
             <div className="top"><span className="emoji">{p.emoji}</span>
               <div style={{ flex: 1 }}><div style={{ fontWeight: 800 }}>{p.name}</div><div className="muted" style={{ fontSize: '.8rem' }}>{p.descr || '—'}</div></div>
-              {!!p.unread && <span className="badge" title="new agent replies">{p.unread}</span>}</div>
+              {!!p.unread && <span className="badge" title={t('gallery.newReplies')}>{p.unread}</span>}</div>
             <div className="row" style={{ marginTop: '.7rem', fontSize: '.78rem' }}>
-              {p.active ? <span className="chip" style={{ color: 'var(--warn)' }}><Working color="var(--warn)" /> working</span>
-                : p.live_ready ? <span className="chip" style={{ color: 'var(--good)' }}>● live</span> : <span className="chip muted">new</span>}
-              <span className="muted">· {p.threads || 0} {p.threads === 1 ? 'task' : 'tasks'}</span>
+              {p.active ? <span className="chip" style={{ color: 'var(--warn)' }}><Working color="var(--warn)" /> {t('gallery.working')}</span>
+                : p.live_ready ? <span className="chip" style={{ color: 'var(--good)' }}>● {t('gallery.live')}</span> : <span className="chip muted">{t('gallery.new')}</span>}
+              <span className="muted">· {t('gallery.taskCount', { n: p.threads || 0 })}</span>
             </div>
           </button>
         ))}

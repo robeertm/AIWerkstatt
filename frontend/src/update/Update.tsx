@@ -4,22 +4,20 @@ import * as api from '../api'
 import { parseNotes } from '../releaseNotes'
 
 import { Working } from '../ui'
-
-
-export function plural(n: number, one: string, many: string) { return `${n} ${n === 1 ? one : many}` }
+import { t } from '../i18n'
 
 /** Release notes as plain blocks (no HTML from the notes ever reaches the page). */
 export function ReleaseNotes({ notes, url }: { notes?: string; url: string }) {
   const { blocks, more } = parseNotes(notes || '')
   return (
-    <div className="notes" aria-label="Release notes">
+    <div className="notes" aria-label={t('update.releaseNotes')}>
       {blocks.length === 0
-        ? <div className="muted">This release has no notes. <a href={url} target="_blank" rel="noreferrer">Open the release page ↗</a></div>
+        ? <div className="muted">{t('update.noNotes')} <a href={url} target="_blank" rel="noreferrer">{t('update.openRelease')}</a></div>
         : <>
           {blocks.map((b, i) => b.kind === 'heading'
             ? <div key={i} className="notes-h">{b.text}</div>
             : <div key={i} className={b.kind === 'item' ? 'notes-li' : 'notes-p'}>{b.text}</div>)}
-          {more > 0 && <div className="muted notes-p">…and {plural(more, 'more line', 'more lines')}. <a href={url} target="_blank" rel="noreferrer">Full release notes ↗</a></div>}
+          {more > 0 && <div className="muted notes-p">{t('update.moreLines', { n: more })} <a href={url} target="_blank" rel="noreferrer">{t('update.fullNotes')}</a></div>}
         </>}
     </div>
   )
@@ -29,10 +27,10 @@ export type Busy = { message: string; running: number; waiting: number }
 
 /** The updater's result in plain words (code 10 = rolled back, 8 = compose problem, 11 = rollback incomplete). */
 export function updateFailText(last: { code: string; text: string }): string {
-  if (last.code === '10') return 'The new version did not start, so AIWerkstatt went back to the previous version by itself. Nothing is lost.'
-  if (last.code === '11') return 'The update failed and the previous version could not be restarted by itself. What now? Run “docker compose up -d --build” in the install folder.'
-  if (last.code === 'timeout') return 'The updater did not report back in time. What now? Reload the page; if the old version is still shown, see “Update” in the README.'
-  return `${last.text.replace(/;? ?nothing changed\.?$/, '')}. Nothing was changed.`
+  if (last.code === '10') return t('update.failRolledBack')
+  if (last.code === '11') return t('update.failNoRestart')
+  if (last.code === 'timeout') return t('update.failTimeout')
+  return t('update.failGeneric', { text: last.text.replace(/;? ?nothing changed\.?$/, '') })
 }
 
 export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
@@ -52,28 +50,27 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
   }
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={`Update to ${u.latest}`} onClick={(e) => e.stopPropagation()}>
-        <div className="between"><b>⤴️ Update to v{u.latest}</b><button className="chip" onClick={onClose}>✕ close</button></div>
-        <div className="muted" style={{ fontSize: '.82rem' }}>You have v{u.current}. What’s new in v{u.latest}:</div>
+      <div className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('update.dialogLabel', { version: u.latest })} onClick={(e) => e.stopPropagation()}>
+        <div className="between"><b>⤴️ {t('update.title', { version: u.latest })}</b><button className="chip" onClick={onClose}>✕ {t('update.close')}</button></div>
+        <div className="muted" style={{ fontSize: '.82rem' }}>{t('update.intro', { current: u.current, latest: u.latest })}</div>
         <ReleaseNotes notes={u.notes} url={u.url} />
         <div className="muted" style={{ fontSize: '.8rem' }}>
-          Your projects, data and settings stay untouched. If the new version does not start, the previous one comes back by itself.
+          {t('update.safe')}
         </div>
         {busy && (
           <div className="update-busy">
-            <b>{plural(busy.running, 'task is', 'tasks are')} still working.</b>{' '}
-            Updating now would interrupt {busy.running === 1 ? 'it' : 'them'}. With “Update after current tasks”, new tasks wait,
-            the running ones finish, then the update starts by itself. You can cancel it until then.
-            {busy.waiting > 0 && <> {plural(busy.waiting, 'task waits', 'tasks wait')} in the queue already.</>}
+            <b>{t('update.busyWorking', { n: busy.running })}</b>{' '}
+            {t('update.busyInterrupt', { n: busy.running, action: t('update.afterTasks') })}
+            {busy.waiting > 0 && <> {t('update.busyQueue', { n: busy.waiting })}</>}
           </div>
         )}
         {err && <div style={{ color: 'var(--bad)', fontSize: '.82rem' }}>{err}</div>}
         <div className="update-actions">
           {busy
-            ? <button className="btn primary" disabled={sending} onClick={() => go('after_tasks')}>⏳ Update after current tasks</button>
-            : <button className="btn primary" disabled={sending} onClick={() => go('now')}>⤴️ Update now</button>}
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <a className="update-link" href={u.url} target="_blank" rel="noreferrer">Release page ↗</a>
+            ? <button className="btn primary" disabled={sending} onClick={() => go('after_tasks')}>⏳ {t('update.afterTasks')}</button>
+            : <button className="btn primary" disabled={sending} onClick={() => go('now')}>⤴️ {t('update.now')}</button>}
+          <button className="btn" onClick={onClose}>{t('update.cancel')}</button>
+          <a className="update-link" href={u.url} target="_blank" rel="noreferrer">{t('update.releasePage')}</a>
         </div>
       </div>
     </div>
@@ -95,14 +92,14 @@ export function UpdateBanner() {
   // While an update is scheduled, follow its state: it starts by itself once the running tasks are done.
   useEffect(() => {
     if (guard?.phase !== 'drain') return
-    const t = setInterval(() => {
+    const iv = setInterval(() => {
       api.getUpdateStatus().then((g) => {
         setGuard(g)
         if (g.phase === 'install') startWatching(g.target || u?.latest || null)
         else if (!g.phase && g.last && g.last.code !== '0') setFailed(updateFailText(g.last))
       }).catch(() => {})
     }, 5000)
-    return () => clearInterval(t)
+    return () => clearInterval(iv)
   }, [guard?.phase])
   const check = async () => {
     setState('checking'); setHidden(false)
@@ -127,26 +124,26 @@ export function UpdateBanner() {
     api.getUpdateStatus().then(setGuard).catch(() => setGuard(null))
   }
   if (state === 'updating')
-    return <div className="banner info"><Working color="var(--accent)" /><span>Updating to {target.current || u?.latest}… AIWerkstatt is rebuilding and will reload automatically (a few minutes). New tasks wait until it is back.</span></div>
+    return <div className="banner info"><Working color="var(--accent)" /><span>{t('update.updating', { version: target.current || u?.latest })}</span></div>
   if (guard?.phase === 'drain')
     return (
       <div className="banner info" data-layout-ok="the cancel button sits at the right edge of the banner on purpose (flex spacer)">
-        <span>⏳ Update to v{guard.target || u?.latest} is scheduled. It starts by itself once {guard.running > 0 ? plural(guard.running, 'running task finishes', 'running tasks finish') : 'the running tasks finish'}; new tasks wait until the update is done.</span>
+        <span>⏳ {guard.running > 0 ? t('update.scheduled', { version: guard.target || u?.latest, n: guard.running }) : t('update.scheduledIdle', { version: guard.target || u?.latest })}</span>
         <span className="spacer" />
-        <button className="chip" onClick={cancelScheduled}>Cancel scheduled update</button>
+        <button className="chip" onClick={cancelScheduled}>{t('update.cancelScheduled')}</button>
       </div>
     )
-  const failNote = failed && <span style={{ color: 'var(--bad)' }}>The update did not go through. {failed}</span>
+  const failNote = failed && <span style={{ color: 'var(--bad)' }}>{t('update.failNote', { text: failed })}</span>
   if (!hidden && u?.update_available)
     return (
       <>
         <div className="banner info" data-layout-ok="dismiss sits at the right edge of the banner on purpose (flex spacer)">
-          <span>🎉 AIWerkstatt {u.latest} is available (you have {u.current}).</span>
-          <button className="btn primary" style={{ padding: '.3rem .8rem' }} onClick={() => setDialog(true)}>What’s new &amp; update</button>
-          {state === 'error' && <span style={{ color: 'var(--bad)' }}>The update did not finish in time. What now? Reload the page; if the old version is still shown, see “Update” in the README.</span>}
+          <span>🎉 {t('update.available', { latest: u.latest, current: u.current })}</span>
+          <button className="btn primary" style={{ padding: '.3rem .8rem' }} onClick={() => setDialog(true)}>{t('update.whatsNew')}</button>
+          {state === 'error' && <span style={{ color: 'var(--bad)' }}>{t('update.errTimeout')}</span>}
           {failNote}
           <span className="spacer" />
-          <button className="chip" onClick={() => setHidden(true)}>dismiss</button>
+          <button className="chip" onClick={() => setHidden(true)}>{t('update.dismiss')}</button>
         </div>
         {dialog && <UpdateDialog u={u} onClose={() => setDialog(false)}
           onStarted={() => startWatching(u.latest)}
@@ -160,14 +157,14 @@ export function UpdateBanner() {
   // live check — a plain reload uses the 1-hour cache, this asks GitHub right now.
   return (
     <div style={{ maxWidth: 940, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '.6rem', padding: '.45rem 1rem .5rem', fontSize: '.85rem' }}>
-      <button className="chip" onClick={check} disabled={state === 'checking'} title="Ask GitHub for the latest release right now">
-        {state === 'checking' ? 'Checking…' : '⟳ Check for updates'}
+      <button className="chip" onClick={check} disabled={state === 'checking'} title={t('update.checkTitle')}>
+        {state === 'checking' ? t('update.checking') : `⟳ ${t('update.check')}`}
       </button>
       {state === 'error'
-        ? <span style={{ color: 'var(--bad)' }}>Couldn’t reach GitHub. What now? Check the internet connection and try again in a minute.</span>
+        ? <span style={{ color: 'var(--bad)' }}>{t('update.errGithub')}</span>
         : checked && u && !u.update_available
-          ? <span style={{ color: 'var(--good)' }}>✓ You’re on the latest{u.current ? ` (v${u.current})` : ''}.</span>
-          : u?.current ? <span style={{ color: 'var(--muted)' }}>Running v{u.current}.</span> : null}
+          ? <span style={{ color: 'var(--good)' }}>✓ {u.current ? t('update.latestVersion', { version: u.current }) : t('update.latest')}</span>
+          : u?.current ? <span style={{ color: 'var(--muted)' }}>{t('update.running', { version: u.current })}</span> : null}
       {failNote}
     </div>
   )

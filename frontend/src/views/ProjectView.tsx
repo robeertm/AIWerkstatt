@@ -5,6 +5,7 @@ import { FileBrowser } from '../dialogs/FileBrowser'
 import { LiveLink } from '../project/Live'
 import { ActivityStrip, PublishPanel, VaultPanel } from '../project/Panels'
 import { ErrMsg, OriginBadge, Pill, relTime } from '../ui'
+import { t } from '../i18n'
 
 // ---------- Project view ----------
 export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmin: boolean; onBack: () => void; onOpenThread: (tid: number) => void }) {
@@ -17,7 +18,7 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
   const [pub, setPub] = useState<PublishStatus>({})
   useEffect(() => {
     let alive = true; let timer: ReturnType<typeof setTimeout>
-    const tick = () => api.getProject(id).then((d) => { if (!alive) return; setProject(d.project); setThreads(d.threads); setPub(d.publish || {}); const busyP = !d.project.live_ready || d.threads.some((t) => t.status === 'working' || t.status === 'queued'); timer = setTimeout(tick, busyP ? 3500 : 10000) }).catch(() => { timer = setTimeout(tick, 10000) })
+    const tick = () => api.getProject(id).then((d) => { if (!alive) return; setProject(d.project); setThreads(d.threads); setPub(d.publish || {}); const busyP = !d.project.live_ready || d.threads.some((th) => th.status === 'working' || th.status === 'queued'); timer = setTimeout(tick, busyP ? 3500 : 10000) }).catch(() => { timer = setTimeout(tick, 10000) })
     tick(); return () => { alive = false; clearTimeout(timer) }
   }, [id])
   useEffect(() => { api.getProviders().then((r) => setProviders(r.providers)).catch(() => {}) }, [])
@@ -30,16 +31,16 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
     try { const r = await api.setProjectSettings(id, provider, model, effort); setProject(r.project) } catch (e) { alert(String((e as Error).message)) }
   }
   const del = async () => {
-    if (!project || !confirm(`Delete “${project.name}” and its live app?`)) return
+    if (!project || !confirm(t('project.deleteConfirm', { name: project.name }))) return
     try { await api.deleteProject(id); onBack() } catch (e) { setErr(String((e as Error).message)) }
   }
-  if (!project) return <div className="wrap"><div className="muted pad">{err ? <ErrMsg text={err} /> : 'Loading…'}</div></div>
-  const active = threads.some((t) => t.status === 'working' || t.status === 'queued')
+  if (!project) return <div className="wrap"><div className="muted pad">{err ? <ErrMsg text={err} /> : t('project.loading')}</div></div>
+  const active = threads.some((th) => th.status === 'working' || th.status === 'queued')
   const spec = providers.find((p) => p.id === project.provider)
   const taskModels = (spec?.models || []).filter((m) => m.id !== 'auto')
   return (
     <div className="wrap fadein">
-      <button className="chip" onClick={onBack}>← all projects</button>
+      <button className="chip" onClick={onBack}>← {t('project.allProjects')}</button>
       <div className="card pad" style={{ margin: '.8rem 0 1.2rem', borderColor: `${project.accent}55` }}>
         <div className="between">
           <div className="row"><span className="emoji">{project.emoji}</span>
@@ -56,15 +57,15 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
       {(isAdmin || project.mine) && (
         <div className="card pad stack" style={{ marginBottom: '1rem' }}>
           <div className="row" style={{ flexWrap: 'wrap' }}>
-            <label className="lbl">Provider</label>
+            <label className="lbl">{t('project.provider')}</label>
             <select className="input sel-auto" value={project.provider}
               onChange={(e) => { const p = providers.find((x) => x.id === e.target.value); changeSettings(e.target.value, p?.default_model || '', '') }}>
               {providers.filter((p) => p.id !== 'demo' || p.available || p.id === project.provider)
-                .map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.label}{p.connected ? '' : ' (not connected)'}</option>)}
+                .map((p) => <option key={p.id} value={p.id} disabled={!p.connected}>{p.connected ? p.label : t('project.notConnected', { label: p.label })}</option>)}
             </select>
             {spec && spec.models.length > 1 && (
               <>
-                <label className="lbl">Model</label>
+                <label className="lbl">{t('project.model')}</label>
                 <select className="input sel-auto" value={project.model} onChange={(e) => changeSettings(project.provider, e.target.value, project.effort)}>
                   {spec.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
@@ -73,56 +74,54 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
             {/* On 🤖 Auto the AI picks the intensity per task → hide the effort control. */}
             {spec && spec.efforts.length > 0 && project.model !== 'auto' && (
               <select className="input sel-auto" value={project.effort} onChange={(e) => changeSettings(project.provider, project.model, e.target.value)}>
-                <option value="">default effort</option>
+                <option value="">{t('project.defaultEffort')}</option>
                 {spec.efforts.map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
             )}
             <div className="spacer" />
-            <button className="chip" onClick={() => setFiles(true)}>📁 Files</button>
+            <button className="chip" onClick={() => setFiles(true)}>📁 {t('project.files')}</button>
           </div>
           {project.model === 'auto' && (
             <div className="muted" style={{ fontSize: '.72rem' }}>
-              🤖 <b>Auto:</b> the AI picks model + intensity for every task — cheap models for small
-              tweaks, the strongest for hard work. You can see each choice (and why) in the live
-              “what the agent is doing” view; overall usage in the workshop overview.
+              🤖 <b>{t('project.autoLabel')}</b> {t('project.autoText')}
             </div>
           )}
         </div>
       )}
 
       {!composing
-        ? <button className="btn primary" style={{ width: '100%', padding: '.9rem' }} onClick={() => setComposing(true)}>✏️ New task</button>
+        ? <button className="btn primary" style={{ width: '100%', padding: '.9rem' }} onClick={() => setComposing(true)}>✏️ {t('project.newTask')}</button>
         : (
           <div className="card pad stack">
-            <input className="input" placeholder="Short title (e.g. “a habit tracker”)" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
-            <textarea className="area" rows={4} placeholder="Describe what you'd like, in plain words…" value={body} onChange={(e) => setBody(e.target.value)} />
+            <input className="input" placeholder={t('project.titlePlaceholder')} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+            <textarea className="area" rows={4} placeholder={t('project.bodyPlaceholder')} value={body} onChange={(e) => setBody(e.target.value)} />
             {isAdmin && taskModels.length > 1 && (
               <label className="row" style={{ gap: '.5rem', alignItems: 'center' }}>
-                <span className="muted" style={{ fontSize: '.85rem' }}>Model</span>
+                <span className="muted" style={{ fontSize: '.85rem' }}>{t('project.model')}</span>
                 <select className="input" style={{ flex: 1, minWidth: 0 }} value={taskModel} onChange={(e) => setTaskModel(e.target.value)}>
-                  <option value="">as project setting</option>
+                  <option value="">{t('project.asProjectSetting')}</option>
                   {taskModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
               </label>
             )}
             {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
             <div className="row">
-              <button className="btn primary" disabled={busy || !title.trim() || !body.trim()} onClick={submit}>{busy ? 'sending…' : '🚀 Send task'}</button>
-              <button className="btn ghost" onClick={() => setComposing(false)}>Cancel</button>
+              <button className="btn primary" disabled={busy || !title.trim() || !body.trim()} onClick={submit}>{busy ? t('project.sending') : `🚀 ${t('project.sendTask')}`}</button>
+              <button className="btn ghost" onClick={() => setComposing(false)}>{t('project.cancel')}</button>
             </div>
           </div>
         )}
 
-      <div className="between" style={{ margin: '1.4rem 0 .6rem' }}><b className="muted">Tasks</b></div>
-      {threads.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>No tasks yet — send the first one. 🎈</div>}
+      <div className="between" style={{ margin: '1.4rem 0 .6rem' }}><b className="muted">{t('project.tasks')}</b></div>
+      {threads.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>{t('project.noTasks')} 🎈</div>}
       <div className="stack">
-        {threads.map((t) => (
-          <button key={t.id} className="card pad proj" onClick={() => onOpenThread(t.id)}>
-            <div className="between"><b>{t.title}</b>
-              <span className="row">{!!t.unread && <span className="badge">{t.unread}</span>}<Pill status={t.status} /></span></div>
-            {t.snippet && <div className="muted" style={{ fontSize: '.88rem', marginTop: '.2rem' }}>{t.snippet}</div>}
+        {threads.map((th) => (
+          <button key={th.id} className="card pad proj" onClick={() => onOpenThread(th.id)}>
+            <div className="between"><b>{th.title}</b>
+              <span className="row">{!!th.unread && <span className="badge">{th.unread}</span>}<Pill status={th.status} /></span></div>
+            {th.snippet && <div className="muted" style={{ fontSize: '.88rem', marginTop: '.2rem' }}>{th.snippet}</div>}
             <div className="row muted" style={{ fontSize: '.75rem', marginTop: '.4rem', gap: '.5rem' }}>
-              <span>{relTime(t.created_at)}</span><OriginBadge origin={t.origin} /></div>
+              <span>{relTime(th.created_at)}</span><OriginBadge origin={th.origin} /></div>
           </button>
         ))}
       </div>
@@ -131,7 +130,7 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
 
       {(isAdmin || project.mine) && (
         <div style={{ textAlign: 'center', marginTop: '2.5rem' }}>
-          <button className="btn danger" onClick={del}>🗑️ Delete this project</button>
+          <button className="btn danger" onClick={del}>🗑️ {t('project.deleteProject')}</button>
         </div>
       )}
       {files && <FileBrowser id={id} name={project.name} onClose={() => setFiles(false)} />}

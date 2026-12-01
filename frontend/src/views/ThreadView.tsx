@@ -4,14 +4,13 @@ import * as api from '../api'
 import { explainFailed } from '../friendly'
 import { FileBrowser } from '../dialogs/FileBrowser'
 import { AgentLive, LiveLink } from '../project/Live'
-import { ErrMsg, OriginBadge, Pill, STATUS, Working } from '../ui'
+import { ErrMsg, OriginBadge, Pill, STATUS, statusLabel, Working } from '../ui'
+import { t } from '../i18n'
 
 export function ReviewCard({ tid, isAdmin, onDone }: { tid: number; isAdmin: boolean; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   const decide = async (d: 'approve' | 'reject') => {
-    const q = d === 'approve'
-      ? 'Approve these changes and deploy them live now?'
-      : 'Reject these changes? The project files go back to the state before this task started.'
+    const q = d === 'approve' ? t('thread.approveConfirm') : t('thread.rejectConfirm')
     if (!confirm(q)) return
     setBusy(true); setErr(null)
     try { await api.reviewThread(tid, d); onDone() } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
@@ -19,62 +18,61 @@ export function ReviewCard({ tid, isAdmin, onDone }: { tid: number; isAdmin: boo
   return (
     <div className="card pad stack review-card">
       <div>
-        <div className="review-title">⏸️ Awaiting review — nothing went live</div>
-        <div className="muted review-text">This task came in through a service token. Its changes stay in the
-          workspace, but nothing of this project is deployed, published or released until an admin decides.</div>
+        <div className="review-title">⏸️ {t('thread.reviewTitle')}</div>
+        <div className="muted review-text">{t('thread.reviewText')}</div>
       </div>
       {err && <div className="b-bad bub" style={{ maxWidth: '100%' }} role="alert"><ErrMsg text={err} /></div>}
       {isAdmin
         ? <div className="review-actions">
-            <button className="btn primary" disabled={busy} onClick={() => decide('approve')}>✅ Approve &amp; deploy</button>
-            <button className="btn danger" disabled={busy} onClick={() => decide('reject')}>↩️ Reject (restore previous state)</button>
+            <button className="btn primary" disabled={busy} onClick={() => decide('approve')}>✅ {t('thread.approveDeploy')}</button>
+            <button className="btn danger" disabled={busy} onClick={() => decide('reject')}>↩️ {t('thread.reject')}</button>
           </div>
-        : <div className="muted review-text">An admin approves or rejects it.</div>}
+        : <div className="muted review-text">{t('thread.adminDecides')}</div>}
     </div>
   )
 }
 
 // ---------- Thread view ----------
 export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; accent: string; isAdmin: boolean; onBack: () => void }) {
-  const [t, setT] = useState<ThreadDetail | null>(null)
+  const [thread, setThread] = useState<ThreadDetail | null>(null)
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null); const [files, setFiles] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
-  const working = t ? (t.status === 'working' || t.status === 'queued') : false
+  const working = thread ? (thread.status === 'working' || thread.status === 'queued') : false
   useEffect(() => {
     let alive = true; let timer: ReturnType<typeof setTimeout>
-    const tick = () => api.getThread(tid).then((d) => { if (alive) { setT(d); setErr(null) } }).catch((e) => { if (alive) setErr(String(e.message)) })
-      .finally(() => { if (alive) { const fast = t ? (t.status === 'working' || t.status === 'queued' || !!t.session?.alive) : true; timer = setTimeout(tick, fast ? 3000 : 10000) } })
+    const tick = () => api.getThread(tid).then((d) => { if (alive) { setThread(d); setErr(null) } }).catch((e) => { if (alive) setErr(String(e.message)) })
+      .finally(() => { if (alive) { const fast = thread ? (thread.status === 'working' || thread.status === 'queued' || !!thread.session?.alive) : true; timer = setTimeout(tick, fast ? 3000 : 10000) } })
     tick(); return () => { alive = false; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tid, t?.status, t?.session?.alive])
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }) }, [t?.timeline.length])
-  useEffect(() => { if (t) api.markSeen(tid).catch(() => {}) }, [tid, t?.timeline.length])
+  }, [tid, thread?.status, thread?.session?.alive])
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }) }, [thread?.timeline.length])
+  useEffect(() => { if (thread) api.markSeen(tid).catch(() => {}) }, [tid, thread?.timeline.length])
   const send = async () => {
     if (!text.trim()) return; setBusy(true); setErr(null)
-    try { await api.addComment(tid, text.trim()); setText(''); setT(await api.getThread(tid)) }
+    try { await api.addComment(tid, text.trim()); setText(''); setThread(await api.getThread(tid)) }
     catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
   const stop = async () => {
-    if (!confirm('Stop this task? The running agent is terminated.')) return
-    setBusy(true); try { await api.stopThread(tid); setT(await api.getThread(tid)) } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
+    if (!confirm(t('thread.stopConfirm'))) return
+    setBusy(true); try { await api.stopThread(tid); setThread(await api.getThread(tid)) } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
-  const compact = async () => { setBusy(true); try { await api.compactThread(tid); setT(await api.getThread(tid)) } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) } }
-  if (!t) return <div className="wrap"><div className="muted pad">{err ? <ErrMsg text={err} /> : 'Loading…'}</div></div>
-  const s = t.session
+  const compact = async () => { setBusy(true); try { await api.compactThread(tid); setThread(await api.getThread(tid)) } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) } }
+  if (!thread) return <div className="wrap"><div className="muted pad">{err ? <ErrMsg text={err} /> : t('thread.loading')}</div></div>
+  const s = thread.session
   return (
     <div className="wrap fadein">
       <div className="row" style={{ marginBottom: '.8rem', flexWrap: 'wrap' }}>
-        <button className="chip" onClick={onBack}>← back</button>
-        <Pill status={t.status} />
-        <OriginBadge origin={t.origin} />
+        <button className="chip" onClick={onBack}>← {t('thread.back')}</button>
+        <Pill status={thread.status} />
+        <OriginBadge origin={thread.origin} />
         <div className="spacer" />
-        <LiveLink project={t} building={working} />
+        <LiveLink project={thread} building={working} />
       </div>
-      <h2 style={{ color: accent, margin: '.2rem 0 1rem' }}>{t.title}</h2>
+      <h2 style={{ color: accent, margin: '.2rem 0 1rem' }}>{thread.title}</h2>
       {err && <div className="b-bad bub" style={{ maxWidth: '100%' }} role="alert"><ErrMsg text={err} /></div>}
       <div className="bubbles">
-        {t.timeline.map((e) => {
+        {thread.timeline.map((e) => {
           if (e.type === 'user') return <div key={e.id} className="bub b-user">{e.text}</div>
           if (e.type === 'ack') return <div key={e.id} className="bub b-sys">🛠️ {e.text}</div>
           if (e.type === 'failed') return <div key={e.id} className="bub b-bad"><ErrMsg text={explainFailed(e.text)} /></div>
@@ -82,24 +80,24 @@ export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; acce
           if (e.type === 'limited') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--warn)' }}>⏸️ {e.text}</div>
           if (e.type === 'hung') return <div key={e.id} className="bub b-sys" style={{ color: 'var(--warn)' }}>{e.text}</div>
           if (e.type === 'review') return <div key={e.id} className="bub b-sys b-review" data-testid="review-event">{e.text}</div>
-          return <div key={e.id}><div className="b-label">🤖 Agent</div><div className="bub b-agent">{e.text}</div></div>
+          return <div key={e.id}><div className="b-label">🤖 {t('thread.agent')}</div><div className="bub b-agent">{e.text}</div></div>
         })}
-        {working && <div className="bub b-agent"><Working color={STATUS[t.status].color} /> <span className="muted">Agent {STATUS[t.status].label}…</span></div>}
+        {working && <div className="bub b-agent"><Working color={STATUS[thread.status].color} /> <span className="muted">{t('thread.agentStatus', { status: statusLabel(thread.status) })}</span></div>}
         <div ref={bottom} />
       </div>
-      {t.review?.state === 'pending' && !working &&
-        <ReviewCard tid={tid} isAdmin={isAdmin} onDone={() => { api.getThread(tid).then(setT).catch(() => {}) }} />}
+      {thread.review?.state === 'pending' && !working &&
+        <ReviewCard tid={tid} isAdmin={isAdmin} onDone={() => { api.getThread(tid).then(setThread).catch(() => {}) }} />}
 
       <div className="stack" style={{ position: 'sticky', bottom: '.6rem', marginTop: '1rem' }}>
         <AgentLive tid={tid} working={working} />
         {s?.alive && (
           <div className="card pad" style={{ background: '#12162a' }}>
             <div className="between" style={{ fontSize: '.78rem' }}>
-              <span style={{ color: 'var(--good)', fontWeight: 700 }}>● session open — type to add to it</span>
+              <span style={{ color: 'var(--good)', fontWeight: 700 }}>● {t('thread.sessionOpen')}</span>
               <span className="row">
                 <span style={{ color: s.ctx_pct >= 80 ? 'var(--bad)' : s.ctx_pct >= 50 ? 'var(--warn)' : 'var(--good)' }}>
-                  {s.compacting ? 'summarizing…' : `context ${s.ctx_pct}%`}</span>
-                {s.ctx_pct >= 50 && <button className="chip" disabled={busy || s.compacting} onClick={compact}>🧹 summarize</button>}
+                  {s.compacting ? t('thread.summarizing') : t('thread.context', { pct: s.ctx_pct })}</span>
+                {s.ctx_pct >= 50 && <button className="chip" disabled={busy || s.compacting} onClick={compact}>🧹 {t('thread.summarize')}</button>}
               </span>
             </div>
             <div className="bar" style={{ marginTop: '.5rem' }}>
@@ -108,16 +106,16 @@ export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; acce
           </div>
         )}
         <div className="card pad stack">
-          <textarea className="area" rows={2} placeholder="Follow up or add a new point…" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="area" rows={2} placeholder={t('thread.followUp')} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="between">
-            <button className="chip" onClick={() => setFiles(true)}>📁 Files</button>
+            <button className="chip" onClick={() => setFiles(true)}>📁 {t('thread.files')}</button>
             {(working || s?.alive) && !text.trim()
-              ? <button className="btn danger" disabled={busy} onClick={stop}>⏹️ Stop</button>
-              : <button className="btn primary" disabled={busy || !text.trim()} onClick={send}>{busy ? 'sending…' : 'Send'}</button>}
+              ? <button className="btn danger" disabled={busy} onClick={stop}>⏹️ {t('thread.stop')}</button>
+              : <button className="btn primary" disabled={busy || !text.trim()} onClick={send}>{busy ? t('thread.sending') : t('thread.send')}</button>}
           </div>
         </div>
       </div>
-      {files && <FileBrowser id={t.project_id} name={t.title} onClose={() => setFiles(false)} />}
+      {files && <FileBrowser id={thread.project_id} name={thread.title} onClose={() => setFiles(false)} />}
     </div>
   )
 }

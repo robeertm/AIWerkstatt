@@ -87,9 +87,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          # 24: runs the .ts modules of the tests directly (type stripping is on by default there)
+          node-version: "24"
       - name: Build frontend
         working-directory: frontend
         run: |
           npm ci || npm install
           npm run build
+      - name: Frontend tests (router, error texts, update reload, language checker)
+        working-directory: frontend
+        run: node --test tests/*.test.mjs

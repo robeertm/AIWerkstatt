@@ -38,6 +38,8 @@ services:
       AIWERKSTATT_MAX_RETRIES: ${AIWERKSTATT_MAX_RETRIES:-3}
       # `off` = never check GitHub for a newer release automatically (the button in the UI still can).
       AIWERKSTATT_UPDATE_CHECK: ${AIWERKSTATT_UPDATE_CHECK:-on}
+      # Main switch of the firm areas (company, chat, knowledge, plans, issues, releases, updates, reports); `off` = unchanged app.
+      AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}
       # At most this many agent runs at the same time across all projects; 0 = unlimited.
       AIWERKSTATT_MAX_PARALLEL_RUNS: ${AIWERKSTATT_MAX_PARALLEL_RUNS:-5}
       # Volume names the orchestrator mounts into the agent-runner containers.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { focusInField, hasDraft, loopGuard, reloadAllowed } from '../updateReload'
+import { t } from '../i18n'
 
 
 // ---------- Self-reload after an update ----------
@@ -83,11 +84,11 @@ export function AutoReload() {
   if (!next || !banner) return null
   return (
     <div className="banner info">
-      <span>✨ A new version is available.</span>
+      <span>✨ {t('reload.available')}</span>
       <button className="btn primary" style={{ padding: '.3rem .8rem' }} onClick={() => {
-        if (hasDraft(document as never) && !window.confirm('You have unsent text. Reload anyway?')) return
+        if (hasDraft(document as never) && !window.confirm(t('reload.confirm'))) return
         location.reload()
-      }}>🔄 Reload</button>
+      }}>🔄 {t('reload.reload')}</button>
     </div>
   )
 }

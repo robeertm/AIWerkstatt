@@ -1,16 +1,22 @@
 /**
  * Plain-language errors. Every failure the UI can show goes through here: a short sentence for
  * what happened and a "What now?" line. Never a status code, JSON, stack text or token fragment.
- * Kept free of React so `node --test frontend/tests/` can pin it. The app is English-only,
- * so this is the single place with error wording.
+ * Kept free of React so `node --test frontend/tests/` can pin it. The wording lives in the catalogs
+ * (`err.*` in i18n/en.json and de.json); this file only picks which message fits.
  *
  * Format of a message: "<what happened>\n<what now>" (ErrMsg in App.tsx renders the two lines).
  */
 
 export type ErrInfo = { status?: number; raw?: string; network?: boolean }
 
+import { t } from './i18n/core.ts'
+
 const SEP = '\n'
-const msg = (what: string, now: string) => `${what}${SEP}What now? ${now}`
+
+/** "<what happened>\nWhat now? <what to do>" from a catalog entry pair `<id>.what` / `<id>.now`. */
+const msg = (id: string) => `${t(id + '.what')}${SEP}${t('err.whatNow', { text: t(id + '.now') })}` // i18n-ok: id is always a literal "err.<id>" below, the checker follows it
+/** Same, but the first line is a sentence the server (or the task) wrote itself; only the second line is ours. */
+const msgRaw = (what: string, nowKey: string) => `${what}${SEP}${t('err.whatNow', { text: t(nowKey) })}` // i18n-ok: nowKey is a literal at every call
 
 // Token-like strings and raw payloads must never reach the screen.
 const SECRET = /\b(?:gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{12,}|xox[a-z]-[A-Za-z0-9-]{8,})\b|Bearer\s+\S+/g
@@ -25,54 +31,54 @@ const looksRaw = (s: string) => /^\s*[{[<]/.test(s) || /\bTraceback\b|\bat \S+\(
 export function explain(info: ErrInfo): string {
   const raw = scrub(info.raw || '')
   const s = info.status
-  if (info.network) return msg("Can't reach the server.", 'Check your connection and that AIWerkstatt is still running. The page keeps retrying by itself.')
+  if (info.network) return msg('err.network')
   // GitHub / publishing (the server words these itself; match on its text)
   if (/doesn.t look like a (valid key|github token)|token didn.t work|\(401\)/i.test(raw) && /github|token/i.test(raw))
-    return msg("GitHub didn't accept the token. It is missing, expired or has no “repo” permission.", 'Create a new token with the “repo” scope and connect GitHub again (⚙️ Providers → GitHub).')
+    return msg('err.githubToken')
   if (/rate limit|secondary rate|abuse|\(403\)/i.test(raw) && /github|rate/i.test(raw))
-    return msg('GitHub is limiting requests right now (limit reached).', 'Wait a few minutes — up to an hour — and try again. Nothing was lost.')
+    return msg('err.githubRate')
   if (/GitHub (error|release failed)|Could not create the repository/i.test(raw) && /\((5\d\d)\)|unavailable|timed out/i.test(raw))
-    return msg('GitHub is having trouble right now.', 'Try again in a few minutes. Your project is untouched.')
+    return msg('err.githubDown')
   if (/connect a github account/i.test(raw))
-    return msg('No GitHub account is connected.', 'An admin connects one in ⚙️ Providers → GitHub (paste a token with “repo” scope). Then publish again.')
+    return msg('err.githubNone')
   if (/no files to publish/i.test(raw))
-    return msg('This project has nothing to publish yet.', 'Let the agent build something first, then come back.')
+    return msg('err.nothingPublish')
   if (/leak scan found/i.test(raw))
-    return msg('Publishing stopped: the secret scan found something that must not ship.', 'Open “Scan for secrets”, remove the listed lines (or ask the agent to), and publish again.')
+    return msg('err.leakScan')
   if (/publish this project to github first/i.test(raw))
-    return msg('This project is not on GitHub yet.', 'Publish it first, then tag a release.')
+    return msg('err.notOnGithub')
   if (/review runner is off/i.test(raw))
-    return msg('The review runner is switched off.', 'Switch it to “probe” or “on” in the review flow, then try again.')
+    return msg('err.runnerOff')
   if (/probe mode/i.test(raw))
-    return msg('The review runner is in probe mode and only takes a few orders.', 'Wait for the current probes to finish or switch it to “on”.')
+    return msg('err.probeMode')
   if (/too many requests/i.test(raw) || s === 429)
-    return msg('Too many requests in a short time.', 'Wait a minute and try again.')
-  if (s === 401) return msg('You are signed out.', 'Sign in again — nothing you typed is sent twice.')
-  if (s === 403) return msg("You don't have permission for this.", 'Ask an admin, or sign in with an account that may do it.')
-  if (s === 404) return msg("This doesn't exist (any more).", 'Go back to the overview and open it from there.')
-  if (s === 409 && raw && !looksRaw(raw)) return msg(raw.replace(/[.\s]+$/, '') + '.', 'Fix that first, then try again.')
-  if (s === 413) return msg('That is too large to send.', 'Use a smaller file or text.')
-  if (s === 502 || s === 503 || s === 504) return msg('The server is starting or busy.', 'Wait a few seconds and try again.')
+    return msg('err.tooMany')
+  if (s === 401) return msg('err.signedOut')
+  if (s === 403) return msg('err.forbidden')
+  if (s === 404) return msg('err.notFound')
+  if (s === 409 && raw && !looksRaw(raw)) return msgRaw(raw.replace(/[.\s]+$/, '') + '.', 'err.serverSentence.now')
+  if (s === 413) return msg('err.tooLarge')
+  if (s === 502 || s === 503 || s === 504) return msg('err.serverBusy')
   if (s !== undefined && s >= 500)
-    return msg('The server ran into a problem.', 'Wait a moment and try again. If it keeps happening, restart AIWerkstatt and check its log.')
+    return msg('err.serverProblem')
   // A readable sentence written by the server for the user is fine; anything raw is not.
-  if (raw && !looksRaw(raw) && raw.length <= 220) return msg(raw.replace(/[.\s]+$/, '') + '.', 'Check your input and try again.')
-  return msg('That did not work.', 'Try again. If it keeps happening, reload the page.')
+  if (raw && !looksRaw(raw) && raw.length <= 220) return msgRaw(raw.replace(/[.\s]+$/, '') + '.', 'err.checkInput.now')
+  return msg('err.generic')
 }
 
 /** The text of a task that ended as "failed" — keep the useful sentence, drop payloads and secrets. */
 export function explainFailed(text: string): string {
   const raw = scrub(text)
   if (/\b401\b|invalid (x-)?api[- ]key|authentication|unauthori[sz]ed|expired/i.test(raw))
-    return msg('The task failed: the AI provider did not accept the key or token.', 'Reconnect the provider in ⚙️ Providers (key missing or expired), then send a follow-up.')
+    return msg('err.taskAuth')
   if (/\b429\b|rate.?limit|usage limit|quota/i.test(raw))
-    return msg('The task failed: the AI provider’s usage limit is reached.', 'It resumes by itself after the reset. You can also send a follow-up later.')
+    return msg('err.taskLimit')
   if (/overloaded|\b529\b|\b50\d\b|timed? ?out|unavailable/i.test(raw))
-    return msg('The task failed: the AI provider was overloaded or did not answer.', 'Send a follow-up to try again — the work so far is kept.')
+    return msg('err.taskOverload')
   if (!raw.trim() || looksRaw(raw))
-    return msg('The task failed.', 'Send a follow-up to continue, or stop it and start again with a clearer first idea.')
+    return msg('err.taskPlain')
   const first = raw.trim().split('\n')[0].slice(0, 240)
-  return msg(first.replace(/[.\s]+$/, '') + '.', 'Send a follow-up to continue, or stop it and start again.')
+  return msgRaw(first.replace(/[.\s]+$/, '') + '.', 'err.failedFirst.now')
 }
 
 /** Split a friendly message into its two lines for display. */
@@ -81,6 +87,6 @@ export function parts(m: string): { what: string; now: string } {
   return i < 0 ? { what: m, now: '' } : { what: m.slice(0, i), now: m.slice(i + 1) }
 }
 
-export const OFFLINE = explain({ network: true })
-export const EMPTY_PROJECTS = msg('No projects yet.', 'Press “New project”, give it a name and a first idea — the agent starts right away.')
-export const RUNNER_STALE = msg('The second test machine has sent no fresh reading.', 'Checks may wait. If it stays stale, make sure that machine is on and reachable; nothing else to do.')
+export const offlineText = () => explain({ network: true })
+export const emptyProjectsText = () => msg('err.emptyProjects')
+export const runnerStaleText = () => msg('err.runnerStale')

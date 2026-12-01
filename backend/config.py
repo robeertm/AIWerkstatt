@@ -49,6 +49,13 @@ REPO_SLUG = os.environ.get("AIWERKSTATT_REPO", "robeertm/AIWerkstatt")
 UPDATE_CHECK = os.environ.get("AIWERKSTATT_UPDATE_CHECK", "").strip().lower() not in (
     "off", "0", "false", "no", "disabled")
 
+# Main switch of the "firm" areas (company view, chat with the chief, knowledge, plans, issues, releases, updates,
+# reports). Off by default: with `off` the app looks and behaves exactly as before. Read at call time, so a test
+# (or a restart with a new value) is enough to flip it.
+def firm_enabled() -> bool:
+    return os.environ.get("AIWERKSTATT_FIRM", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
 # Where SQLite, provider credentials and queues live (a Docker named volume).
 DATA = os.environ.get("AIWERKSTATT_DATA", os.path.join(os.path.dirname(__file__), "..", "data"))
 

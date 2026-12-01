@@ -1,27 +1,28 @@
 import { useEffect, useState } from 'react'
 import type { PoolRun, PoolSnapshot, QueueAction, QueueRow, TestRunnerLoad } from '../types'
 import * as api from '../api'
-import { parts, RUNNER_STALE } from '../friendly'
+import { parts, runnerStaleText } from '../friendly'
 
 import { ErrMsg } from '../ui'
+import { t, fmtNum, fmtClock } from '../i18n'
 
 // ---------- Agents at work (admins) ----------
 export function runTime(iso: string | null): string {
   if (!iso) return ''
-  const t = Date.parse(iso.endsWith('Z') || /[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
-  if (isNaN(t)) return ''
-  const m = Math.max(0, Math.floor((Date.now() - t) / 60000))
-  return m < 1 ? '<1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+  const ts = Date.parse(iso.endsWith('Z') || /[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
+  if (isNaN(ts)) return ''
+  const m = Math.max(0, Math.floor((Date.now() - ts) / 60000))
+  return m < 1 ? t('pool.runUnderMin') : m < 60 ? t('pool.runMin', { m }) : t('pool.runHourMin', { h: Math.floor(m / 60), m: m % 60 })
 }
 // One line for the optional second test machine: "37 % CPU · load 3.4 / 8 cores · 2 of 2 runs · 1 waiting in the queue"
 // (+ "no data" when stale).
-export function testRunnerLine(t: TestRunnerLoad): string {
+export function testRunnerLine(tr: TestRunnerLoad): string {
   const parts: string[] = []
-  if (t.cpu_percent != null) parts.push(`${Math.round(t.cpu_percent)} % CPU`)
-  if (t.load && t.load.length && t.cores) parts.push(`load ${t.load[0].toFixed(1)} / ${t.cores} cores`)
-  if (t.test_runs != null && t.max_runs) parts.push(`${t.test_runs} of ${t.max_runs} runs`)
-  if (t.queue_waiting) parts.push(`${t.queue_waiting} waiting in the queue`)
-  return parts.join(' · ') || 'no data'
+  if (tr.cpu_percent != null) parts.push(t('pool.runnerCpu', { n: Math.round(tr.cpu_percent) }))
+  if (tr.load && tr.load.length && tr.cores) parts.push(t('pool.runnerLoad', { load: fmtNum(tr.load[0], { minimumFractionDigits: 1, maximumFractionDigits: 1 }), cores: tr.cores }))
+  if (tr.test_runs != null && tr.max_runs) parts.push(t('pool.runnerRuns', { n: tr.test_runs, max: tr.max_runs }))
+  if (tr.queue_waiting) parts.push(t('pool.runnerWaiting', { n: tr.queue_waiting }))
+  return parts.join(' · ') || t('pool.noData')
 }
 // Remaining time of a busy slot: bold "done in ~X", phase · phase i/n · tests · then ..., slim bar. Nothing without the fields.
 export function EtaBlock({ r }: { r: PoolRun }) {
@@ -32,9 +33,9 @@ export function EtaBlock({ r }: { r: PoolRun }) {
   const share = f && f.share != null ? f.share : null
   const parts: string[] = []
   if (l?.phase || r.phase) parts.push((l?.phase || r.phase) as string)
-  if (l?.phase_index && l.phase_count) parts.push(`phase ${l.phase_index}/${l.phase_count}`)
-  if (f && f.done != null && f.total) parts.push(`${f.done}/${f.total} tests`)
-  if (l?.after && l.after.length) parts.push(`then ${l.after.join(' + ')}`)
+  if (l?.phase_index && l.phase_count) parts.push(t('pool.etaPhase', { i: l.phase_index, n: l.phase_count }))
+  if (f && f.done != null && f.total) parts.push(t('pool.etaTests', { done: f.done, total: f.total }))
+  if (l?.after && l.after.length) parts.push(t('pool.etaThen', { list: l.after.join(' + ') }))
   const unknown = !!text && /unknown/i.test(text)
   const overdue = !!r.eta_overdue_since
   const guard = r.stall_guard?.text || ''
@@ -69,7 +70,7 @@ export function QueueList({ pool, names, reload }: { pool: PoolSnapshot; names: 
   const dragged = rows.find((r) => r.thread_id === drag) || null
   return (
     <div className="queue" data-testid="queue">
-      <div className="queue-head"><b>Queue</b><span className="muted">{rows.length} waiting · starts at the top</span></div>
+      <div className="queue-head"><b>{t('pool.queue')}</b><span className="muted">{t('pool.queueMeta', { n: rows.length })}</span></div>
       <ol className="queue-list">
         {rows.map((r) => {
           const sameClass = !!dragged && dragged.urgent === r.urgent && dragged.thread_id !== r.thread_id
@@ -80,22 +81,22 @@ export function QueueList({ pool, names, reload }: { pool: PoolSnapshot; names: 
                 onDragEnd={() => setDrag(null)}
                 onDragOver={(e) => { if (sameClass) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } }}
                 onDrop={(e) => { e.preventDefault(); const d = dragged; setDrag(null); if (d && d.urgent === r.urgent && d.thread_id !== r.thread_id) act(d, 'position', r.class_position) }}>
-              <span className="qgrip" aria-hidden="true" title="Drag to reorder (inside the same class)">⠿</span>
+              <span className="qgrip" aria-hidden="true" title={t('pool.dragTitle')}>⠿</span>
               <span className="qpos">{r.position}</span>
               <span className="qmain">
                 <span className="qtitle">{names[r.slug] || r.slug}{r.title ? ` — ${r.title}` : ''}</span>
                 <span className="qmeta muted">
-                  {r.urgent && <span className="chip qchip" style={{ cursor: 'default', color: 'var(--warn)' }}>⚡ urgent</span>}
-                  {r.followups > 0 && <span>{r.followups} follow-up{r.followups > 1 ? 's' : ''}</span>}
+                  {r.urgent && <span className="chip qchip" style={{ cursor: 'default', color: 'var(--warn)' }}>⚡ {t('pool.urgent')}</span>}
+                  {r.followups > 0 && <span>{t('pool.followups', { n: r.followups })}</span>}
                   {start(r) && <span>{start(r)}</span>}
                 </span>
               </span>
-              <span className="qbtns" role="group" aria-label="Priority">
-                <button type="button" className="qbtn" disabled={busy} aria-pressed={r.urgent} title={r.urgent ? 'Back to normal' : 'Mark urgent: starts before every normal order'}
+              <span className="qbtns" role="group" aria-label={t('pool.priority')}>
+                <button type="button" className="qbtn" disabled={busy} aria-pressed={r.urgent} title={r.urgent ? t('pool.backToNormal') : t('pool.markUrgent')}
                         onClick={() => act(r, r.urgent ? 'normal' : 'urgent')}>⚡</button>
-                <button type="button" className="qbtn" disabled={busy || !r.can_up} title="Next: to the front of its class" aria-label="Next" onClick={() => act(r, 'front')}>⏫</button>
-                <button type="button" className="qbtn" disabled={busy || !r.can_up} title="Move up" aria-label="Move up" onClick={() => act(r, 'up')}>▲</button>
-                <button type="button" className="qbtn" disabled={busy || !r.can_down} title="Move down" aria-label="Move down" onClick={() => act(r, 'down')}>▼</button>
+                <button type="button" className="qbtn" disabled={busy || !r.can_up} title={t('pool.nextTitle')} aria-label={t('pool.next')} onClick={() => act(r, 'front')}>⏫</button>
+                <button type="button" className="qbtn" disabled={busy || !r.can_up} title={t('pool.moveUp')} aria-label={t('pool.moveUp')} onClick={() => act(r, 'up')}>▲</button>
+                <button type="button" className="qbtn" disabled={busy || !r.can_down} title={t('pool.moveDown')} aria-label={t('pool.moveDown')} onClick={() => act(r, 'down')}>▼</button>
               </span>
             </li>
           )
@@ -114,9 +115,9 @@ export function PoolStrip({ names }: { names: Record<string, string> }) {
       if (document.visibilityState !== 'visible') return
       api.getPool().then((d) => { if (alive) setPool(d) }).catch(() => {})
     }
-    f(); const t = setInterval(f, 5000)
+    f(); const iv = setInterval(f, 5000)
     document.addEventListener('visibilitychange', f)
-    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', f) }
+    return () => { alive = false; clearInterval(iv); document.removeEventListener('visibilitychange', f) }
   }, [])
   const [slotErr, setSlotErr] = useState<string | null>(null)
   const pickSlots = (n: number) => {
@@ -138,16 +139,16 @@ export function PoolStrip({ names }: { names: Record<string, string> }) {
   return (
     <div className="card pad poolstrip" style={{ marginBottom: '1.2rem' }}>
       <div className="row" style={{ flexWrap: 'wrap', gap: '.5rem' }}>
-        <b>🤖 Agents at work</b>
+        <b>🤖 {t('pool.title')}</b>
         <span className="chip" style={{ cursor: 'default', color: pool.busy ? 'var(--warn)' : 'var(--muted)' }}>
-          {pool.max > 0 ? `${pool.busy}/${pool.max}` : pool.busy} busy</span>
-        {pool.waiting > 0 && <span className="chip" style={{ cursor: 'default', color: 'var(--muted)' }}>{pool.waiting} waiting</span>}
-        {rs > 0 && <span className="chip" style={{ cursor: 'default', color: 'var(--review)' }} data-testid="review-slots-chip">🔍 {rs} for review</span>}
+          {t('pool.busy', { count: pool.max > 0 ? `${pool.busy}/${pool.max}` : pool.busy })}</span>
+        {pool.waiting > 0 && <span className="chip" style={{ cursor: 'default', color: 'var(--muted)' }}>{t('pool.waiting', { n: pool.waiting })}</span>}
+        {rs > 0 && <span className="chip" style={{ cursor: 'default', color: 'var(--review)' }} data-testid="review-slots-chip">🔍 {t('pool.forReview', { n: rs })}</span>}
       </div>
       {pool.configurable && pool.max > 0 && (
         <div className="slotbar" data-testid="slotbar">
-          <span className="slotbar-label">{active} of {pool.max} slots active</span>
-          <div className="slotbar-pick" role="group" aria-label="Active slots">
+          <span className="slotbar-label">{t('pool.slotsActive', { active, max: pool.max })}</span>
+          <div className="slotbar-pick" role="group" aria-label={t('pool.activeSlots')}>
             {Array.from({ length: pool.max + 1 }, (_, n) => (
               <button key={n} type="button" className={`slotbtn${n === active ? ' on' : ''}`}
                       aria-pressed={n === active} onClick={() => n !== active && pickSlots(n)}>{n}</button>
@@ -159,19 +160,19 @@ export function PoolStrip({ names }: { names: Record<string, string> }) {
       <div className="pooltiles">
         {tiles.map(({ run: r, kind }, i) => r ? (
           <div key={r.project} className={`pooltile busy${r.api_error ? ' apierr' : ''}${kind === 'review' ? ' review' : ''}`}
-               title={r.api_error ? `${r.title} — API error${r.api_error.reason ? ` (${r.api_error.reason})` : ''}` : r.title}>
+               title={r.api_error ? (r.api_error.reason ? t('pool.apiErrorTitleReason', { title: r.title, reason: r.api_error.reason }) : t('pool.apiErrorTitle', { title: r.title })) : r.title}>
             <div className="pt-name">{names[r.project] || r.project}</div>
             {/* An API error replaces the step line: short head, the time on its own line (never cut off) */}
             <div className="pt-sub" style={r.api_error ? { color: 'var(--warn)', fontWeight: 700 } : undefined}>
-              {r.api_error ? '🔁 API error' : r.background_wait ? '⏳ waiting for background run' : (r.title || '—')}</div>
+              {r.api_error ? `🔁 ${t('pool.apiError')}` : r.background_wait ? `⏳ ${t('pool.backgroundWait')}` : (r.title || '—')}</div>
             <div className="pt-meta">{r.api_error
-              ? (r.api_error.gave_up ? 'gave up' : r.api_error.next_attempt ? `retry ${new Date(r.api_error.next_attempt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} · ${r.api_error.attempt}/${r.api_error.max}` : 'retrying')
+              ? (r.api_error.gave_up ? t('pool.gaveUp') : r.api_error.next_attempt ? t('pool.retryAt', { time: fmtClock(r.api_error.next_attempt, false), attempt: r.api_error.attempt, max: r.api_error.max }) : t('pool.retrying'))
               : ([r.model, runTime(r.started_at)].filter(Boolean).join(' · ') || '—')}</div>
             <EtaBlock r={r} />
           </div>
         ) : (
           <div key={'free' + i} className={`pooltile free${kind === 'off' ? ' off' : ''}${kind === 'review' ? ' review' : ''}`}>
-            <div className="pt-name">{kind === 'off' ? 'switched off' : kind === 'review' ? 'free · review' : 'free'}</div></div>
+            <div className="pt-name">{kind === 'off' ? t('pool.switchedOff') : kind === 'review' ? t('pool.freeReview') : t('pool.free')}</div></div>
         ))}
       </div>
       {pool.waiting_reason && <div className="muted" style={{ fontSize: '.75rem', marginTop: '.5rem' }} data-testid="waiting-reason">⏸ {pool.waiting_reason}</div>}
@@ -179,15 +180,15 @@ export function PoolStrip({ names }: { names: Record<string, string> }) {
       {!(pool.queue || []).length && (pool.waiting_list || []).some((w) => w.start_text) && (
         <div className="muted" style={{ fontSize: '.75rem', marginTop: '.5rem' }} data-testid="waiting-starts">
           {(pool.waiting_list || []).filter((w) => w.start_text).map((w, i) => (
-            <div key={i}>{names[w.project || ''] || w.project || 'task'}: {w.start_text}</div>
+            <div key={i}>{names[w.project || ''] || w.project || t('pool.taskFallback')}: {w.start_text}</div>
           ))}
         </div>
       )}
       {pool.test_runner && (
-        <div className="testrunner-line muted" title={pool.test_runner.fresh ? 'Second test machine' : parts(RUNNER_STALE).what + ' ' + parts(RUNNER_STALE).now}>
-          <b>Test runner</b>{!pool.test_runner.fresh && <span className="chip" style={{ cursor: 'default', color: 'var(--warn)' }}>stale</span>}
+        <div className="testrunner-line muted" title={pool.test_runner.fresh ? t('pool.secondMachine') : parts(runnerStaleText()).what + ' ' + parts(runnerStaleText()).now}>
+          <b>{t('pool.testRunner')}</b>{!pool.test_runner.fresh && <span className="chip" style={{ cursor: 'default', color: 'var(--warn)' }}>{t('pool.stale')}</span>}
           <span>{testRunnerLine(pool.test_runner)}</span>
-          {!pool.test_runner.fresh && <span className="errnow" style={{ flexBasis: '100%' }}><ErrMsg text={RUNNER_STALE} /></span>}
+          {!pool.test_runner.fresh && <span className="errnow" style={{ flexBasis: '100%' }}><ErrMsg text={runnerStaleText()} /></span>}
         </div>
       )}
     </div>

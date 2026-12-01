@@ -2,25 +2,26 @@ import { useEffect, useRef, useState } from 'react'
 import type { LiveEntry, LiveFeed } from '../types'
 import * as api from '../api'
 import { Working } from '../ui'
+import { t, fmtClock } from '../i18n'
 
 // ---------- Live link ----------
 export function LiveLink({ project, building }: { project: { live_port: number | null; live_ready: boolean }; building: boolean }) {
   const url = api.liveUrl(project.live_port)
-  if (project.live_ready && url) return <a className="btn primary" style={{ whiteSpace: 'nowrap' }} href={url} target="_blank" rel="noreferrer">▶ Open live</a>
-  if (building) return <span className="chip" style={{ color: 'var(--warn)' }}><Working color="var(--warn)" /> building…</span>
-  return <span className="chip muted">preview appears after the first build</span>
+  if (project.live_ready && url) return <a className="btn primary" style={{ whiteSpace: 'nowrap' }} href={url} target="_blank" rel="noreferrer">▶ {t('live.open')}</a>
+  if (building) return <span className="chip" style={{ color: 'var(--warn)' }}><Working color="var(--warn)" /> {t('live.building')}</span>
+  return <span className="chip muted">{t('live.previewSoon')}</span>
 }
 
 // ---------- Vital signs: is the agent alive? (0.16.0) ----------
 // Times arrive as Unix seconds and are shown in the viewer's own time zone.
-export const clock = (t?: number): string =>
-  t ? new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : ''
+export const clock = (unix?: number): string => fmtClock(unix)
 export const fmtSpan = (s: number): string => {
   s = Math.max(0, Math.round(s))
-  if (s < 60) return `${s} s`
-  if (s < 3600) return `${Math.floor(s / 60)} min`
+  if (s < 60) return t('time.spanSec', { n: s })
+  if (s < 3600) return t('time.spanMin', { n: Math.floor(s / 60) })
   const m = Math.floor((s % 3600) / 60)
-  return `${Math.floor(s / 3600)} h${m ? ` ${m} min` : ''}`
+  const h = Math.floor(s / 3600)
+  return m ? t('time.spanHourMin', { h, m }) : t('time.spanHour', { h })
 }
 // Thresholds MIRRORED from backend/engine.py (THINKING_S / QUIET_YELLOW_S / QUIET_RED_S) so the state keeps counting
 // between two polls. 90 s: a model turn rarely takes longer. 10 min with no output and no open command is unusual
@@ -30,7 +31,7 @@ export const THINKING_S = 90, QUIET_YELLOW_S = 600, QUIET_RED_S = 1800
 /** Own component with its own 1 s timer, so the (long) feed list is not re-rendered every second. */
 export function LiveVitals({ v, at, working }: { v: LiveFeed; at: number; working: boolean }) {
   const [, tick] = useState(0)
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  useEffect(() => { const iv = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(iv) }, [])
   if (!v.last_activity) return null
   const now = (v.now ?? Date.now() / 1000) + (Date.now() - at) / 1000      // server clock + time since the poll
   const quiet = Math.max(0, now - v.last_activity)
@@ -39,14 +40,14 @@ export function LiveVitals({ v, at, working }: { v: LiveFeed; at: number; workin
     st = quiet >= QUIET_RED_S ? 'stalled_red' : quiet >= QUIET_YELLOW_S ? 'stalled_yellow' : quiet < THINKING_S ? 'thinking' : 'quiet'
   let head: { icon: string; text: string; color: string } | null = null
   if (working) {
-    if (st === 'api_error' && v.api_error) head = { icon: '🔁', text: 'API error', color: 'var(--warn)' }
-    else if (st === 'waiting_background') head = { icon: '⏳', text: 'waiting for background run', color: 'var(--accent)' }
-    else if (st === 'command' && v.command_since) head = { icon: '⚙️', text: `command running for ${fmtSpan(now - v.command_since)}`, color: 'var(--accent)' }
-    else if (st === 'subagent' && v.command_since) head = { icon: '🧩', text: `subagent working for ${fmtSpan(now - v.command_since)}`, color: 'var(--warn)' }
-    else if (st === 'thinking') head = { icon: '💭', text: 'thinking', color: 'var(--violet)' }
-    else if (st === 'stalled_yellow') head = { icon: '⚠️', text: `no sign of life for ${fmtSpan(quiet)}`, color: 'var(--warn)' }
-    else if (st === 'stalled_red') head = { icon: '🛑', text: `no sign of life for ${fmtSpan(quiet)}`, color: 'var(--bad)' }
-    else head = { icon: '💤', text: 'quiet', color: 'var(--muted)' }
+    if (st === 'api_error' && v.api_error) head = { icon: '🔁', text: t('live.apiError'), color: 'var(--warn)' }
+    else if (st === 'waiting_background') head = { icon: '⏳', text: t('live.waitingBackground'), color: 'var(--accent)' }
+    else if (st === 'command' && v.command_since) head = { icon: '⚙️', text: t('live.commandRunning', { span: fmtSpan(now - v.command_since) }), color: 'var(--accent)' }
+    else if (st === 'subagent' && v.command_since) head = { icon: '🧩', text: t('live.subagentWorking', { span: fmtSpan(now - v.command_since) }), color: 'var(--warn)' }
+    else if (st === 'thinking') head = { icon: '💭', text: t('live.thinking'), color: 'var(--violet)' }
+    else if (st === 'stalled_yellow') head = { icon: '⚠️', text: t('live.noSignOfLife', { span: fmtSpan(quiet) }), color: 'var(--warn)' }
+    else if (st === 'stalled_red') head = { icon: '🛑', text: t('live.noSignOfLife', { span: fmtSpan(quiet) }), color: 'var(--bad)' }
+    else head = { icon: '💤', text: t('live.quiet'), color: 'var(--muted)' }
   }
   const warn = st === 'stalled_yellow' || st === 'stalled_red'
   // Two clocks (0.18.0): the task since its first start, and the current run — shown only when the run began later
@@ -57,14 +58,14 @@ export function LiveVitals({ v, at, working }: { v: LiveFeed; at: number; workin
   return (
     <div className="stack" style={{ gap: '.1rem', fontSize: '.7rem' }} data-vitals={working ? st : 'idle'}>
       {head && <div className="row" style={{ gap: '.35rem', color: head.color, fontWeight: 700 }}><span aria-hidden>{head.icon}</span><span>{head.text}</span>
-        {st === 'command' && v.command_since && <span className="muted tnum" style={{ fontWeight: 400 }}>(since {clock(v.command_since)})</span>}</div>}
+        {st === 'command' && v.command_since && <span className="muted tnum" style={{ fontWeight: 400 }}>{t('live.since', { time: clock(v.command_since) })}</span>}</div>}
       <div className="row tnum" style={{ gap: '.1rem 1rem', flexWrap: 'wrap', color: warn && head ? head.color : 'var(--muted)' }}>
-        <span>last activity {clock(v.last_activity)} · {fmtSpan(quiet)} ago</span>
-        {taskSince > 0 && <span>task since {clock(taskSince).slice(0, 5)} ({fmtSpan(now - taskSince)})</span>}
-        {runSince > 0 && <span>run since {clock(runSince).slice(0, 5)}</span>}
+        <span>{t('live.lastActivity', { time: clock(v.last_activity), span: fmtSpan(quiet) })}</span>
+        {taskSince > 0 && <span>{t('live.taskSince', { time: clock(taskSince).slice(0, 5), span: fmtSpan(now - taskSince) })}</span>}
+        {runSince > 0 && <span>{t('live.runSince', { time: clock(runSince).slice(0, 5) })}</span>}
       </div>
       {ae && <div className="tnum" style={{ color: 'var(--warn)' }}>
-        {ae.next_attempt ? `retrying at ${clock(ae.next_attempt).slice(0, 5)}` : 'retrying'} · attempt {ae.attempt}/{ae.max}{ae.reason ? ` · ${ae.reason}` : ''}</div>}
+        {ae.next_attempt ? t('live.retryingAt', { time: clock(ae.next_attempt).slice(0, 5), n: ae.attempt, max: ae.max }) : t('live.retrying', { n: ae.attempt, max: ae.max })}{ae.reason ? ` · ${ae.reason}` : ''}</div>}
     </div>
   )
 }
@@ -75,7 +76,7 @@ export function LiveVitals({ v, at, working }: { v: LiveFeed; at: number; workin
 // index — otherwise a reload would expand the wrong row.
 export type LiveRowT = LiveEntry & { _id: number }
 
-export const stamp = (e: LiveEntry) => e.at ? <span className="livetime tnum" title={`${clock(e.at)} (local time)`}>{clock(e.at)}</span> : <span className="livetime tnum">··:··:··</span>
+export const stamp = (e: LiveEntry) => e.at ? <span className="livetime tnum" title={t('live.localTime', { time: clock(e.at) })}>{clock(e.at)}</span> : <span className="livetime tnum">··:··:··</span>
 
 export function LiveRow({ e, showFull, onToggle }: { e: LiveRowT; showFull: boolean; onToggle: () => void }) {
   if (showFull && e.full) {
@@ -83,7 +84,7 @@ export function LiveRow({ e, showFull, onToggle }: { e: LiveRowT; showFull: bool
     return <div className="liveline">{stamp(e)}<pre className={`livefull ${cls}`}>{e.full}</pre></div>
   }
   const more = e.full ? '  ▸' : ''
-  const click = e.full ? { onClick: onToggle, style: { cursor: 'pointer' as const }, title: 'show in full' } : {}
+  const click = e.full ? { onClick: onToggle, style: { cursor: 'pointer' as const }, title: t('live.showInFull') } : {}
   if (e.act === 'tool') {
     const bash = e.text.startsWith('$ ')
     return <div className={`liverow tool${bash ? ' bash' : ''}`} {...click}>{stamp(e)}{bash ? e.text : `🔧 ${e.text}`}{more}</div>
@@ -102,9 +103,8 @@ export const MODEL_LABEL: Record<string, string> = {
   'claude-opus-4-8': 'Opus 4.8', 'claude-opus-5': 'Opus 5', 'claude-sonnet-5': 'Sonnet 5',
   'claude-haiku-4-5': 'Haiku 4.5', 'claude-haiku-4-5-20251001': 'Haiku 4.5', 'claude-fable-5': 'Fable 5',
 }
-export const EFFORT_LABEL: Record<string, string> = {
-  low: 'low', medium: 'medium', high: 'high', xhigh: 'very high', max: 'max',
-}
+const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'max']
+export const effortLabel = (id: string): string => EFFORT_IDS.includes(id) ? t(`live.effort.${id}`) : id
 
 export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
   const [entries, setEntries] = useState<LiveRowT[]>([])
@@ -135,7 +135,7 @@ export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
       setVit(d.last_activity ? { v: d, at: Date.now() } : null)
       // Which model / intensity this run uses (comes with every poll from the status file).
       if (d.model || d.auto) setMeta({
-        model: MODEL_LABEL[d.model || ''] || d.model || '', effort: d.effort ? (EFFORT_LABEL[d.effort] || d.effort) : '',
+        model: MODEL_LABEL[d.model || ''] || d.model || '', effort: d.effort || '',
         auto: d.auto, reason: d.auto_reason, plan: d.auto_plan,
       })
       if (d.entries.length) {
@@ -170,9 +170,9 @@ export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
   ))
   const fullBtn = (
     <button type="button" className="chip" aria-pressed={full} onClick={() => persistFull(!full)}
-            title="Show every line in full (stays on)"
+            title={t('live.fullTextTitle')}
             style={full ? { color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 33%, transparent)' } : undefined}>
-      📜 {full ? 'Full text on' : 'Full text'}
+      📜 {full ? t('live.fullTextOn') : t('live.fullText')}
     </button>
   )
   // "Which model / intensity is the agent using right now" — own line so the header row
@@ -182,12 +182,12 @@ export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
       <div className="row" style={{ gap: '.35rem', flexWrap: 'wrap' }}>
         {meta.auto && (
           <button type="button" className="chip" aria-pressed={planOpen} onClick={() => setPlanOpen((v) => !v)}
-                  title="Show the auto-choice plan" style={{ color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 33%, transparent)' }}>
-            🤖 Auto {meta.plan ? (planOpen ? '▾' : '▸') : ''}
+                  title={t('live.autoPlanTitle')} style={{ color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 33%, transparent)' }}>
+            {MODEL_LABEL.auto} {meta.plan ? (planOpen ? '▾' : '▸') : ''}
           </button>
         )}
         <span className="chip" style={{ color: 'var(--violet)', borderColor: 'color-mix(in srgb, var(--violet) 33%, transparent)' }}>🧠 {meta.model}</span>
-        {meta.effort && <span className="chip" style={{ color: 'var(--amber)', borderColor: 'color-mix(in srgb, var(--amber) 33%, transparent)' }}>⚡ {meta.effort}</span>}
+        {meta.effort && <span className="chip" style={{ color: 'var(--amber)', borderColor: 'color-mix(in srgb, var(--amber) 33%, transparent)' }}>⚡ {effortLabel(meta.effort)}</span>}
       </div>
       {meta.auto && meta.reason && <div className="muted">💡 {meta.reason}</div>}
       {meta.auto && planOpen && meta.plan && (
@@ -203,26 +203,26 @@ export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
     <div className="card pad stack live">
       <div className="between" style={{ fontSize: '.78rem' }}>
         <span className="row">{live ? <Working color="var(--accent)" /> : <span>🔎</span>}
-          <b>What the agent is doing</b></span>
+          <b>{t('live.title')}</b></span>
         <span className="row" style={{ gap: '.4rem' }}>
-          <span className="muted">{entries.length} steps</span>
+          <span className="muted">{t('live.steps', { n: entries.length })}</span>
           {fullBtn}
           <button type="button" className="chip" onClick={() => setBig(true)}
-                  title="Full screen — scroll through everything" aria-label="Full screen">⤢</button>
+                  title={t('live.fullScreenTitle')} aria-label={t('live.fullScreen')}>⤢</button>
         </span>
       </div>
       {metaRow}
       {vit && <LiveVitals v={vit.v} at={vit.at} working={working} />}
       <div className={`livebox${full ? ' full' : ''}`} ref={box}>{rows(false)}</div>
       {big && (
-        <div className="liveoverlay" role="dialog" aria-modal="true" aria-label="What the agent is doing — full text">
+        <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={t('live.titleFull')}>
           <div className="between" style={{ fontSize: '.82rem', marginBottom: '.5rem' }}>
             <span className="row">{live ? <Working color="var(--accent)" /> : <span>🔎</span>}
-              <b>What the agent is doing</b></span>
+              <b>{t('live.title')}</b></span>
             <span className="row" style={{ gap: '.4rem' }}>
               {fullBtn}
               <button type="button" className="chip" onClick={() => setBig(false)}
-                      title="close (Esc)" aria-label="close">✕</button>
+                      title={t('live.closeTitle')} aria-label={t('live.close')}>✕</button>
             </span>
           </div>
           {metaRow}

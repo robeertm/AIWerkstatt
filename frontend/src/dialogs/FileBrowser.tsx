@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FileEntry, FileListing } from '../types'
 import * as api from '../api'
+import { t } from '../i18n'
 
 
 // ---------- File browser ----------
@@ -27,14 +28,14 @@ export function FileBrowser({ id, name, onClose }: { id: string; name: string; o
   return (
     <div className="scrim" onClick={onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()}>
-        <div className="between"><b>📁 Files · {name}</b><button className="chip" onClick={onClose}>✕ close</button></div>
+        <div className="between"><b>📁 {t('files.title', { name })}</b><button className="chip" onClick={onClose}>✕ {t('files.close')}</button></div>
         <div className="row" style={{ flexWrap: 'wrap', fontSize: '.85rem' }}>
-          <button className="chip" onClick={() => load('')}>🏠 root</button>
+          <button className="chip" onClick={() => load('')}>🏠 {t('files.root')}</button>
           {crumbs.map((c, i) => <button key={i} className="chip" onClick={() => load(crumbs.slice(0, i + 1).join('/'))}>{c}</button>)}
         </div>
         <div className="stack" style={{ gap: '.1rem' }}>
-          {!ls?.available && <div className="muted pad">{ls?.reason || 'Loading…'}</div>}
-          {ls?.available && ls.entries.length === 0 && <div className="muted pad">Empty.</div>}
+          {!ls?.available && <div className="muted pad">{ls?.reason || t('files.loading')}</div>}
+          {ls?.available && ls.entries.length === 0 && <div className="muted pad">{t('files.empty')}</div>}
           {ls?.entries.map((e) => (
             <div key={e.name} className="filerow" onClick={() => open(e)}>
               <span>{icon(e)}</span><span style={{ flex: 1, fontWeight: e.dir ? 700 : 400 }}>{e.name}</span>
@@ -47,11 +48,11 @@ export function FileBrowser({ id, name, onClose }: { id: string; name: string; o
         <div className="scrim" onClick={() => setPreview(null)}>
           <div className="card modal pad stack" onClick={(e) => e.stopPropagation()}>
             <div className="between"><b>{preview.name}</b>
-              <span className="row"><a className="chip" href={api.fileRawUrl(id, preview.path)} target="_blank" rel="noreferrer">↗ open</a>
+              <span className="row"><a className="chip" href={api.fileRawUrl(id, preview.path)} target="_blank" rel="noreferrer">↗ {t('files.open')}</a>
                 <button className="chip" onClick={() => setPreview(null)}>✕</button></span></div>
             {IMG.test(preview.name)
               ? <img src={api.fileRawUrl(id, preview.path)} alt={preview.name} style={{ maxWidth: '100%' }} />
-              : <pre className="code">{text ?? 'Loading…'}</pre>}
+              : <pre className="code">{text ?? t('files.loading')}</pre>}
           </div>
         </div>
       )}

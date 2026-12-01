@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import * as api from './api'
-import { parts, OFFLINE } from './friendly'
-
+import { parts, offlineText } from './friendly'
+import { t, fmtAgo, getLang, setLang, LANGS, type Lang } from './i18n'
 
 // Friendly error: what happened (bold) + "What now?" on its own line. Text comes from friendly.ts, never raw.
 export function ErrMsg({ text }: { text: string }) {
@@ -13,38 +13,46 @@ export function ErrMsg({ text }: { text: string }) {
 export function OfflineBanner() {
   const off = useSyncExternalStore(api.subscribeOffline, api.isOffline)
   if (!off) return null
-  return <div className="banner offline" role="alert"><span>📡</span><ErrMsg text={OFFLINE} /></div>
+  return <div className="banner offline" role="alert"><span>📡</span><ErrMsg text={offlineText()} /></div>
 }
 
 // ---------- helpers ----------
 export function relTime(iso: string): string {
-  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (s < 60) return 'just now'
-  const m = Math.round(s / 60); if (m < 60) return `${m} min ago`
-  const h = Math.round(m / 60); if (h < 24) return `${h} h ago`
-  return `${Math.round(h / 24)} d ago`
+  return fmtAgo((Date.now() - new Date(iso).getTime()) / 1000)
 }
-export const STATUS: Record<string, { label: string; color: string }> = {
-  working: { label: 'working', color: 'var(--warn)' },
-  retrying: { label: 'retrying…', color: 'var(--warn)' },
-  queued: { label: 'queued', color: 'var(--muted)' },
-  waiting: { label: 'waiting for limit', color: 'var(--warn)' },
-  review: { label: 'awaiting review', color: 'var(--warn)' },
-  done: { label: 'done', color: 'var(--good)' },
-  stopped: { label: 'stopped', color: 'var(--bad)' },
-  failed: { label: 'failed', color: 'var(--bad)' },
+/** Colour per task status; the words come from the catalog (`status.<id>`), see `statusLabel`. */
+export const STATUS: Record<string, { color: string }> = {
+  working: { color: 'var(--warn)' },
+  retrying: { color: 'var(--warn)' },
+  queued: { color: 'var(--muted)' },
+  waiting: { color: 'var(--warn)' },
+  review: { color: 'var(--warn)' },
+  done: { color: 'var(--good)' },
+  stopped: { color: 'var(--bad)' },
+  failed: { color: 'var(--bad)' },
 }
+export const statusLabel = (status: string): string => t(`status.${STATUS[status] ? status : 'done'}`)
 export function Pill({ status }: { status: string }) {
   const s = STATUS[status] || STATUS.done
   return <span className="pill" style={{ color: s.color, background: 'currentColor' }}>
-    <span style={{ color: 'var(--on-status)', mixBlendMode: 'normal' }}>{s.label}</span></span>
+    <span style={{ color: 'var(--on-status)', mixBlendMode: 'normal' }}>{statusLabel(status)}</span></span>
 }
 // Service token that created a task ("api:<name>" → "via <name>"); nothing for ordinary tasks.
 export function OriginBadge({ origin }: { origin?: string | null }) {
   if (!origin) return null
   const name = origin.startsWith('api:') ? origin.slice(4) : origin
-  return <span className="origin-badge" title={`Created through the service token "${name}"`}>🤖 <span className="origin-name">via {name}</span></span>
+  return <span className="origin-badge" title={t('origin.title', { name })}>🤖 <span className="origin-name">{t('origin.via', { name })}</span></span>
 }
 export function Working({ color }: { color: string }) {
   return <span className="dots" style={{ color }}><span /><span /><span /></span>
+}
+
+/** Language switch (English / Deutsch); the choice is remembered in this browser. */
+export function LangSwitch() {
+  return (
+    <select className="chip langsel" aria-label={t('lang.label')} title={t('lang.label')} value={getLang()}
+      onChange={(e) => setLang(e.target.value as Lang, { persist: true })}>
+      {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+    </select>
+  )
 }
