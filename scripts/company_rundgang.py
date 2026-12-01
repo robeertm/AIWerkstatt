@@ -70,6 +70,14 @@ LIVE = {"entries": [{"seq": 1, "act": "read", "text": "Reading src/cart.ts", "at
         "started": 1764670000}
 
 
+def find_dist(arg):
+    """The built UI: --dist, frontend/dist of the repo, or a flat copy (index.html + assets side by side) next to this script."""
+    for d in (arg, os.path.join(ROOT, "frontend", "dist"), os.environ.get("RUNDGANG_BEILAGE"), HERE, "/beilage"):
+        if d and os.path.isfile(os.path.join(d, "index.html")):
+            return d
+    sys.exit("no built UI found: run `cd frontend && npm run build` or pass --dist")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.environ.get("RUNDGANG_OUT"), required=not os.environ.get("RUNDGANG_OUT"))
@@ -80,7 +88,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     from playwright.sync_api import sync_playwright
-    srv = upd.serve(upd.find_dist(a.dist))
+    srv = upd.serve(find_dist(a.dist))
     root = "http://127.0.0.1:%d" % srv.server_address[1]
     problems, findings, browsers = [], [], set()
     widths = [int(x) for x in a.breiten.split(",")]
@@ -108,7 +116,7 @@ def main():
                         if path == "/api/me":
                             me = json.loads(json.dumps(base.ADMIN))
                             me["user"]["role"] = role
-                            me["firm"] = {"on": True, "env": "AIWERKSTATT_FIRM", "features": []}
+                            me["firm"] = {"on": True, "env": "AIWERKSTATT_FIRM", "features": [{"key": "book", "enabled": True}]}
                             return r.fulfill(status=200, content_type="application/json", body=json.dumps(me))
                         if path == "/api/firm":
                             return r.fulfill(status=200, content_type="application/json", body=json.dumps(view))
