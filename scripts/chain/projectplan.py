@@ -550,9 +550,12 @@ class ProjectPlans:
     """Everything outside is injectable (tests): api, clock, load, release_state."""
 
     def __init__(self, root, api, prefix=DEFAULT_PREFIX, excluded=None, clock=None, load=None, release_state=None,
-                 out=print, notify=None):
+                 out=print, notify=None, horizon_h=None, running_remaining=False):
         self.root, self.api, self.prefix = root, api, prefix
         self._notify = notify
+        # Runway horizon in hours (None = the fixed RUNWAY_WARN_H of the scripts; the app passes its setting, default 24 h)
+        # and whether a running entry counts only with its remaining part (the app: yes; the scripts keep the full hours).
+        self.horizon_h, self.running_remaining = horizon_h, running_remaining
         self.base = os.path.join(root, "projectplans")
         self.excluded = [x.lower() for x in (excluded_default() if excluded is None else excluded)]
         self.clock = clock or chain.Clock()
@@ -1088,15 +1091,31 @@ class ProjectPlans:
             allt, order = flatten(plan)
             for k in order:
                 e = allt[k]
-                if e["t"].get("optional") or self.state_of(name, k, e, True) in RUNWAY_SKIPPED:
+                st = self.state_of(name, k, e, True)
+                if e["t"].get("optional") or st in RUNWAY_SKIPPED:
                     continue
-                rest += float(e["t"]["hours"]) * self.pace_for(family_of(e["t"].get("model")), table)
+                h = float(e["t"]["hours"]) * self.pace_for(family_of(e["t"].get("model")), table)
+                if self.running_remaining and st == "running":
+                    ts = self.s["tasks"].get("%s:%s" % (name, k)) or {}
+                    begun = ts.get("start_ts") or ts.get("since_ts")
+                    if begun:                       # a running entry only counts with what is still ahead of it
+                        h = max(0.0, h - max(0.0, self.now() - float(begun)) / 3600.0)
+                rest += h
                 n += 1
         slots = max(1, self.slots_on())
         pace = pace_env() if pace_env() is not None else table["all"]["factor"]
         rest = round(rest, 2)
         return {"rest_h": rest, "slots": slots, "runway_h": round(rest / slots, 2), "tasks": n, "pace_factor": pace, "pace": table,
-                "warn_h": RUNWAY_WARN_H}
+                "warn_h": self.warn_h()}
+
+    def warn_h(self):
+        """Runway horizon: the setting of the app, else the fixed threshold of the scripts."""
+        h = self.horizon_h
+        return float(h) if isinstance(h, (int, float)) and not isinstance(h, bool) and h > 0 else RUNWAY_WARN_H
+
+    def clear_h(self):
+        """Above this the warning is armed again (hysteresis): 1.5 x the horizon (RUNWAY_CLEAR_H = 9 h for the 6 h default)."""
+        return round(self.warn_h() * RUNWAY_CLEAR_H / RUNWAY_WARN_H, 2)
 
     def warn_runway(self, active=None):
         """Below RUNWAY_WARN_H exactly one event (log + optional notify command); armed again only above RUNWAY_CLEAR_H.
@@ -1107,12 +1126,12 @@ class ProjectPlans:
                    for n in self.s["plans"]):
             return r
         rz = self.s.setdefault("runway", {})
-        if r["runway_h"] >= RUNWAY_CLEAR_H:
+        if r["runway_h"] >= self.clear_h():
             rz.pop("warned_ts", None)
-        elif r["runway_h"] < RUNWAY_WARN_H and not rz.get("warned_ts"):
+        elif r["runway_h"] < self.warn_h() and not rz.get("warned_ts"):
             text = ("Plan runway: the remaining work of all approved plans lasts only %.1f more hours "
                     "(%.1f plan hours x pace %.2f in %d tasks, %d slots on; threshold %g h). Add new plan tasks."
-                    % (r["runway_h"], r["rest_h"], r["pace_factor"], r["tasks"], r["slots"], RUNWAY_WARN_H))
+                    % (r["runway_h"], r["rest_h"], r["pace_factor"], r["tasks"], r["slots"], self.warn_h()))
             if (self._notify or notify_command)(text):
                 rz["warned_ts"] = self.now()
                 self.note("runway_warning", runway_h=r["runway_h"], slots=r["slots"])

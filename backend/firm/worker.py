@@ -7,6 +7,7 @@ docker-compose.yml), so background work no longer has to live inside ``import ap
   firm-events-retention  deletes events older than 30 days (every hour)
   update-watch           update watch of opted-in containers (every minute, docs/update-watch.md)
   firm-book-deadlines    deadline watch of the request book, one bundled event per round (every 15 minutes)
+  firm-plans             project plans: read finished entries, file ready ones (every minute, docs/firm-plans.md)
 
 Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
 switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
@@ -68,6 +69,11 @@ def _deadlines():
     return book.check_deadlines()
 
 
+def _plans():
+    from . import plans      # lazy: loads the plan engine only while the plans area is on
+    return plans.job()
+
+
 def default_jobs():
     return [
         Job(NAME, "Company worker", "Runs the company schedulers and reports its heartbeat here",
@@ -80,6 +86,8 @@ def default_jobs():
         Job("firm-book-deadlines", "Deadline watch",
             "Bundles overdue requests into one event per round, never one message per request", 900, "book",
             _deadlines),
+        Job("firm-plans", "Project plans",
+            "Reads finished plan entries and files every ready entry of an approved plan as a task", 60, "plans", _plans),
     ]
 
 

@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gosu git \
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
+# The plan engine (scripts/chain) is used as a library by the company core (backend/firm/plans.py).
+COPY scripts/chain/chain.py scripts/chain/projectplan.py ./chainlib/
 # The version single-source: config.py reads it at runtime so the self-update
 # check always reports the version the build actually shipped.
 COPY pyproject.toml ./

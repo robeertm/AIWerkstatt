@@ -1,6 +1,6 @@
 # Blueprint: AIWerkstatt becomes a company
 
-> **Status: blueprint with decisions taken (2026-12-01). Implementation follows the plan entries below; built so far: K1 company core ([firm-core.md](firm-core.md)), Q1 provider accounts ([provider-accounts.md](provider-accounts.md)), F1 company view ([firm-view.md](firm-view.md)), D1 decision register and request book ([firm-book.md](firm-book.md)), Q2 controller per account and tier policy ([quota-accounts.md](quota-accounts.md)), behind the master switch.**
+> **Status: blueprint with decisions taken (2026-12-01). Implementation follows the plan entries below; built so far: K1 company core ([firm-core.md](firm-core.md)), Q1 provider accounts ([provider-accounts.md](provider-accounts.md)), F1 company view ([firm-view.md](firm-view.md)), D1 decision register and request book ([firm-book.md](firm-book.md)), Q2 controller per account and tier policy ([quota-accounts.md](quota-accounts.md)), P1 plans in the app ([firm-plans.md](firm-plans.md)), behind the master switch.**
 > Plan draft: `aiwerkstatt-firma` (format `projectplan/2`), 39 entries (3 of them options), 226.5 plan hours (+ 11 h options).
 > Baseline: AIWerkstatt 0.54.1.
 

@@ -561,6 +561,22 @@ class Runway(Base):
         self.pl.s["plans"]["p1"]["paused"] = True
         self.assertEqual(self.pl.runway()["rest_h"], 0.0)
 
+    def test_configurable_horizon_and_running_entry_with_its_rest(self):
+        """Parameters of the app (docs/firm-plans.md): horizon in hours, a running entry counts only with its rest. The
+        defaults keep the numbers of the script (6 h, full hours)."""
+        self.go(self.plan_of([2, 2, 2, 2, 2]))                 # all five filed and running
+        self.assertEqual((self.pl.warn_h(), self.pl.clear_h()), (6.0, 9.0))
+        self.assertEqual(self.pl.runway()["rest_h"], 10.0)
+        self.pl.horizon_h, self.pl.running_remaining = 24, True
+        self.assertEqual((self.pl.warn_h(), self.pl.clear_h()), (24.0, 36.0))
+        self.assertEqual(self.pl.runway()["warn_h"], 24.0)
+        self.clock.t += 3600                                   # every running entry has run for 1 of its 2 hours
+        self.assertEqual(self.pl.runway()["rest_h"], 5.0)
+        self.clock.t += 10 * 3600                              # far over: nothing left of them, never negative
+        self.assertEqual(self.pl.runway()["rest_h"], 0.0)
+        self.pl.horizon_h = True                               # junk falls back to the script threshold
+        self.assertEqual(self.pl.warn_h(), 6.0)
+
     def test_pace_factor_and_switched_off_slots(self):
         self.go(self.plan_of([5, 5]))
         self.queue["slots_active"] = 2

@@ -18,6 +18,7 @@
 | `AIWERKSTATT_FIRM_BOOK` | `on`, `off` | `on` | decision register and request book ([firm-book.md](firm-book.md)) |
 | `AIWERKSTATT_FIRM_QUOTA` | `on`, `off` | `on` | one quota controller per provider account ([quota per account](quota-accounts.md)) |
 | `AIWERKSTATT_FIRM_TIERS` | `on`, `off` | `on` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
+| `AIWERKSTATT_FIRM_PLANS` | `on`, `off` | `on` | plans in the app ([firm-plans.md](firm-plans.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -39,6 +40,7 @@ Standard library only (the worker imports it without Flask or Docker).
 | `accounts.py` | provider accounts, token ledger, budget windows, price table ([provider accounts](provider-accounts.md)) |
 | `release_train.py`, `forge.py`, `mirror.py` | repo register, gate, release trains, forge and git adapters ([release train](release-train.md)) |
 | `tiers.py` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
+| `plans.py` | plans in the app: the `projectplan/2` engine on the database ([firm-plans.md](firm-plans.md)) |
 | `worker.py` | the `firm` worker (`python -m firm.worker`, `--once`, `--health`) |
 
 ### Event bus (table `firm_events`)
@@ -85,9 +87,9 @@ Same image as `web`, own entry point, defined in `docker-compose.yml`:
 - no port, no other volume, never the Docker socket; Docker only through the socket proxy (`DOCKER_HOST`), used by the
   update watch alone and only while its area is on ([update watch](update-watch.md));
 - health check `python -m firm.worker --health` (heartbeat file `<data>/firm/worker.alive` younger than three ticks);
-- jobs today: `firm-worker` (heartbeat in the register, every tick), `firm-events-retention` (every hour) and
-  `update-watch` (every minute, [update watch](update-watch.md)) and `firm-book-deadlines` (every 15 minutes,
-  [firm-book.md](firm-book.md)). Each job
+- jobs today: `firm-worker` (heartbeat in the register, every tick), `firm-events-retention` (every hour), `update-watch`
+  (every minute, [update watch](update-watch.md)), `firm-book-deadlines` (every 15 minutes, [firm-book.md](firm-book.md)) and
+  `firm-plans` (project plans, every minute, [firm-plans.md](firm-plans.md)). Each job
   is skipped while its area switch is off or its kill switch file exists; a failing job is reported as `error` with the
   first line of the message and never stops the worker;
 - SIGTERM stops it cleanly (`docker compose stop firm`).

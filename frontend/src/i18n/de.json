@@ -231,6 +231,7 @@
   "firm.feature.book": "Entscheidungen und Anliegen",
   "firm.feature.events": "Ereignisbus",
   "firm.feature.quota": "Kontingent je Konto",
+  "firm.feature.plans": "Pläne",
   "firm.feature.register": "Dienst-Register",
   "firm.feature.tiers": "Stufen-Regeln",
   "firm.feature.trains": "Release-Züge",

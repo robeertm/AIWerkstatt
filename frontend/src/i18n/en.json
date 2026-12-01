@@ -231,6 +231,7 @@
   "firm.feature.book": "Decisions and requests",
   "firm.feature.events": "Event bus",
   "firm.feature.quota": "Quota per account",
+  "firm.feature.plans": "Plans",
   "firm.feature.register": "Service register",
   "firm.feature.tiers": "Tier policy",
   "firm.feature.trains": "Release trains",

@@ -108,6 +108,17 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS tier_policy (
          provider TEXT NOT NULL, class TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL DEFAULT '',
          updated TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT '', PRIMARY KEY (provider, class))""",
+    # plans (docs/firm-plans.md): the plan text, its state and the frozen hash; ``ps`` is the engine's per-plan state
+    """CREATE TABLE IF NOT EXISTS plans (
+         name TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', json TEXT NOT NULL,
+         state TEXT NOT NULL DEFAULT 'draft', sha TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '',
+         drafted_by TEXT NOT NULL DEFAULT '', drafted_at TEXT, approved_by TEXT, approved_at TEXT,
+         ps TEXT NOT NULL DEFAULT '{}', updated_at TEXT)""",
+    """CREATE TABLE IF NOT EXISTS plan_entry_state (
+         plan TEXT NOT NULL, entry_key TEXT NOT NULL, state TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}',
+         updated_at TEXT, PRIMARY KEY (plan, entry_key))""",
+    # plan engine state that belongs to no single plan: filing log, pace measurements, runway warning, idle minutes, settings
+    "CREATE TABLE IF NOT EXISTS plan_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '{}')",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

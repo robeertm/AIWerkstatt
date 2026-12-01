@@ -172,6 +172,8 @@ task is shown as a hint for a human. Then it starts whatever is ready.
 
 `scripts/chain/projectplan.py` runs plans that span **several projects** (format `projectplan/2`) with the same API and the
 same `chain` token. The plain chain above stays as it is. Example: `scripts/chain/example-projectplan.json`.
+The same engine also runs inside the app (database, internal task function, approval in the interface, Chief drafts): see
+[firm-plans.md](firm-plans.md). The command line tool described here stays as it is.
 
 ```json
 {"format": "projectplan/2", "name": "example-plan", "title": "…", "date": "2026-11-21",

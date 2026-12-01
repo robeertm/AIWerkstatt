@@ -34,6 +34,7 @@ AREAS = (
     ("quota", "Quota per account",
      "A target-curve controller per provider account: build slots per account, reserve, emergency brake, hand limit"),
     ("tiers", "Tier policy", "Task class to model and effort per provider, used by auto mode"),
+    ("plans", "Plans", "Project plans in the app: draft, approval, pause, priority, waves, options, runway"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

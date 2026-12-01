@@ -37,7 +37,7 @@ import review_jobs
 import review_runner
 import update_guard
 import orchestrator as orch
-from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events, register as firm_register,
+from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events, plans as firm_plans, register as firm_register,
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
                   view as firm_view)
 import quota_source
@@ -100,7 +100,14 @@ API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get", "firm_related_get"}
 # decision register and request book (docs/firm-book.md): a coordinator reads and PROPOSES, an admin decides
 API_ENDPOINTS["coordinator"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                                  "firm_proposals_list", "firm_proposal_create"}
+# chief (docs/firm-plans.md): the Chief agent reads projects, tasks, plans, the register and the event feed and WRITES plan
+# drafts, nothing else. It can never approve, pause, withdraw, change a priority or an option, change settings or release.
+API_ENDPOINTS["coordinator"] |= {"firm_plans_list", "firm_plan_get"}
+API_ENDPOINTS["chief"] = frozenset({"projects_list", "project_detail", "thread_get", "firm_register_list",
+                                    "firm_events_list", "firm_plans_list", "firm_plan_get", "firm_plans_validate",
+                                    "firm_plan_draft"})
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
+              "chief": frozenset({"firm_plan_draft"}),
               "reporter": frozenset({"thread_create", "thread_comment"}),
               "chain": frozenset({"thread_create", "thread_comment"}),
               "peer": frozenset({"thread_peer_note"}),
@@ -114,6 +121,7 @@ REPORTER_LIMIT = service_token.WriteLimiter(service_token.reporter_rate())
 CHAIN_LIMIT = service_token.WriteLimiter(service_token.chain_rate())
 PEER_LIMIT = service_token.WriteLimiter(service_token.peer_rate())
 APP_LIMIT = service_token.WriteLimiter(service_token.app_rate())
+CHIEF_LIMIT = service_token.WriteLimiter(service_token.chief_rate())
 PEER_NOTE_MAX = 4000
 
 
@@ -139,7 +147,8 @@ def _service_token_gate():
         if request.method == "POST" and (request.content_length or 0) > app_feedback.REQUEST_MAX:
             return jsonify(error="Request too large."), 413
     if request.endpoint in API_WRITES.get(tok["profile"], ()):
-        limiter = {"reporter": REPORTER_LIMIT, "chain": CHAIN_LIMIT, "peer": PEER_LIMIT, "app": APP_LIMIT}.get(tok["profile"], WRITE_LIMIT)
+        limiter = {"reporter": REPORTER_LIMIT, "chain": CHAIN_LIMIT, "peer": PEER_LIMIT, "app": APP_LIMIT,
+                   "chief": CHIEF_LIMIT}.get(tok["profile"], WRITE_LIMIT)
         ok, retry = limiter.allow(tok["name"])
         if not ok:
             resp = jsonify(error="Too many requests from this service token. Try again later.")
@@ -1859,6 +1868,203 @@ def firm_prices_delete():
     d = request.get_json(force=True, silent=True) or {}
     firm_accounts.delete_price(str(d.get("model") or ""), current_user()["name"])
     return jsonify(prices=firm_accounts.prices())
+# ---------- plans (docs/firm-plans.md) ----------
+# Drafts: an admin or the Chief token. Everything else is an admin with a session; approval needs a fresh confirmation
+# (the admin's own PIN) and the hash of the draft that was looked at. No token can approve, pause, withdraw or re-prioritise.
+
+PLAN_CONFIRM_FAILS = {}      # user -> [timestamps of wrong confirmations]
+PLAN_CONFIRM_MAX, PLAN_CONFIRM_WINDOW = 5, 600
+
+
+def _is_chief():
+    u = current_user()
+    return bool(u and u.get("api") and u.get("profile") == "chief")
+
+
+def _plans_reader(fn):
+    """A signed-in admin, a coordinator token (read) or the Chief token (read)."""
+    @wraps(fn)
+    def wrap(*a, **k):
+        u = current_user()
+        if not u:
+            return jsonify(error="Please sign in.", need_login=True), 401
+        if not ((not u.get("api") and u["role"] == "admin") or _coordinator() or _is_chief()):
+            return jsonify(error="Admins only."), 403
+        return fn(*a, **k)
+    return wrap
+
+
+def _plans_drafter(fn):
+    """A signed-in admin or the Chief token: the only two that may write a draft."""
+    @wraps(fn)
+    def wrap(*a, **k):
+        u = current_user()
+        if not u:
+            return jsonify(error="Please sign in.", need_login=True), 401
+        if not ((not u.get("api") and u["role"] == "admin") or _is_chief()):
+            return jsonify(error="Admins only."), 403
+        return fn(*a, **k)
+    return wrap
+
+
+def _plans_admin(fn):
+    """A signed-in admin session only. A token is no admin here, whatever its profile."""
+    @wraps(fn)
+    def wrap(*a, **k):
+        u = current_user()
+        if not u:
+            return jsonify(error="Please sign in.", need_login=True), 401
+        if u.get("api") or u["role"] != "admin":
+            return jsonify(error="Admins only."), 403
+        return fn(*a, **k)
+    return wrap
+
+
+def _plans_actor():
+    u = current_user()
+    return ("chief:%s" % u.get("service")) if u.get("api") else u["name"]
+
+
+def _plans_json():
+    d = request.get_json(force=True, silent=True)
+    return d if isinstance(d, dict) else {}
+
+
+def _plans_fresh_confirmation(d):
+    """The admin's own PIN, checked now (a signed-in session alone is not enough to approve). None = fine, else a response."""
+    u = current_user()
+    key = u["name"].lower()
+    now = time.time()
+    fails = [t for t in PLAN_CONFIRM_FAILS.get(key, []) if now - t < PLAN_CONFIRM_WINDOW]
+    PLAN_CONFIRM_FAILS[key] = fails
+    if len(fails) >= PLAN_CONFIRM_MAX:
+        return jsonify(error="Too many wrong confirmations. Try again later."), 429
+    pin = d.get("confirm")
+    if not store.verify(u["name"], pin if isinstance(pin, str) else None):
+        fails.append(now)
+        return jsonify(error="Confirm with your PIN to approve a plan.", need_confirmation=True), 403
+    PLAN_CONFIRM_FAILS.pop(key, None)
+    return None
+
+
+def _plans_call(fn):
+    try:
+        return jsonify(fn())
+    except firm_plans.Mismatch as e:
+        return jsonify(error=str(e)), 409
+    except firm_plans.Refused as e:
+        return jsonify(error=str(e)), 400
+    except firm_plans.chain.Killed as e:
+        return jsonify(error=str(e)), 409
+
+
+@app.get("/api/firm/plans")
+@_firm_gate("plans")
+@_plans_reader
+def firm_plans_list():
+    return jsonify(firm_plans.DbPlans().view())
+
+
+@app.get("/api/firm/plans/<name>")
+@_firm_gate("plans")
+@_plans_reader
+def firm_plan_get(name):
+    d = firm_plans.plan_text(name) if firm_plans.PLAN_RE.match(name) else None
+    if not d:
+        return jsonify(error="Plan not found."), 404
+    return jsonify(d)
+
+
+@app.post("/api/firm/plans-validate")
+@_firm_gate("plans")
+@_plans_drafter
+def firm_plans_validate():
+    d = _plans_json()
+    return jsonify(firm_plans.validate_text(d.get("plan") if "plan" in d else d))
+
+
+@app.post("/api/firm/plans")
+@_firm_gate("plans")
+@_plans_drafter
+def firm_plan_draft():
+    d = _plans_json()
+    plan = d.get("plan")
+    return _plans_call(lambda: firm_plans.DbPlans().save_draft(plan, _plans_actor()))
+
+
+@app.delete("/api/firm/plans/<name>")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_delete(name):
+    return _plans_call(lambda: (firm_plans.DbPlans().delete_draft(name, _plans_actor()), {"ok": True})[1])
+
+
+@app.post("/api/firm/plans/<name>/approve")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_approve(name):
+    d = _plans_json()
+    bad = _plans_fresh_confirmation(d)
+    if bad:
+        return bad
+    sha = d.get("sha256")
+    if not isinstance(sha, str) or not sha:
+        return jsonify(error="Send the sha256 of the draft you looked at."), 400
+    return _plans_call(lambda: firm_plans.DbPlans().approve_plan(name, _plans_actor(), sha))
+
+
+@app.post("/api/firm/plans/<name>/withdraw")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_withdraw(name):
+    reason = str(_plans_json().get("reason") or "")
+    return _plans_call(lambda: (firm_plans.DbPlans().withdraw_plan(name, _plans_actor(), reason), {"ok": True})[1])
+
+
+@app.post("/api/firm/plans/<name>/pause")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_pause(name):
+    return _plans_call(lambda: (firm_plans.DbPlans().pause_plan(name, _plans_actor(), True), {"ok": True})[1])
+
+
+@app.post("/api/firm/plans/<name>/resume")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_resume(name):
+    return _plans_call(lambda: (firm_plans.DbPlans().pause_plan(name, _plans_actor(), False), {"ok": True})[1])
+
+
+@app.post("/api/firm/plans/<name>/priority")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_priority(name):
+    value = _plans_json().get("value")
+    return _plans_call(lambda: (firm_plans.DbPlans().set_priority(name, value, _plans_actor()), {"ok": True})[1])
+
+
+@app.post("/api/firm/plan-entries/<kind>")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plan_entry(kind):
+    d = _plans_json()
+    target, reason = str(d.get("target") or ""), str(d.get("reason") or "")
+    return _plans_call(lambda: (firm_plans.DbPlans().hand(kind, target, _plans_actor(), reason), {"ok": True})[1])
+
+
+@app.get("/api/firm/plans-settings")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plans_settings_get():
+    return jsonify(firm_plans.settings())
+
+
+@app.post("/api/firm/plans-settings")
+@_firm_gate("plans")
+@_plans_admin
+def firm_plans_settings_set():
+    h = _plans_json().get("horizon_h")
+    return _plans_call(lambda: {"horizon_h": firm_plans.set_horizon(h, _plans_actor())})
 
 
 # ---------- update watch (docs/update-watch.md) ----------
