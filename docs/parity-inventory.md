@@ -70,6 +70,7 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | Security | No secret on any command line | mirrored | 0.14.1 |
 | Ops | Docker health check | mirrored | 0.14.4 |
 | UI | Agents-at-work strip, self-reload after update | mirrored | 0.15.1 |
+| UI | Languages (English + German, browser language with a switch, plural and `Intl` formats, checker in CI), hash router with a navigation shell behind `AIWERKSTATT_FIRM` | **public first** (Unreleased) | `frontend/src/i18n`, `frontend/src/router.ts`, see [i18n](i18n.md) and [navigation](navigation.md); generic, public first |
 | Updater | Updater standard: published tag as target, checksum-verified archive path for installs without git, no update while tasks run (wait for the drain), release notes in the dialog, compose changes (new services, variables, mounts) applied with check and rollback, user `.env`/override kept | **mirrored** (Unreleased) | `scripts/self-update.sh`, `backend/update_guard.py`, see `docs/updater.md`; generic, public first |
 | UI | Mobile and desktop visual tour over every tab | **gap** (process, not code) | re-run the browser tour against the current UI before each release |
 | Registry | Service register (every service announces itself) | **mirrored generically** (Unreleased) | the private side registers host services; here an internal register in `backend/firm/register.py` with kill switch files, behind `AIWERKSTATT_FIRM` (docs/firm-core.md) |

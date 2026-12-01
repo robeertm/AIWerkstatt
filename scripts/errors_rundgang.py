@@ -44,16 +44,27 @@ def answers(projects, publish_error=None):
 
 
 def serve():
-    h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=DIST)
-    h.log_message = lambda *a, **k: None
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
+    """Serve the built UI: frontend/dist, or (copied flat into a walk-through stage) index.html + assets side by side."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    dist = next((d for d in (DIST, os.environ.get("RUNDGANG_BEILAGE"), here) if d and os.path.isfile(os.path.join(d, "index.html"))), DIST)
+    flat = not os.path.isdir(os.path.join(dist, "assets"))
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def translate_path(self, path):
+            if flat and path.startswith("/assets/"):
+                path = "/" + path[len("/assets/"):]
+            return super().translate_path(path)
+
+        def log_message(self, *a, **k):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=dist))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default=os.environ.get("RUNDGANG_OUT"), required=not os.environ.get("RUNDGANG_OUT"))
     ap.add_argument("--breiten", default="390,1512")
     ap.add_argument("--farben", default="hell,dunkel")
     ap.add_argument("--engine", default="", help="force webkit|chromium for all widths (default: webkit at phone width)")

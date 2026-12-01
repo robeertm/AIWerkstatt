@@ -9,7 +9,7 @@ export function FirmPlaceholder({ area }: { area: FirmArea }) {
       <div className="card pad stack firmsoon" data-area={area}>
         <h2 className="firmtitle"><span aria-hidden>{icon}</span> {t(`nav.${area}`)}</h2>
         <p className="muted" style={{ margin: 0 }}>{t('firm.placeholder')}</p>
-        <div><a className="btn" href="#/gallery">{t('firm.backToProjects')}</a></div>
+        <div><a className="btn linkbtn" href="#/gallery">{t('firm.backToProjects')}</a></div>
       </div>
     </div>
   )

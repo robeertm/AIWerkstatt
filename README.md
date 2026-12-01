@@ -150,6 +150,7 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 - **🚀 Publish in a click.** Download a project as a zip, or push it straight to a GitHub repo you own — **leak-scanned first** so secrets and private data never ship.
 - **📊 Know what it costs.** A usage view tracks output tokens and cost per provider, today and all-time. The zero-key demo is free.
 - **👥 Bring your household or team.** PIN logins, an admin user manager, and per-user unread badges — everyone shares the same workshop.
+- **🌍 English and German.** The interface follows your browser language and has a switch in the header; every text is in a catalog, so adding a language is one file ([docs/i18n.md](docs/i18n.md)).
 
 ## 🚀 Quickstart
 
@@ -380,7 +381,8 @@ AIWerkstatt is growing from a workshop into a self-hosted AI company: a Chief ag
 watchers, shared knowledge and a night report, all behind switches with safe defaults (observer first). The blueprint with
 milestones, data model, rights and decisions is in [docs/firm-blueprint.md](docs/firm-blueprint.md). The first building
 block, the company core (event bus, service register, audit chain, `firm` worker, master switch), is in
-[docs/firm-core.md](docs/firm-core.md); it stays off until the full acceptance (`AIWERKSTATT_FIRM=off`).
+[docs/firm-core.md](docs/firm-core.md); it stays off until the full acceptance (`AIWERKSTATT_FIRM=off`). The page side is in too: a hash router, a navigation shell behind the same switch (see
+[docs/navigation.md](docs/navigation.md)) and the language catalogs.
 
 ## 💬 Feedback
 

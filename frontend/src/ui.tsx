@@ -52,7 +52,7 @@ export function LangSwitch() {
   return (
     <select className="chip langsel" aria-label={t('lang.label')} title={t('lang.label')} value={getLang()}
       onChange={(e) => setLang(e.target.value as Lang, { persist: true })}>
-      {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+      {LANGS.map((l) => <option key={l.id} value={l.id} title={l.label}>{l.id.toUpperCase()}</option>)}
     </select>
   )
 }

@@ -18,6 +18,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GET /api/firm/events?since=` (admin, coordinator token) and `GET /api/firm/audit/verify` (admin). SQLite runs in WAL
   mode with a busy timeout for the two processes; the migration is idempotent. See `docs/firm-core.md`.
 - `AIWERKSTATT_BACKGROUND=off` lets `import app` start without background threads (tests that only need the routes).
+- **The interface speaks English and German.** Every user-facing text moved from the code into catalogs
+  (`frontend/src/i18n/en.json`, `de.json`) with placeholders, plural forms and `Intl` numbers, dates and "ago" times. The
+  language follows the browser; a switch in the header (and on the sign-in screen) overrides it and is remembered. A new
+  language checker (a Node test in CI) fails on missing keys, differing placeholders or plural forms, unused keys,
+  visible literals left in JSX and hand-made locale formatting. See [docs/i18n.md](docs/i18n.md).
+- **A hash router and a navigation shell for the coming company areas.** `#/gallery`, `#/project/<id>` and `#/thread/<id>`
+  are real addresses now (back and forward work); `#/company`, `#/chat`, `#/knowledge`, `#/plans`, `#/issues`,
+  `#/releases`, `#/updates` and `#/reports` open a "being built" page. They show only with the new main switch
+  `AIWERKSTATT_FIRM=on` (default `off`, the company core's `GET /api/me` answer carries it as `firm.on`): a side bar from 900 px,
+  a bottom bar with *More* on phones, one list for both. With the switch off the app looks and behaves as before, apart from
+  the language switch. See [docs/navigation.md](docs/navigation.md).
+- Walk-through `scripts/nav_rundgang.py` (navigation, one navigation per width, language switch, layout check).
+
+### Changed
+- `frontend/src/App.tsx` (about 1,800 lines) is split into modules (`views/`, `dialogs/`, `pool/`, `project/`, `update/`)
+  without a change in behaviour; the app shell keeps sign-in, header, banners and routing.
+- Error messages and empty states are catalog entries (`err.*`); "1 runs"-style plural slips in the usage and update texts are
+  gone. The walk-throughs `errors_rundgang.py` also run in a flat walk-through stage and read `RUNDGANG_OUT`.
 
 ## 0.55.0 — 2026-12-01
 

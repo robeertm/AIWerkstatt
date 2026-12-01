@@ -370,7 +370,7 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
 .sidenav { display: none; }
 .bottomnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: stretch;
-  background: var(--hdr-bg); backdrop-filter: blur(12px); border-top: 1px solid var(--border);
+  background: var(--surface); border-top: 1px solid var(--border);   /* solid: content must not show through the labels */
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
 .navtab {
@@ -390,10 +390,11 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
 .moresheet { align-items: end; place-items: end center; }
 .moresheet .modal { margin-bottom: 4.6rem; }
 @media (min-width: 900px) {
-  .shell.withnav { display: grid; grid-template-columns: 220px minmax(0, 1fr); padding-bottom: 0; }
+  .shell.withnav { display: grid; grid-template-columns: 220px minmax(0, 940px); justify-content: center; padding-bottom: 0; }
   .sidenav { display: flex; flex-direction: column; gap: .25rem; position: sticky; top: 4.4rem; align-self: start; padding: 0 .5rem 0 1rem; }
   .bottomnav, .moresheet { display: none; }
   .shell.withnav .wrap { margin-left: 0; }
 }
 .firmtitle { margin: 0; font-size: 1.3rem; }
 .langsel { font: inherit; font-size: .78rem; font-weight: 600; color: var(--text); background: var(--bg); appearance: auto; }
+.btn.linkbtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
