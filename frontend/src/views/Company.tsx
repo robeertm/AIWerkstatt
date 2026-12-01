@@ -255,15 +255,18 @@ export function Company({ book = false }: { book?: boolean }) {
       <div className="stack orgpage">
         <div className="between orgtop">
           <h2 className="firmtitle"><span aria-hidden>🏢</span> {t('nav.company')}</h2>
-          {book && (
-            <nav className="bk-actions" aria-label={t('book.title')}>
-              <a className="btn linkbtn" href="#/company/decisions">{t('book.tab.decisions')}</a>
-              <a className="btn linkbtn" href="#/company/requests">{t('book.tab.requests')}</a>
-            </nav>
-          )}
-          {pool && pool.max != null && pool.active != null && (
-            <span className="chip nowrap tnum">{t('company.pool', { active: pool.active, max: pool.max, waiting: pool.waiting })}</span>
-          )}
+          <div className="row orgtopact">
+            {book && (
+              <nav className="bk-actions" aria-label={t('book.title')}>
+                <a className="btn linkbtn" href="#/company/decisions">{t('book.tab.decisions')}</a>
+                <a className="btn linkbtn" href="#/company/requests">{t('book.tab.requests')}</a>
+              </nav>
+            )}
+            {v?.can_control && <a className="btn linkbtn" href="#/company/quota" data-link="quota">📈 {t('quotaAcc.link')}</a>}
+            {pool && pool.max != null && pool.active != null && (
+              <span className="chip nowrap tnum">{t('company.pool', { active: pool.active, max: pool.max, waiting: pool.waiting })}</span>
+            )}
+          </div>
         </div>
         {err && <div role="alert"><ErrMsg text={err} /></div>}
         {!v && !err && <p className="muted">{t('app.loading')}</p>}

@@ -418,7 +418,8 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
 
 /* ---- company view (#/company): org chart ---- */
 .orgpage { gap: 1rem; }
-.orgtop { flex-wrap: wrap; }
+.orgtop { flex-wrap: wrap; gap: .5rem; }
+.orgtopact { flex-wrap: wrap; gap: .5rem; align-items: center; }
 .orgtree { display: flex; flex-direction: column; gap: 0; }
 .orgcard { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
 .orghead { align-items: flex-start; flex-wrap: wrap; }
@@ -504,3 +505,41 @@ button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .relapp { text-decoration: none; color: inherit; min-height: 44px; justify-content: center; }
 .relapp:hover { border-color: var(--accent); }
 .relrow { gap: .4rem; padding-bottom: .6rem; border-bottom: 1px solid var(--border, rgba(127,127,127,.25)); }
+/* Quota per account (company area): equal-height cards in a grid, tier policy rows that stack on a phone */
+.qaccpage { display: flex; flex-direction: column; gap: .9rem; padding-top: 1rem; }
+.qaccpage .firmtitle { margin: 0; }
+.qaccpage .qsection { margin-top: .6rem; }
+.qback { align-self: flex-start; }
+.qintro { margin: 0; font-size: .9rem; line-height: 1.4; }
+.qacc-grid, .qtier-grid { display: grid; gap: .9rem; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+@media (min-width: 1100px) {
+  .qacc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qacc-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.qacc, .qtier { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.qacc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .4rem .8rem; }
+.qacc-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 12rem; }
+.qacc-title b { font-size: 1.05rem; overflow-wrap: anywhere; }
+.qacc-sub { font-size: .75rem; overflow-wrap: anywhere; }
+.qacc-id { opacity: .8; }
+.qacc-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.qchip { cursor: default; min-height: 0; padding: .15rem .6rem; font-size: .75rem; }
+.qacc-mode { margin: .2rem 0 0; }
+.qtokens { margin: 0; font-size: .85rem; }
+.qhand { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: auto; padding-top: .3rem; }
+.qhand-input { width: 6rem; flex: 0 0 auto; }
+.qhand-now { font-size: .78rem; }
+.qtier-rows { display: flex; flex-direction: column; gap: .5rem; }
+.qtier-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 7rem 6rem; gap: .5rem; align-items: stretch; }
+.qtier-row select.input, .qtier-row .btn { min-height: 44px; }
+.qtier-name { justify-content: center; }
+.qtier-name { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; font-weight: 600; }
+.qtier-name .qchip { font-weight: 400; }
+.qtier-reset { min-width: 0; }
+@media (max-width: 700px) {
+  .qtier-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: .5rem; border-bottom: 1px solid var(--border); }
+  .qtier-row:last-child { border-bottom: 0; }
+  .qtier-name { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: .5rem; }
+  .qtier-reset { grid-column: 1 / -1; }
+  span.qtier-reset { display: none; }
+}

@@ -104,6 +104,10 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS book_proposals (
          id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
          proposed_by TEXT NOT NULL, created TEXT NOT NULL, decided_by TEXT, decided_at TEXT, result TEXT NOT NULL DEFAULT '')""",
+    # tier policy (tiers.py): overrides only; a class without a row uses the auto-mode default of the provider
+    """CREATE TABLE IF NOT EXISTS tier_policy (
+         provider TEXT NOT NULL, class TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL DEFAULT '',
+         updated TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT '', PRIMARY KEY (provider, class))""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

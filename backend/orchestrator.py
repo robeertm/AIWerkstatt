@@ -152,6 +152,9 @@ class Orchestrator:
         # Optional (company core, docs/provider-accounts.md): account_fn(slug, provider) -> None or
         # {"id": account id, "env": full credential env of that account, or None = keep the provider-wide one}.
         self.account_fn = None
+        # Optional (company core, docs/quota-accounts.md): account_gate(slug, provider) -> None or (account id, limit or
+        # None). A build order whose account already runs ``limit`` build runs waits; orders of other accounts go on.
+        self.account_gate = None
         self._client = docker.from_env() if docker else None
         self._running: dict[str, dict] = {}   # slug -> {container, thread_id}
         self._lock = threading.Lock()
@@ -411,7 +414,8 @@ class Orchestrator:
         )
         with self._lock:
             self._running[slug] = {"container": container, "thread_id": thread_id,
-                                   "task_id": d.get("id"), "model": d.get("model") or "", "role": role}
+                                   "task_id": d.get("id"), "model": d.get("model") or "", "role": role,
+                                   "account": str(acct["id"]) if acct else None}
         threading.Thread(target=self._monitor, args=(slug, container),
                          daemon=True, name="run-%s" % slug).start()
 
@@ -462,29 +466,35 @@ class Orchestrator:
         build, review = self._live_by_role()
         return review_flow.pool_full(role, build, review, cap, self.review_slots(settings))
 
-    @staticmethod
-    def _with_role(d, index):
-        """Reviewer tasks run in the reviewer slot class; the role comes from the reviewer index, so a retried or
-        re-queued reviewer order keeps it."""
-        d = dict(d)
-        d["role"] = review_flow.role_of(d.get("thread_id"), index)
-        return d
-
-    def quota_plant(self, urgent_wait_s=90.0) -> dict:
-        """What the quota controller needs to know about the pool, in one cheap call: ``max`` slots, ``review`` slots reserved at
-        full size, ``active_total`` (None = unlimited), ``busy_build`` live build runs and ``urgent_waiting`` = urgent build orders
-        that have waited at least ``urgent_wait_s`` seconds in the queue."""
-        cap = pool_slots.limit(MAX_PARALLEL_RUNS)
-        review = review_flow.review_slot_count(self._review_settings(), MAX_PARALLEL_RUNS if MAX_PARALLEL_RUNS > 0 else None)
-        busy_build = self._live_by_role()[0]
-        live_threads = {}
+    def _live_build_by_account(self) -> dict:
+        """Live build runs per account id (runs without an account are not counted)."""
+        out: dict = {}
         for slug in list(self._running):
             info = self._alive(slug)
-            if info:
-                live_threads[slug] = int(info["thread_id"])
-        prio = queue_priority.load(PRIORITY_FILE)
+            if info and info.get("role") != "review" and info.get("account"):
+                out[info["account"]] = out.get(info["account"], 0) + 1
+        return out
+
+    def _account_full(self, d) -> bool:
+        """True when ``d`` is a build order whose account is at its limit (quota controller per account or a local
+        account's max_concurrent). Reviewer orders never wait on an account. Never raises: a failing lookup lets the
+        order through, exactly as without the company core."""
+        gate = getattr(self, "account_gate", None)      # subclasses in tests may skip __init__
+        if (d.get("role") or "build") != "build" or not gate:
+            return False
+        try:
+            g = gate(d["slug"], d.get("provider") or "claude")
+        except Exception as e:
+            _log("account gate skipped for %s: %r" % (d.get("slug"), e))
+            return False
+        if not g or g[1] is None:
+            return False
+        return self._live_build_by_account().get(g[0], 0) >= int(g[1])
+
+    def _queued_build_orders(self, live_threads):
+        """(descriptor, age in s) of every waiting build order (new or follow-up) in the task queue; follow-ups that a live
+        run picks up straight away and reviewer orders are left out."""
         index = review_flow.reviewer_index()
-        urgent = 0
         now = time.time()
         try:
             names = os.listdir(TASK_QUEUE)
@@ -500,14 +510,61 @@ class Orchestrator:
                 age = now - os.path.getmtime(path)
             except (OSError, ValueError):
                 continue
-            if d.get("kind", "new") not in ("new", "followup"):
+            if not isinstance(d, dict) or d.get("kind", "new") not in ("new", "followup"):
                 continue
             if d.get("kind") == "followup" and live_threads.get(d.get("slug")) == int(d.get("thread_id") or 0):
                 continue
             if review_flow.role_of(d.get("thread_id"), index) == "review":
                 continue
-            if queue_priority.is_urgent(d, prio) and age >= urgent_wait_s:
-                urgent += 1
+            yield d, age
+
+    def _live_threads(self) -> dict:
+        out = {}
+        for slug in list(self._running):
+            info = self._alive(slug)
+            if info:
+                out[slug] = int(info["thread_id"])
+        return out
+
+    def account_plant(self, account_of, urgent_wait_s=90.0) -> dict:
+        """Per account for the quota controllers (docs/quota-accounts.md): ``busy`` live build runs, ``waiting`` build orders
+        in the queue and ``urgent_waiting`` = reserve work (urgent orders and issue work) that waited at least
+        ``urgent_wait_s`` seconds. ``account_of(slug, provider)`` -> account id or None."""
+        out: dict = {}
+        for aid, n in self._live_build_by_account().items():
+            out.setdefault(aid, {"busy": 0, "waiting": 0, "urgent_waiting": 0})["busy"] = n
+        prio = queue_priority.load(PRIORITY_FILE)
+        for d, age in self._queued_build_orders(self._live_threads()):
+            try:
+                aid = account_of(d.get("slug"), d.get("provider") or "claude")
+            except Exception:
+                aid = None
+            if not aid:
+                continue
+            row = out.setdefault(aid, {"busy": 0, "waiting": 0, "urgent_waiting": 0})
+            row["waiting"] += 1
+            if (queue_priority.is_urgent(d, prio) or d.get("issue")) and age >= urgent_wait_s:
+                row["urgent_waiting"] += 1
+        return out
+
+    @staticmethod
+    def _with_role(d, index):
+        """Reviewer tasks run in the reviewer slot class; the role comes from the reviewer index, so a retried or
+        re-queued reviewer order keeps it."""
+        d = dict(d)
+        d["role"] = review_flow.role_of(d.get("thread_id"), index)
+        return d
+
+    def quota_plant(self, urgent_wait_s=90.0) -> dict:
+        """What the quota controller needs to know about the pool, in one cheap call: ``max`` slots, ``review`` slots reserved at
+        full size, ``active_total`` (None = unlimited), ``busy_build`` live build runs and ``urgent_waiting`` = urgent build orders
+        that have waited at least ``urgent_wait_s`` seconds in the queue."""
+        cap = pool_slots.limit(MAX_PARALLEL_RUNS)
+        review = review_flow.review_slot_count(self._review_settings(), MAX_PARALLEL_RUNS if MAX_PARALLEL_RUNS > 0 else None)
+        busy_build = self._live_by_role()[0]
+        prio = queue_priority.load(PRIORITY_FILE)
+        urgent = sum(1 for d, age in self._queued_build_orders(self._live_threads())
+                     if queue_priority.is_urgent(d, prio) and age >= urgent_wait_s)
         return {"max": max(MAX_PARALLEL_RUNS, 0), "review": review, "active_total": cap, "busy_build": busy_build,
                 "urgent_waiting": urgent}
 
@@ -709,6 +766,9 @@ class Orchestrator:
                 if pool_full or self._pool_full(role, settings):
                     self._requeue(d)
                     return "requeued_pool"
+                if self._account_full(d):
+                    self._requeue(d)          # only this account is at its limit: later orders of other accounts go on
+                    return "requeued_account"
                 self._launch(d)   # resume via session_id if present
             # compact/stop with no live session → nothing to do
             return None
@@ -720,6 +780,9 @@ class Orchestrator:
         if update_guard.hold_new_runs() or pool_full or self._pool_full(role, settings):
             self._requeue(d)
             return "requeued_pool"
+        if self._account_full(d):
+            self._requeue(d)
+            return "requeued_account"
         self._launch(d)
         return None
 

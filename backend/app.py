@@ -29,6 +29,7 @@ import review
 import service_token
 import planlimit
 import pool_slots
+import quota_accounts
 import quota_controller
 import queue_priority
 import review_flow
@@ -37,7 +38,8 @@ import review_runner
 import update_guard
 import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events, register as firm_register,
-                  related as firm_related, switches as firm_switches, update_watch as firm_watch, view as firm_view)
+                  related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
+                  view as firm_view)
 import quota_source
 import release_api
 
@@ -1094,7 +1096,9 @@ def pool_slots_set():
 @admin_required
 def quota_get():
     """Quota controller view (format quota-controller/1): target curve of the week, state, slots, events. Admins only."""
-    return jsonify(quota_controller.view())
+    v = quota_controller.view()
+    v["per_account"] = quota_accounts.enabled()     # the per-account controllers replace this one (docs/quota-accounts.md)
+    return jsonify(v)
 
 
 @app.post("/api/quota")
@@ -2101,6 +2105,132 @@ def firm_proposal_decide(pid):
     if d is None or not isinstance(d.get("approve"), bool):
         return jsonify(error="Send {\"approve\": true} or {\"approve\": false}."), 400
     return _book_call(lambda: jsonify(proposal=firm_book.decide_proposal(pid, d["approve"], _book_author())))
+# ---- quota per account + tier policy (docs/quota-accounts.md): admin only, a token profile never reaches these ----
+
+def _provider_labels():
+    return {spec.id: spec.label for spec in providers.all_specs()}
+
+
+def _account_id_of(slug, provider):
+    a = firm_accounts.account_for(slug, provider)
+    return a["id"] if a else None
+
+
+def _account_gate(slug, provider):
+    """Orchestrator hook: (account id, limit or None) for a build order, or None while the controllers are off."""
+    if not quota_accounts.enabled():
+        return None
+    a = firm_accounts.account_for(slug, provider)
+    if not a:
+        return None
+    return a["id"], quota_accounts.limit_for(a)
+
+
+@app.get("/api/firm/quota")
+@_firm_gate("quota")
+@admin_required
+def firm_quota_list():
+    if not quota_accounts.enabled():
+        return jsonify(error="Not found."), 404           # the controllers need the accounts area as well
+    firm_accounts.migrate_legacy(_connected_providers())
+    return jsonify(quota_accounts.view_all(labels=_provider_labels()))
+
+
+@app.put("/api/firm/quota/<aid>")
+@_firm_gate("quota")
+@admin_required
+def firm_quota_set(aid):
+    """Body: {"mode": "off"|"observe"|"on", "hand_cap": n | null, "param": {...}, "reason": "..."}. Every change is logged
+    per account and as one line of the audit chain."""
+    if not quota_accounts.enabled():
+        return jsonify(error="Not found."), 404
+    if not firm_accounts.get(aid):
+        return jsonify(error="unknown account"), 404
+    d = request.get_json(silent=True) or {}
+    if not isinstance(d, dict):
+        return jsonify(error="body must be an object"), 400
+    kw = {}
+    if "hand_cap" in d:
+        kw["hand_cap"] = d["hand_cap"]
+    try:
+        change = quota_accounts.setting_change(aid, current_user()["name"], mode=d.get("mode"), param=d.get("param"),
+                                               reason=d.get("reason"), **kw)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    if change["changed"]:
+        firm_accounts.audit_note(current_user()["name"], "quota.set", aid,
+                                 ",".join(k for k in ("mode", "hand_cap", "param") if k in d))
+    return jsonify(quota_accounts.view_all(labels=_provider_labels()))
+
+
+def _tier_lists(spec):
+    return [m.id for m in spec.models if m.id != automode.AUTO_MODEL], list(spec.efforts)
+
+
+def _tiers_view():
+    rows = firm_tiers.overrides()
+    out = []
+    for spec in providers.all_specs():
+        models, efforts = _tier_lists(spec)
+        defaults = automode.default_policy(spec.id)
+        if not models or not defaults:
+            continue                                      # a provider without a model list has nothing to choose
+        out.append({"id": spec.id, "label": spec.label, "efforts": efforts,
+                    "models": [{"id": m.id, "label": m.label} for m in spec.models if m.id != automode.AUTO_MODEL],
+                    "rows": firm_tiers.effective(defaults, rows.get(spec.id, {}), models, efforts)})
+    return {"classes": list(firm_tiers.CLASSES), "providers": out}
+
+
+def _tier_policy_for(provider):
+    """automode hook: {class: (model, effort)} of the provider while the tier policy is on, else None (built-in ladder)."""
+    if not firm_tiers.enabled():
+        return None
+    spec = providers.get_spec(provider)
+    if not spec:
+        return None
+    models, efforts = _tier_lists(spec)
+    rows = firm_tiers.effective(automode.default_policy(provider), firm_tiers.overrides(provider).get(provider, {}),
+                                models, efforts)
+    return {r["class"]: (r["model"], r["effort"]) for r in rows if r["source"] == "policy"}   # defaults = the ladder itself
+
+
+automode.policy_fn = _tier_policy_for    # a no-op while the company core or its area "tiers" is off
+
+
+@app.get("/api/firm/tiers")
+@_firm_gate("tiers")
+@admin_required
+def firm_tiers_list():
+    return jsonify(_tiers_view())
+
+
+@app.put("/api/firm/tiers")
+@_firm_gate("tiers")
+@admin_required
+def firm_tiers_set():
+    d = request.get_json(silent=True) or {}
+    spec = providers.get_spec(str(d.get("provider") or "")) if isinstance(d, dict) else None
+    if not spec:
+        return jsonify(error="unknown provider"), 400
+    models, efforts = _tier_lists(spec)
+    try:
+        firm_tiers.set_rule(spec.id, d.get("class"), d.get("model"), d.get("effort"), models, efforts,
+                            current_user()["name"])
+    except firm_tiers.TierError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(_tiers_view())
+
+
+@app.delete("/api/firm/tiers")
+@_firm_gate("tiers")
+@admin_required
+def firm_tiers_reset():
+    d = request.get_json(silent=True) or {}
+    try:
+        firm_tiers.reset_rule(str(d.get("provider") or ""), d.get("class"), current_user()["name"])
+    except firm_tiers.TierError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(_tiers_view())
 
 
 # ---------- static SPA ----------
@@ -2295,6 +2425,7 @@ def review_cancel(jid):
 
 ORCH = orch.Orchestrator(provider_creds)
 ORCH.account_fn = _account_hook   # a no-op while the company core is off (docs/provider-accounts.md)
+ORCH.account_gate = _account_gate  # build slots per account; a no-op while the controllers are off (docs/quota-accounts.md)
 # AI-free review runner: containers through the same socket proxy; idles while there is no job (docs/review-runner.md)
 REVIEW = review_runner.ReviewRunner(review_runner.DockerExecutor(ORCH._client))
 TRAINS = release_api.build_service(ORCH._client)   # inert while AIWERKSTATT_FIRM or its area switch is off
@@ -2428,10 +2559,25 @@ def _quota_loop():
             if os.environ.get("AIWERKSTATT_QUOTA_LOOP") == "off":     # tests drive step() themselves; the live loop must not touch their files
                 time.sleep(QUOTA_TICK_S)
                 continue
-            quota_controller.step(plant=lambda: ORCH.quota_plant(quota_controller.settings_read()["param"]["urgent_wait_s"]))
+            if quota_accounts.enabled():
+                _quota_accounts_round()   # one controller per provider account replaces the single one
+            else:
+                quota_controller.step(plant=lambda: ORCH.quota_plant(quota_controller.settings_read()["param"]["urgent_wait_s"]))
         except Exception as e:
             _log_loop_error("quota controller", e)
         time.sleep(QUOTA_TICK_S)
+
+
+def _quota_accounts_round(now=None):
+    """One round of every account controller (docs/quota-accounts.md): pool size plus busy/waiting/reserve per account."""
+    wait = quota_controller.DEFAULTS["urgent_wait_s"]
+
+    def plant():
+        p = ORCH.quota_plant(wait)
+        p["accounts"] = ORCH.account_plant(_account_id_of, wait)
+        return p
+    return quota_accounts.step_all(plant=plant, readers={"subscription": _account_reading}, usage_dir=engine.USAGE_DIR,
+                                   now=now)
 
 
 def background_enabled():

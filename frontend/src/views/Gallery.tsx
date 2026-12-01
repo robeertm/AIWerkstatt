@@ -10,7 +10,7 @@ import { ErrMsg, Working } from '../ui'
 import { t } from '../i18n'
 
 // ---------- Gallery ----------
-export function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string) => void; onOpenThread: (tid: number) => void; isAdmin: boolean }) {
+export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false }: { perAccountQuota?: boolean; onOpen: (id: string) => void; onOpenThread: (tid: number) => void; isAdmin: boolean }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
   const [creating, setCreating] = useState(false)
@@ -46,7 +46,12 @@ export function Gallery({ onOpen, onOpenThread, isAdmin }: { onOpen: (id: string
   return (
     <div className="wrap fadein">
       {isAdmin && <PoolStrip names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} />}
-      {isAdmin && <QuotaCard />}
+      {isAdmin && (perAccountQuota
+        ? <div className="card pad quotacard row" style={{ marginBottom: '1.2rem', flexWrap: 'wrap', gap: '.6rem' }} data-testid="quota-moved">
+            <span style={{ flex: '1 1 16rem' }}>📈 {t('quotaAcc.moved')}</span>
+            <a className="btn linkbtn" href="#/company/quota">{t('quotaAcc.link')}</a>
+          </div>
+        : <QuotaCard />)}
       {isAdmin && <FlowCard names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} onOpenThread={onOpenThread} />}
       <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ {t('gallery.newProject')}</button>
       {creating && (

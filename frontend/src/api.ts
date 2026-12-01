@@ -100,6 +100,14 @@ export const setQueuePriority = (thread: number, action: import('./types').Queue
   req(`/api/queue/${thread}/priority`, 'POST', position == null ? { action } : { action, position })
     .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(explain({ status: r.status, raw: String(d.error || '') })); return d as { ok: boolean; unchanged: boolean } })
 export const getQuota = () => fetch('/api/quota').then(j<import('./types').QuotaView>)
+export const getFirmQuota = () => fetch('/api/firm/quota').then(j<import('./types').FirmQuota>)
+export const setFirmQuota = (id: string, body: { mode?: 'off' | 'observe' | 'on'; hand_cap?: number | null; reason?: string }) =>
+  req(`/api/firm/quota/${encodeURIComponent(id)}`, 'PUT', body).then(j<import('./types').FirmQuota>)
+export const getTiers = () => fetch('/api/firm/tiers').then(j<import('./types').Tiers>)
+export const setTier = (body: { provider: string; class: string; model: string; effort: string }) =>
+  req('/api/firm/tiers', 'PUT', body).then(j<import('./types').Tiers>)
+export const resetTier = (body: { provider: string; class: string }) =>
+  req('/api/firm/tiers', 'DELETE', body).then(j<import('./types').Tiers>)
 export const setQuotaMode = (mode: 'off' | 'observe' | 'on') => req('/api/quota', 'POST', { mode }).then(j<import('./types').QuotaView>)
 export const getPool = () => fetch('/api/pool').then(j<import('./types').PoolSnapshot>)
 export const getReviewFlow = () => fetch('/api/review/flow').then(j<import('./types').ReviewFlow>)

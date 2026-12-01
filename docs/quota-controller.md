@@ -1,5 +1,8 @@
 # Quota controller — a target curve instead of a fixed credit limit
 
+> With the company core on (`AIWERKSTATT_FIRM` + `AIWERKSTATT_FIRM_QUOTA`) one controller per provider account replaces
+> this single controller; same rules, see [quota per account](quota-accounts.md).
+
 The controller keeps the weekly spend of a plan on a **target curve** and moves exactly one control variable: the number of
 **build slots** (the active worker slots minus the slots reserved for reviewers, see [review runner](review-runner.md)). It
 works with any plan: week length, window length and all limits are parameters, and the usage numbers come from an exchangeable

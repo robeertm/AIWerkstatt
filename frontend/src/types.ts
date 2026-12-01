@@ -190,3 +190,30 @@ export type QuotaView = {
 export type RelatedApp = { name: string; url: string; health: 'up' | 'down' | 'unknown'; has_health: boolean }
 export type RelatedItem = { name: string; url: string; health_url: string }
 export type RelatedView = { apps: RelatedApp[]; can_edit: boolean; items?: RelatedItem[] }
+// ---------- per-account quota controllers and tier policy (firm feature "quota" / "tiers") ----------
+export type AccountState =
+  'off' | 'disabled' | 'no_source' | 'no_budget' | 'local' | 'unlimited' | 'unreadable' | 'on_plan' | 'behind_plan'
+  | 'ahead_of_plan' | 'emergency_brake' | 'window_guard' | 'budget_spent' | 'unknown'
+export type AccountKind = 'subscription' | 'api_key' | 'local'
+export type AccountMode = 'off' | 'observe' | 'on'
+export type AccountQuota = {
+  id: string; name: string; provider: string; provider_label: string; kind: AccountKind; enabled: boolean
+  mode: AccountMode; mode_source: string; mode_since: string | null; mode_by: string | null
+  state: AccountState | string; readable: boolean; stale: boolean
+  window: { kind: 'week' | 'day' | 'month'; start: string; reset: string; goal: string } | null
+  week: { actual_pct: number | null; target_pct: number | null; gap_pct: number | null; goal_pct: number
+          forecast_goal_pct: number | null; estimated: boolean; raw_pct: number | null }
+  tokens: { used: number; budget: number | null } | null
+  short_window: { pct: number; target_pct: number | null } | null
+  slots: { cap: number | null; target: number | null; min: number | null; max: number | null; busy: number; waiting: number
+           reserve: number; urgent_waiting: number; hand_cap: number | null; max_concurrent: number | null; enforced: boolean }
+  measurement: { measured: string | null; age_s: number | null }
+  curve: QuotaView['curve']
+  events: { at: string; kind: 'switch' | 'setting' | 'hand'; before: unknown; after: unknown; observed_only: boolean; state: string | null }[]
+  param: Record<string, number>
+}
+export type FirmQuota = { format: string; kill: boolean; modes: AccountMode[]; accounts: AccountQuota[] }
+
+export type TierRow = { class: string; model: string; effort: string; source: 'default' | 'policy'; default_model: string; default_effort: string }
+export type TierProvider = { id: string; label: string; efforts: string[]; models: { id: string; label: string }[]; rows: TierRow[] }
+export type Tiers = { classes: string[]; providers: TierProvider[] }

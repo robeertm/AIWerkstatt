@@ -10,6 +10,7 @@ forward buttons work.
 | `#/thread/<id>` | one task |
 | `#/company/decisions`, `#/company/requests` | decision register and request book (admins, [firm-book.md](firm-book.md)) |
 | `#/company`, `#/chat`, `#/knowledge`, `#/plans`, `#/issues`, `#/releases`, `#/updates`, `#/reports` | the firm areas (sub paths such as `#/company/flow` are accepted) |
+| `#/company/quota` | quota per provider account and the tier policy ([quota per account](quota-accounts.md)) |
 
 ## The firm switch
 

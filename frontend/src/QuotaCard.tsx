@@ -1,26 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { QuotaView } from './types'
 import * as api from './api'
-import { t, fmtNum, fmtDateTime } from './i18n'
+import { t, fmtDateTime } from './i18n'
+import { pctText } from './quotaText'
 
 const PL = 30, PR = 8, PT = 8, PB = 26
 
 function dayLabel(ts: number): string {
   return fmtDateTime(ts * 1000, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 }
-function pctText(v: number | null | undefined, signed = false): string {
-  if (v == null) return '–'
-  const n = fmtNum(v, { maximumFractionDigits: Math.abs(v) >= 10 ? 0 : 1, minimumFractionDigits: Math.abs(v) >= 10 ? 0 : 1 })
-  return (signed && v > 0 ? '+' : '') + n + ' %'
-}
-function age(s: number | null | undefined): string {
+export function age(s: number | null | undefined): string {
   if (s == null) return '–'
   if (s < 90) return t('quota.ageSec', { n: s })
   if (s < 5400) return t('quota.ageMin', { n: Math.round(s / 60) })
   return t('quota.ageHour', { n: Math.round(s / 3600) })
 }
 
-function Chart({ c }: { c: NonNullable<QuotaView['curve']> }) {
+export function Chart({ c }: { c: NonNullable<QuotaView['curve']> }) {
   // The drawing uses the real pixel width of its box, so the 11 px labels stay 11 px on a phone and on a wide screen.
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(360)

@@ -21,6 +21,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   member, coordinator token read-only; other roles get no content), `POST /api/firm/services/<name>/off|on`. All of it is
   404 while the switch is off. Texts in English and German. See `docs/firm-view.md`; walk-through
   `scripts/company_rundgang.py`.
+- **Quota controller per provider account and tier policy (company core, behind `AIWERKSTATT_FIRM`).** With the new area
+  switch `AIWERKSTATT_FIRM_QUOTA` every provider account gets its own controller (target curve, dead band and damping,
+  emergency brake, priority reserve for urgent and issue work, hand limit, modes off/observe/on, default observe) and the
+  single controller stops. A plan is measured by its usage source over the plan week, an API key by its tokens in percent of
+  the budget over its budget window (cap 0 once the budget is spent), a local model only by its fixed concurrency. The
+  control variable is the number of build slots per account: an order whose account is at its limit waits while orders of
+  other accounts keep starting; reviewer orders never wait on an account; `observe` never limits anything. New tier policy
+  (area switch `AIWERKSTATT_FIRM_TIERS`): task class (trivial, light, standard, hard, critical) to model and effort per
+  provider, defaults from auto mode's ladder, editable by admins and used by auto mode for every task; a per-task choice
+  still wins. Admin API `GET /api/firm/quota`, `PUT /api/firm/quota/<id>`, `GET` / `PUT` / `DELETE /api/firm/tiers`; new
+  view *Company › Quota per account* (`#/company/quota`) with one card per account and the tier table (English and German).
+  See `docs/quota-accounts.md`.
 
 ### Changed
 - **Phone header.** Below 720 px the header keeps the logo, the help symbol and one menu button; providers, usage, users,

@@ -31,6 +31,9 @@ AREAS = (
     ("trains", "Release trains",
      "One release train per repo: gate on a pinned commit, tag, pre-release, verified archive, then latest"),
     ("book", "Decisions and requests", "Decision register and request book; a request is accepted only with proof"),
+    ("quota", "Quota per account",
+     "A target-curve controller per provider account: build slots per account, reserve, emergency brake, hand limit"),
+    ("tiers", "Tier policy", "Task class to model and effort per provider, used by auto mode"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

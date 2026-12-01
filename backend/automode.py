@@ -38,6 +38,15 @@ _TRIVIAL_WORDS = [
 
 _TIERS = ["trivial", "light", "standard", "hard", "max"]
 
+# Task classes of the tier policy (firm/tiers.py, docs/quota-accounts.md). Auto mode's own top tier is called "max"
+# (kept for the live view); the policy names the same class "critical".
+CLASS_OF = {"trivial": "trivial", "light": "light", "standard": "standard", "hard": "hard", "max": "critical"}
+TIER_OF = {v: k for k, v in CLASS_OF.items()}
+
+# Optional hook (company core, area "tiers"): policy_fn(provider) -> {class: (model, effort)} or None. Set by the web app
+# while the tier policy is switched on; None (the default) = the built-in ladder below, exactly as before.
+policy_fn = None
+
 
 def _ladder(spec):
     """From a provider spec build (strong, mid, weak) model ids + effort picks.
@@ -64,6 +73,29 @@ def _ladder(spec):
         "hard":     (strong, eff("high", "xhigh")),
         "max":      (strong, eff("max", "xhigh", "high")),
     }
+
+
+def default_policy(provider: str) -> dict:
+    """The built-in ladder as tier-policy defaults: {class: (model, effort)}; empty for a provider without models."""
+    ladder = _ladder(providers.get_spec(provider))
+    return {CLASS_OF[t]: v for t, v in ladder.items()} if ladder else {}
+
+
+def _from_policy(provider, spec, tier):
+    """(model, effort) from the tier policy for this tier, or None (no hook, no rule, or a model/effort the provider no
+    longer offers). Never raises."""
+    if policy_fn is None:
+        return None
+    try:
+        rules = policy_fn(provider) or {}
+        model, effort = rules.get(CLASS_OF[tier]) or (None, None)
+    except Exception:
+        return None
+    if not model or model not in {m.id for m in spec.models if m.id != AUTO_MODEL}:
+        return None
+    if spec.efforts and effort not in spec.efforts:
+        return None
+    return model, (effort or "")
 
 
 def decide(provider: str = "claude", prompt: str = "", kind: str = "new", files=None) -> dict:
@@ -115,11 +147,14 @@ def decide(provider: str = "claude", prompt: str = "", kind: str = "new", files=
         tier = "max"
 
     model, effort = ladder[tier]
+    picked = _from_policy(provider, spec, tier)
+    if picked:
+        model, effort = picked
     label_of = {m.id: m.label for m in spec.models}
     ml = label_of.get(model, model).split(" (")[0]
     el = effort or "default"
     why = ", ".join(dict.fromkeys(signals)) or "average request"
-    reason = f"{why} → {ml} / {el}"
+    reason = f"{why} → {ml} / {el}" + (" (tier policy)" if picked else "")
 
     if tier in ("hard", "max"):
         steps = [f"🧠 Understand & plan — {ml} / {el}",
@@ -131,7 +166,8 @@ def decide(provider: str = "claude", prompt: str = "", kind: str = "new", files=
         steps = [f"⚡ Do it directly — {ml} / {el}"]
 
     return {
-        "model": model, "effort": effort, "tier": tier, "score": score,
+        "model": model, "effort": effort, "tier": tier, "class": CLASS_OF[tier], "score": score,
+        "policy": bool(picked),
         "reason": reason, "signals": list(dict.fromkeys(signals)),
         "model_label": ml, "effort_label": el,
         "plan": {"tier": tier, "steps": steps,

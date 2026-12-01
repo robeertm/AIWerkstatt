@@ -82,6 +82,8 @@ services:
       AIWERKSTATT_FIRM_UPDATE_WATCH: ${AIWERKSTATT_FIRM_UPDATE_WATCH:-on}
       AIWERKSTATT_FIRM_TRAINS: ${AIWERKSTATT_FIRM_TRAINS:-on}
       AIWERKSTATT_TRAIN_IDENTITY: ${AIWERKSTATT_TRAIN_IDENTITY:-}
+      AIWERKSTATT_FIRM_QUOTA: ${AIWERKSTATT_FIRM_QUOTA:-on}
+      AIWERKSTATT_FIRM_TIERS: ${AIWERKSTATT_FIRM_TIERS:-on}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -121,6 +123,8 @@ services:
       AIWERKSTATT_FIRM_AUDIT: ${AIWERKSTATT_FIRM_AUDIT:-on}
       AIWERKSTATT_FIRM_ACCOUNTS: ${AIWERKSTATT_FIRM_ACCOUNTS:-on}
       AIWERKSTATT_FIRM_UPDATE_WATCH: ${AIWERKSTATT_FIRM_UPDATE_WATCH:-on}
+      AIWERKSTATT_FIRM_QUOTA: ${AIWERKSTATT_FIRM_QUOTA:-on}
+      AIWERKSTATT_FIRM_TIERS: ${AIWERKSTATT_FIRM_TIERS:-on}
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
       # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.

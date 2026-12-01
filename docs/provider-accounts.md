@@ -65,4 +65,5 @@ Every change is one line in the audit chain (the actor name is reduced to the ch
 `backend/firm/accounts.py` (standard library only), routes and the orchestrator hook in `backend/app.py`,
 `Orchestrator.account_fn` in `backend/orchestrator.py`. Tests: `python3 -m unittest tests.test_provider_accounts`.
 
-Not part of this entry: a controller per account, the tier policy and the account card in the interface (plan entries Q2 and later).
+The controller per account, the tier policy and the card per account are described in [quota per account](quota-accounts.md)
+(plan entry Q2).

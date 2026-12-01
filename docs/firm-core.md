@@ -16,6 +16,8 @@
 | `AIWERKSTATT_FIRM_UPDATE_WATCH` | `on`, `off` | `on` | update watch of opted-in containers ([update watch](update-watch.md)) |
 | `AIWERKSTATT_FIRM_TRAINS` | `on`, `off` | `on` | release train per repo ([release train](release-train.md)) |
 | `AIWERKSTATT_FIRM_BOOK` | `on`, `off` | `on` | decision register and request book ([firm-book.md](firm-book.md)) |
+| `AIWERKSTATT_FIRM_QUOTA` | `on`, `off` | `on` | one quota controller per provider account ([quota per account](quota-accounts.md)) |
+| `AIWERKSTATT_FIRM_TIERS` | `on`, `off` | `on` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -36,6 +38,7 @@ Standard library only (the worker imports it without Flask or Docker).
 | `audit.py` | `append(actor, action, target, detail)`, `verify()` (CLI `python -m firm.audit verify`, exit 0 intact / 1 broken) |
 | `accounts.py` | provider accounts, token ledger, budget windows, price table ([provider accounts](provider-accounts.md)) |
 | `release_train.py`, `forge.py`, `mirror.py` | repo register, gate, release trains, forge and git adapters ([release train](release-train.md)) |
+| `tiers.py` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
 | `worker.py` | the `firm` worker (`python -m firm.worker`, `--once`, `--health`) |
 
 ### Event bus (table `firm_events`)
