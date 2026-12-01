@@ -16,6 +16,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   archives with paths outside their folder or another version inside, unpacks into a stage folder, moves the old files
   aside (`.update/previous`), swaps, builds, checks the health URL and restores the old files when anything fails.
   `.env`, `data/` and the volumes are never touched. Before, it stopped with "no git checkout".
+- **Compose changes travel with the update, without hand work.** The update builds the images and creates or
+  recreates every app service of the new `docker-compose.yml` (new containers, new variables with defaults, changed
+  mounts, new volumes) instead of only `web`, removes services a release dropped once the new version is healthy, and
+  on rollback removes what the new release added before the old stack comes back. The new file is checked together with
+  the install's `.env` and `docker-compose.override.yml` before anything is swapped (exit 8 with a plain message,
+  nothing changed). `.env` and the override are never touched; a `docker-compose.yml` edited in place is never
+  overwritten but reported. Changes to `dockerproxy`/`updater`, which carry the update, are reported and applied by
+  the next `docker compose up -d` (the launchers run it on start).
 - **No update while tasks run.** `POST /api/update/install` answers 409 with a plain explanation while an agent run is
   alive. **Update after current tasks** (`{"when": "after_tasks"}`) lets new tasks wait, the running ones finish and
   then starts the update by itself; cancellable (`DELETE /api/update/install`). New tasks also wait during the install,
@@ -28,8 +36,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `release.yml` publishes `aiwerkstatt-<v>.tar.gz.sha256`; `promote.yml` refuses to promote without a matching one.
 - Updater result file `.update/last-result`, one run at a time (lock), exit codes in `docs/updater.md`.
 - README section "Update" with the one-time step for older installs; `docs/updater.md`.
-- Tests: `test_self_update_script` (28: tag instead of branch head, archive path with checksum/version/path checks,
-  rollback, data kept), `test_update_guard` (17), `frontend/tests/releaseNotes.test.mjs`; walk-through
+- Tests: `test_self_update_script` (46: tag instead of branch head, archive path with checksum/version/path checks,
+  compose changes from the last public compose file for zip and git installs, rollback, data kept), `test_update_guard` (17), `frontend/tests/releaseNotes.test.mjs`; walk-through
   `scripts/update_rundgang.py` with the layout check.
 - Blueprint for company features (`docs/firm-blueprint.md`) with the decisions taken, a roadmap section in the README and a "Public first" note in the parity inventory. Documentation only.
 

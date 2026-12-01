@@ -181,7 +181,11 @@ installs the latest *published* release (never unreleased commits), keeps the pr
 itself if the new one does not start. Your projects, data, provider keys and `.env` are never touched. While agents
 are working the update does not start; choose **Update after current tasks** and it runs as soon as they are done
 (new tasks wait meanwhile). Works for both install kinds: a `git clone` moves to the release tag, a release zip
-downloads the release archive and verifies its SHA-256 checksum first. Details: [docs/updater.md](docs/updater.md).
+downloads the release archive and verifies its SHA-256 checksum first. Changes to `docker-compose.yml` come along
+(new containers, new settings with defaults, new volumes); your `.env` and a `docker-compose.override.yml` are kept
+and merged, and checked before anything is swapped. Keep your own compose changes in `docker-compose.override.yml` —
+an edited `docker-compose.yml` is never overwritten, the update then stops and says so.
+Details: [docs/updater.md](docs/updater.md).
 
 **One-time step for installs older than this updater.** The updater that runs is the one of the installed version,
 so older installs need one hand step to get the new one:
