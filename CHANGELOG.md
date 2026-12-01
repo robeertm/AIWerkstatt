@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.55.0 — 2026-12-01
+
 ### Fixed
 - **The one-click update installs the latest published release, not the branch head.** `scripts/self-update.sh` asks for
   `releases/latest` (only promoted releases) and, in a git checkout, fetches exactly that tag, checks that the version
@@ -40,7 +42,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   compose changes from the last public compose file for zip and git installs, rollback, data kept), `test_update_guard` (17), `frontend/tests/releaseNotes.test.mjs`; walk-through
   `scripts/update_rundgang.py` with the layout check.
 - Blueprint for company features (`docs/firm-blueprint.md`) with the decisions taken, a roadmap section in the README and a "Public first" note in the parity inventory. Documentation only.
-
 
 ## 0.54.1 — 2026-11-30
 
