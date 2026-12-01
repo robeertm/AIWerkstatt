@@ -172,7 +172,7 @@ function KillDialog({ svc, onDone, onClose }: { svc: FirmService; onDone: () => 
 }
 
 /** `#/company`: the org chart. Desktop: a tree (Chief, then the two departments, then the watchers); phone: the same cards stacked. */
-export function Company() {
+export function Company({ book = false }: { book?: boolean }) {
   const [v, setV] = useState<FirmView | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [sel, setSel] = useState<Selected | null>(null)
@@ -194,6 +194,12 @@ export function Company() {
       <div className="stack orgpage">
         <div className="between orgtop">
           <h2 className="firmtitle"><span aria-hidden>🏢</span> {t('nav.company')}</h2>
+          {book && (
+            <nav className="bk-actions" aria-label={t('book.title')}>
+              <a className="btn linkbtn" href="#/company/decisions">{t('book.tab.decisions')}</a>
+              <a className="btn linkbtn" href="#/company/requests">{t('book.tab.requests')}</a>
+            </nav>
+          )}
           {pool && pool.max != null && pool.active != null && (
             <span className="chip nowrap tnum">{t('company.pool', { active: pool.active, max: pool.max, waiting: pool.waiting })}</span>
           )}

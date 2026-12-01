@@ -452,3 +452,33 @@ button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sheet .live { margin: 0; }
 .sheethead { align-items: flex-start; }
 @media (max-width: 560px) { .sheet { width: 100%; } }
+/* decision register and request book (#/company/decisions, #/company/requests) */
+.bk-title { font-size: 1.25rem; margin: 1.1rem 0 .6rem; }
+.bk-tabs { display: flex; gap: .5rem; margin-bottom: .9rem; }
+.bk-tabs .btn { min-height: 44px; min-width: 44px; }
+.bk-filters { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); align-items: center; }
+@media (min-width: 720px) { .bk-filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; } }
+.bk-filters .btn, .bk-actions .btn { min-height: 44px; }
+.bk-check { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-size: .85rem; white-space: nowrap; }
+.bk-check input { width: 1.1rem; height: 1.1rem; }
+.bk-card { gap: .55rem; }
+.bk-top { align-items: flex-start; flex-wrap: wrap; }
+.bk-ids { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
+.bk-chip { cursor: default; padding: .15rem .6rem; }
+.bk-key { font-size: .8rem; overflow-wrap: anywhere; }
+.bk-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.bk-meta { font-size: .75rem; }
+.bk-note { color: var(--ink-warn); font-size: .88rem; }
+.bk-proof { background: var(--tint-1); border-radius: 10px; padding: .5rem .7rem; font-size: .88rem; overflow-wrap: anywhere; }
+.bk-refs { display: flex; flex-wrap: wrap; gap: .35rem; }
+.bk-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.bk-pill { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .2rem .65rem; white-space: nowrap;
+  color: var(--pill, var(--muted)); border: 1px solid currentColor; background: var(--tint-1); }
+.bk-ask { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 600; }
+.bk-h { font-weight: 700; display: flex; align-items: center; gap: .5rem; }
+.bk-prop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem;
+  padding-top: .6rem; border-top: 1px solid var(--border); }
+.bk-prop-text { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.bk-search { min-width: 0; }
+.bk-foot { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.bk-foot .btn { flex: none; }

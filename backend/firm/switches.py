@@ -30,6 +30,7 @@ AREAS = (
      "Watches opted-in containers for new images: maturity time, observe or apply, before/after check, rollback"),
     ("trains", "Release trains",
      "One release train per repo: gate on a pinned commit, tag, pre-release, verified archive, then latest"),
+    ("book", "Decisions and requests", "Decision register and request book; a request is accepted only with proof"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

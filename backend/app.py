@@ -36,7 +36,7 @@ import review_jobs
 import review_runner
 import update_guard
 import orchestrator as orch
-from firm import (accounts as firm_accounts, audit as firm_audit, events as firm_events, register as firm_register,
+from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events, register as firm_register,
                   switches as firm_switches, update_watch as firm_watch, view as firm_view)
 import quota_source
 import release_api
@@ -95,13 +95,17 @@ API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_job
 API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list", "firm_view_get"}
 # update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
 API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get"}
+# decision register and request book (docs/firm-book.md): a coordinator reads and PROPOSES, an admin decides
+API_ENDPOINTS["coordinator"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
+                                 "firm_proposals_list", "firm_proposal_create"}
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
               "reporter": frozenset({"thread_create", "thread_comment"}),
               "chain": frozenset({"thread_create", "thread_comment"}),
               "peer": frozenset({"thread_peer_note"}),
               "app": frozenset({"app_wish_create"})}
 API_WRITES["coordinator"] = API_WRITES["coordinator"] | {"app_wish_release", "app_wish_resolve",
-                                                         "review_handover", "review_finding", "review_cancel"}
+                                                         "review_handover", "review_finding", "review_cancel",
+                                                         "firm_proposal_create"}
 API_BLOCKLIST = {s.strip() for s in os.environ.get("AIWERKSTATT_API_BLOCKLIST", "").split(",") if s.strip()}
 WRITE_LIMIT = service_token.WriteLimiter()
 REPORTER_LIMIT = service_token.WriteLimiter(service_token.reporter_rate())
@@ -1918,6 +1922,154 @@ def firm_update_watch_registry_delete(host):
     store.delete_secret(firm_watch.SECRET_PREFIX + h)
     firm_watch._audit(current_user()["name"], "update_watch.registry.secret", h, "removed")
     return jsonify(ok=True, registries=firm_watch.registries_view())
+# ---------- decision register and request book (docs/firm-book.md) ----------
+# Admin writes. A coordinator token reads and proposes; an admin approves. Status of a request has ONE write
+# path (firm_request_status) and an acceptance without proof is a 409.
+
+def _book_call(fn, *a, **k):
+    try:
+        out = fn(*a, **k)
+    except firm_book.Invalid as e:
+        return jsonify(error=str(e)), 400
+    except firm_book.NotFound as e:
+        return jsonify(error=str(e)), 404
+    except firm_book.Conflict as e:
+        return jsonify(error=str(e)), 409
+    return out
+
+
+def _body():
+    d = request.get_json(silent=True)
+    return d if isinstance(d, dict) else None
+
+
+def _book_author():
+    u = current_user()
+    return firm_book.author_slug(u["name"]) if u else "unknown"
+
+
+def _page_args():
+    limit, offset = _int_arg("limit", 100, 1, firm_book.LIST_MAX), _int_arg("offset", 0, 0, 2 ** 31)
+    return (limit, offset) if limit is not None and offset is not None else (None, None)
+
+
+@app.get("/api/firm/decisions")
+@_firm_gate("book")
+@_firm_reader
+def firm_decisions_list():
+    limit, offset = _page_args()
+    if limit is None:
+        return jsonify(error="limit and offset must be whole numbers."), 400
+    a = request.args
+    return _book_call(lambda: jsonify(firm_book.list_decisions(
+        (a.get("state") or "").strip() or None, (a.get("topic") or "").strip() or None,
+        (a.get("q") or "").strip()[:100] or None, limit, offset)))
+
+
+@app.get("/api/firm/decisions/<int:did>")
+@_firm_gate("book")
+@_firm_reader
+def firm_decision_get(did):
+    return _book_call(lambda: jsonify(decision=firm_book.get_decision(did)))
+
+
+@app.post("/api/firm/decisions")
+@_firm_gate("book")
+@admin_required
+def firm_decision_set():
+    d = _body()
+    if d is None:
+        return jsonify(error="Expected a JSON object."), 400
+    def go():
+        dec, created = firm_book.set_decision(d, _book_author())
+        resp = jsonify(decision=dec, created=created)
+        resp.status_code = 201 if created else 200
+        return resp
+    return _book_call(go)
+
+
+@app.get("/api/firm/requests")
+@_firm_gate("book")
+@_firm_reader
+def firm_requests_list():
+    limit, offset = _page_args()
+    if limit is None:
+        return jsonify(error="limit and offset must be whole numbers."), 400
+    a = request.args
+    return _book_call(lambda: jsonify(firm_book.list_requests(
+        (a.get("state") or "").strip() or None, (a.get("project") or "").strip() or None,
+        (a.get("q") or "").strip()[:100] or None, a.get("open") in ("1", "true", "yes"), limit, offset)))
+
+
+@app.get("/api/firm/requests/<int:rid>")
+@_firm_gate("book")
+@_firm_reader
+def firm_request_get(rid):
+    return _book_call(lambda: jsonify(request=firm_book.get_request(rid)))
+
+
+@app.post("/api/firm/requests")
+@_firm_gate("book")
+@admin_required
+def firm_request_create():
+    d = _body()
+    if d is None:
+        return jsonify(error="Expected a JSON object."), 400
+    def go():
+        resp = jsonify(request=firm_book.create_request(d, _book_author()))
+        resp.status_code = 201
+        return resp
+    return _book_call(go)
+
+
+@app.post("/api/firm/requests/<int:rid>/status")
+@_firm_gate("book")
+@admin_required
+def firm_request_status(rid):
+    d = _body()
+    if d is None:
+        return jsonify(error="Expected a JSON object."), 400
+    return _book_call(lambda: jsonify(request=firm_book.set_request_state(rid, d, _book_author())))
+
+
+@app.get("/api/firm/proposals")
+@_firm_gate("book")
+@_firm_reader
+def firm_proposals_list():
+    limit = _int_arg("limit", 100, 1, firm_book.LIST_MAX)
+    if limit is None:
+        return jsonify(error="limit must be a whole number."), 400
+    state = (request.args.get("state", "pending") or "").strip() or None
+    return _book_call(lambda: jsonify(proposals=firm_book.list_proposals(state, limit)))
+
+
+@app.post("/api/firm/proposals")
+@_firm_gate("book")
+def firm_proposal_create():
+    """A coordinator token suggests a change; signed-in people write directly (403 here)."""
+    u = current_user()
+    if not u:
+        return jsonify(error="Please sign in.", need_login=True), 401
+    if not _coordinator():
+        return jsonify(error="Only a coordinator token proposes; people write directly."), 403
+    d = _body()
+    if d is None:
+        return jsonify(error="Expected a JSON object."), 400
+    def go():
+        resp = jsonify(proposal=firm_book.propose(d.get("kind"), d.get("payload"), "coordinator:%s" % u["service"]))
+        resp.status_code = 201
+        return resp
+    return _book_call(go)
+
+
+@app.post("/api/firm/proposals/<int:pid>/decide")
+@_firm_gate("book")
+@admin_required
+def firm_proposal_decide(pid):
+    d = _body()
+    if d is None or not isinstance(d.get("approve"), bool):
+        return jsonify(error="Send {\"approve\": true} or {\"approve\": false}."), 400
+    return _book_call(lambda: jsonify(proposal=firm_book.decide_proposal(pid, d["approve"], _book_author())))
 
 
 # ---------- static SPA ----------

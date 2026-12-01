@@ -88,6 +88,22 @@ SCHEMA = (
          to_digest TEXT, old_image_id TEXT, before TEXT, after TEXT, reasons TEXT, detail TEXT NOT NULL DEFAULT '')""",
     "CREATE INDEX IF NOT EXISTS watch_runs_item ON watch_runs(item_id, started)",
     "CREATE TABLE IF NOT EXISTS watch_projects (project TEXT PRIMARY KEY, added_by TEXT NOT NULL, added REAL NOT NULL)",
+    # decision register and request book (docs/firm-book.md)
+    """CREATE TABLE IF NOT EXISTS decisions (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, key TEXT NOT NULL UNIQUE,
+         state TEXT NOT NULL, text TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', author TEXT NOT NULL DEFAULT '',
+         revision INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL, updated TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS decisions_state ON decisions(state, updated)",
+    """CREATE TABLE IF NOT EXISTS requests (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, quote TEXT NOT NULL, project TEXT NOT NULL DEFAULT '',
+         state TEXT NOT NULL DEFAULT 'open', refs TEXT NOT NULL DEFAULT '{}', waiting_for TEXT NOT NULL DEFAULT '',
+         acceptance_proof TEXT NOT NULL DEFAULT '', release TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+         source TEXT NOT NULL DEFAULT '', author TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, updated TEXT NOT NULL,
+         state_since TEXT NOT NULL, published_at TEXT, accepted_at TEXT, accepted_by TEXT, last_reminded TEXT)""",
+    "CREATE INDEX IF NOT EXISTS requests_state ON requests(state, updated)",
+    """CREATE TABLE IF NOT EXISTS book_proposals (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
+         proposed_by TEXT NOT NULL, created TEXT NOT NULL, decided_by TEXT, decided_at TEXT, result TEXT NOT NULL DEFAULT '')""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

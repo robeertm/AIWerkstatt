@@ -65,6 +65,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as before and the new routes answer 404) plus one switch per area. Read-only API: `GET /api/firm/register`,
   `GET /api/firm/events?since=` (admin, coordinator token) and `GET /api/firm/audit/verify` (admin). SQLite runs in WAL
   mode with a busy timeout for the two processes; the migration is idempotent. See `docs/firm-core.md`.
+- **Decision register and request book (company core, off by default).** Two lists in the new area `book`
+  (`AIWERKSTATT_FIRM_BOOK`): decisions (topic, reference, state `approved`/`running`/`declined`/`done`/`info`, text, source,
+  author, revision) and requests (wording, project, state `open`/`planned`/`in_progress`/`waiting_for_human`/`published`/
+  `accepted`/`dropped`, links to tasks and plans). States only move along allowed steps; **a request is accepted only after
+  it was published and with an acceptance proof, otherwise the answer is 409**, and an accepted request is final. One write
+  path for the state. A coordinator token reads and proposes, an admin approves (proposals apply through the same rules).
+  The new `firm-book-deadlines` job of the `firm` worker bundles overdue requests into **one** event per round and never
+  repeats one inside the reminder pause. API under `/api/firm/decisions`, `/api/firm/requests`, `/api/firm/proposals`;
+  views `#/company/decisions` and `#/company/requests`. See `docs/firm-book.md`.
 - `AIWERKSTATT_BACKGROUND=off` lets `import app` start without background threads (tests that only need the routes).
 - **The interface speaks English and German.** Every user-facing text moved from the code into catalogs
   (`frontend/src/i18n/en.json`, `de.json`) with placeholders, plural forms and `Intl` numbers, dates and "ago" times. The

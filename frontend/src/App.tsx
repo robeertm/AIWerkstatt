@@ -13,6 +13,8 @@ import { ProjectView } from './views/ProjectView'
 import { ThreadView } from './views/ThreadView'
 import { FirmPlaceholder } from './views/FirmPlaceholder'
 import { Company } from './views/Company'
+import Book from './Book'
+import { tabFromSub } from './book'
 import { ProvidersModal } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
 import { AdminUsersModal, ChangePin } from './dialogs/Account'
@@ -52,6 +54,9 @@ export default function App() {
 
   const user: User = me.user
   const isAdmin = user.role === 'admin'
+  // decision register and request book: admins only, only while the company switch and its area are on
+  const bookOn = isAdmin && !!me.firm?.on && !!me.firm.features.find((f) => f.key === 'book')?.enabled
+  const bookTab = route.page === 'firm' && route.area === 'company' ? tabFromSub(route.sub) : null
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
   const toGallery = () => go({ page: 'gallery' })
   const openThread = (tid: number) => go({ page: 'thread', tid })
@@ -60,8 +65,9 @@ export default function App() {
       {route.page === 'gallery' && <Gallery isAdmin={isAdmin} onOpen={(id) => go({ page: 'project', id })} onOpenThread={openThread} />}
       {route.page === 'project' && <ProjectView id={route.id} isAdmin={isAdmin} onBack={toGallery} onOpenThread={openThread} />}
       {route.page === 'thread' && <ThreadView tid={route.tid} accent={THREAD_ACCENT} isAdmin={isAdmin} onBack={toGallery} />}
-      {route.page === 'firm' && route.area === 'company' && route.sub.length === 0 && <Company />}
-      {route.page === 'firm' && !(route.area === 'company' && route.sub.length === 0) && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area === 'company' && route.sub.length === 0 && <Company book={bookOn} />}
+      {route.page === 'firm' && bookOn && bookTab && <Book tab={bookTab} />}
+      {route.page === 'firm' && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (
