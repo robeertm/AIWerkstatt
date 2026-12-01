@@ -12,6 +12,7 @@
 | `AIWERKSTATT_FIRM_EVENTS` | `on`, `off` | `on` | event bus (only while the master switch is on) |
 | `AIWERKSTATT_FIRM_REGISTER` | `on`, `off` | `on` | service register |
 | `AIWERKSTATT_FIRM_AUDIT` | `on`, `off` | `on` | audit chain |
+| `AIWERKSTATT_FIRM_ACCOUNTS` | `on`, `off` | `on` | provider accounts and token metering ([provider accounts](provider-accounts.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -30,6 +31,7 @@ Standard library only (the worker imports it without Flask or Docker).
 | `events.py` | `emit(kind, payload)`, `claim(consumer)`, `ack(consumer, ids)`, read-only `since(after_id)`, `prune(days=30)` |
 | `register.py` | `announce`, `beat`, `entries`, kill switch files `OFF-<name>` (CLI `python -m firm.register list|off|on`) |
 | `audit.py` | `append(actor, action, target, detail)`, `verify()` (CLI `python -m firm.audit verify`, exit 0 intact / 1 broken) |
+| `accounts.py` | provider accounts, token ledger, budget windows, price table ([provider accounts](provider-accounts.md)) |
 | `worker.py` | the `firm` worker (`python -m firm.worker`, `--once`, `--health`) |
 
 ### Event bus (table `firm_events`)

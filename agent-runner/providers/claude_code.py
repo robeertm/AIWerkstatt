@@ -351,6 +351,11 @@ class ClaudeAdapter(AgentAdapter):
                 out_tokens = int(usage.get("output_tokens", 0) or 0)
             except (TypeError, ValueError):
                 out_tokens = 0
+            try:   # fresh input + cache writes; cache reads are not new tokens and would swamp every budget
+                in_tokens = (int(usage.get("input_tokens", 0) or 0)
+                             + int(usage.get("cache_creation_input_tokens", 0) or 0))
+            except (TypeError, ValueError):
+                in_tokens = 0
             try:
                 cost = float(o.get("total_cost_usd", 0) or 0)
             except (TypeError, ValueError):
@@ -369,7 +374,7 @@ class ClaudeAdapter(AgentAdapter):
                         "transient": transient, "reason": reason,
                         "api_error": is_err and not limited and _is_api_error(o),
                         "api_status": o.get("api_error_status") if isinstance(o.get("api_error_status"), int) else None,
-                        "out_tokens": out_tokens, "cost": cost,
+                        "out_tokens": out_tokens, "in_tokens": in_tokens, "cost": cost,
                         "window": self._window(o)})
         return out
 

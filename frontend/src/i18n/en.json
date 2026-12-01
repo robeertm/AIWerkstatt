@@ -89,6 +89,7 @@
   "files.root": "root",
   "files.title": "Files · {name}",
   "firm.backToProjects": "Back to projects",
+  "firm.feature.accounts": "Provider accounts",
   "firm.feature.audit": "Audit chain",
   "firm.feature.events": "Event bus",
   "firm.feature.register": "Service register",

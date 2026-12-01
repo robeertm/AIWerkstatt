@@ -24,6 +24,8 @@ AREAS = (
     ("events", "Event bus", "Internal events, delivered to exactly one reader and acknowledged"),
     ("register", "Service register", "Background services announce themselves with state, last and next run"),
     ("audit", "Audit chain", "Append-only audit log whose hash chain reveals any change"),
+    ("accounts", "Provider accounts",
+     "One account per credential (plan, API key, local) with token metering and budget windows"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

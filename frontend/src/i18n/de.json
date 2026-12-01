@@ -89,6 +89,7 @@
   "files.root": "Hauptordner",
   "files.title": "Dateien · {name}",
   "firm.backToProjects": "Zurück zu den Projekten",
+  "firm.feature.accounts": "Anbieter-Konten",
   "firm.feature.audit": "Audit-Kette",
   "firm.feature.events": "Ereignisbus",
   "firm.feature.register": "Dienst-Register",

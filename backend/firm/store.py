@@ -48,6 +48,26 @@ SCHEMA = (
          BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END""",
     """CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
          BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END""",
+    # provider accounts (accounts.py): where a credential sits and how much it may use; never the secret itself
+    """CREATE TABLE IF NOT EXISTS provider_accounts (
+         id TEXT PRIMARY KEY, provider TEXT NOT NULL, name TEXT NOT NULL,
+         kind TEXT NOT NULL CHECK (kind IN ('subscription','api_key','local')),
+         budget_tokens INTEGER, window TEXT NOT NULL DEFAULT 'month' CHECK (window IN ('day','week','month')),
+         source TEXT NOT NULL DEFAULT 'auto', max_concurrent INTEGER,
+         secret_ref TEXT NOT NULL DEFAULT 'own', enabled INTEGER NOT NULL DEFAULT 1,
+         created TEXT NOT NULL, updated TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS provider_accounts_provider ON provider_accounts(provider)",
+    # one row per finished run; run_key = the usage file name, so a file is counted exactly once
+    """CREATE TABLE IF NOT EXISTS usage_ledger (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, run_key TEXT NOT NULL UNIQUE, account_id TEXT,
+         project_id TEXT NOT NULL DEFAULT '', thread_id INTEGER, provider TEXT NOT NULL DEFAULT '',
+         model TEXT NOT NULL DEFAULT '', tokens_in INTEGER NOT NULL DEFAULT 0,
+         tokens_out INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS usage_ledger_account ON usage_ledger(account_id, at)",
+    "CREATE TABLE IF NOT EXISTS project_account (project_id TEXT PRIMARY KEY, account_id TEXT NOT NULL)",
+    # optional, filled by the operator only; nothing is built in
+    """CREATE TABLE IF NOT EXISTS price_table (
+         model TEXT PRIMARY KEY, in_per_m REAL NOT NULL, out_per_m REAL NOT NULL, currency TEXT NOT NULL)""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

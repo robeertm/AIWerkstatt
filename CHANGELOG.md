@@ -7,6 +7,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Provider accounts and token metering (company core, behind `AIWERKSTATT_FIRM`).** Every credential source is an account
+  (`subscription`, `api_key`, `local`) with a budget window (day, week, month; UTC calendar windows). Existing connections
+  migrate into accounts on first read without any change of behaviour (the migrated account keeps the provider-wide
+  credential, no budget). Runners now report input tokens and the account in their usage file; the web app folds each file
+  exactly once into a ledger, so an API key's consumption is counted per account and window and shown as percent of its token
+  budget. Currency appears only from an optional price table (empty by default, no built-in prices). Projects can choose their
+  account; an account can hold its own credential, which is never returned by any route or written to the audit chain.
+  Admin API: `GET /api/firm/accounts`, `POST` / `PATCH` / `DELETE /api/firm/accounts[/<id>]`, `PUT` / `DELETE
+  /api/firm/accounts/<id>/secret`, `PUT /api/firm/projects/<id>/account`, `PUT` / `DELETE /api/firm/prices`; new area switch
+  `AIWERKSTATT_FIRM_ACCOUNTS`. See `docs/provider-accounts.md`.
 - **Company core (off by default).** New package `backend/firm/` (standard library only) with an internal event bus
   (`emit`, claim with a lease, `ack`; two readers, also in two processes, never get the same event; an acknowledged
   event is never delivered again; 30-day retention), an internal service register (services announce name, title,

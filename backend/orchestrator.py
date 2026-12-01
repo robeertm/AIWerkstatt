@@ -149,10 +149,18 @@ class Orchestrator:
         """provider_creds_fn(provider) -> dict of env vars (the API key / token),
         looked up from the encrypted store at launch time (never persisted here)."""
         self._creds_fn = provider_creds_fn
+        # Optional (company core, docs/provider-accounts.md): account_fn(slug, provider) -> None or
+        # {"id": account id, "env": full credential env of that account, or None = keep the provider-wide one}.
+        self.account_fn = None
         self._client = docker.from_env() if docker else None
         self._running: dict[str, dict] = {}   # slug -> {container, thread_id}
         self._lock = threading.Lock()
         os.makedirs(TASK_QUEUE, exist_ok=True)
+
+    def running_slugs(self) -> list:
+        """Slugs of the projects that have a run right now."""
+        with self._lock:
+            return list(self._running)
 
     # ---- helpers ----------------------------------------------------------
     def _thread_inbox(self, thread_id) -> str:
@@ -370,7 +378,18 @@ class Orchestrator:
             "WK_RESUME_SID": resume_sid,
         }
         env.update(reading_env)                      # opt-in reading proof (new runs only)
-        env.update(self._creds_fn(provider) or {})   # e.g. {"ANTHROPIC_API_KEY": "..."}
+        creds = self._creds_fn(provider) or {}       # e.g. {"ANTHROPIC_API_KEY": "..."}
+        acct = None
+        if self.account_fn:
+            try:
+                acct = self.account_fn(slug, provider)
+            except Exception as e:                   # an account lookup must never stop a run
+                _log("account lookup skipped for %s/%s: %r" % (slug, thread_id, e))
+        if acct:
+            env["WK_ACCOUNT"] = str(acct["id"])      # the runner writes it into its usage file
+            if acct.get("env") is not None:
+                creds = acct["env"]
+        env.update(creds)
         volumes = {
             VOL_WORKSPACES: {"bind": WORKSPACES_BIND, "mode": "rw"},
             VOL_EVENTS: {"bind": EVENTS_BIND, "mode": "rw"},

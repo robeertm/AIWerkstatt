@@ -422,6 +422,7 @@ def main():
     ctx_window = CTX_WINDOW
     sid = None
     sess_out = 0
+    sess_in = 0               # input tokens (fresh + cache writes) summed over the session's results
     sess_cost = 0.0
     sess_turns = 0
     stopped = False
@@ -455,10 +456,11 @@ def main():
 
     def handle_result(ev):
         nonlocal ctx_pct, last_activity, should_close, limited_close, controls_since_compact
-        nonlocal ctx_window, sess_out, sess_cost, sess_turns, restart_request, stream_retries
+        nonlocal ctx_window, sess_out, sess_in, sess_cost, sess_turns, restart_request, stream_retries
         nonlocal api_attempts, api_wait_until, api_tid, api_gave_up
         nonlocal bg_tid, bg_empty_since, bg_anchor, stuck
         sess_out += int(ev.get("out_tokens", 0) or 0)
+        sess_in += int(ev.get("in_tokens", 0) or 0)
         sess_cost = max(sess_cost, float(ev.get("cost", 0) or 0))
         sess_turns += 1
         if ev.get("window"):
@@ -944,10 +946,11 @@ def main():
     result["evidence"] = EVIDENCE.as_dict()
     write_status(ctx_pct, 0, 0)
 
-    if sess_out or sess_cost:
+    if sess_out or sess_in or sess_cost:
         _atomic_write(os.path.join(USAGE_DIR, "%s-%d-%d.json" % (SLUG, THREAD_ID, int(time.time()))),
                       json.dumps({"slug": SLUG, "thread_id": THREAD_ID, "provider": PROVIDER,
-                                  "model": MODEL, "output_tokens": sess_out,
+                                  "model": MODEL, "output_tokens": sess_out, "input_tokens": sess_in,
+                                  "account": os.environ.get("WK_ACCOUNT", ""),
                                   "cost_usd": round(sess_cost, 4), "turns": sess_turns,
                                   "at": int(time.time()), "stopped": stopped}, ensure_ascii=False))
     print(json.dumps(result, ensure_ascii=False))

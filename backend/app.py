@@ -36,7 +36,9 @@ import review_jobs
 import review_runner
 import update_guard
 import orchestrator as orch
-from firm import audit as firm_audit, events as firm_events, register as firm_register, switches as firm_switches
+from firm import (accounts as firm_accounts, audit as firm_audit, events as firm_events, register as firm_register,
+                  switches as firm_switches)
+import quota_source
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -1530,6 +1532,207 @@ def firm_audit_verify():
     return jsonify(firm_audit.verify())   # a token is never an admin here (its route list lacks this one)
 
 
+# ---- provider accounts (docs/provider-accounts.md): admin only, a token profile never reaches these ----
+
+def _account_secret_keys(a):
+    return "account:%s:key" % a["id"], "account:%s:oauth" % a["id"]
+
+
+def _account_has_secret(a):
+    k, o = _account_secret_keys(a)
+    return bool(store.get_secret(k) or store.get_secret(o))
+
+
+def _connected_providers():
+    """What the migration needs to know: which providers have a key or a sign-in token today."""
+    out = {}
+    for spec in providers.all_specs():
+        out[spec.id] = {"label": spec.label, "key": bool(store.get_secret("provider:%s:key" % spec.id)),
+                        "oauth": bool(store.get_secret("provider:%s:oauth" % spec.id)),
+                        "needs_credentials": bool(spec.auth_modes)}
+    return out
+
+
+def _account_reading(a):
+    """Usage-source reading of a subscription account (the plan-limit source belongs to the Claude sign-in)."""
+    if a["source"] == "none" or (a["source"] in ("auto", "planlimit") and a["provider"] != "claude"):
+        return None
+    return quota_source.read(setting={"source": a["source"]})
+
+
+def _account_running(account_id):
+    n = 0
+    for slug in ORCH.running_slugs():
+        p = engine.get_project(slug)
+        if p:
+            acct = firm_accounts.account_for(slug, p.get("provider"))
+            if acct and acct["id"] == account_id:
+                n += 1
+    return n
+
+
+def _accounts_public(snap):
+    for a in snap["accounts"]:
+        a["has_secret"] = _account_has_secret(a)   # a yes/no, never the value
+    return snap
+
+
+def _account_hook(slug, provider):
+    """Orchestrator hook: the account a run uses and, for an account with its own credential, that credential."""
+    if not firm_switches.enabled("accounts"):
+        return None
+    a = firm_accounts.account_for(slug, provider)
+    if not a:
+        return None
+    env = None
+    if a["secret_ref"] == "own":
+        spec = providers.get_spec(provider)
+        k, o = _account_secret_keys(a)
+        key, oauth = store.get_secret(k), store.get_secret(o)
+        if spec and (key or oauth):   # without a stored credential the provider-wide one stays (see docs)
+            env = {}
+            if key and spec.key_env:
+                env[spec.key_env] = key
+            if oauth:
+                env["CLAUDE_CODE_OAUTH_TOKEN" if provider == "claude" else (spec.key_env or "OAUTH_TOKEN")] = oauth
+    return {"id": a["id"], "env": env}
+
+
+def _acct_call(fn, *a, **k):
+    try:
+        return fn(*a, **k), None
+    except firm_accounts.AccountError as e:
+        return None, (jsonify(error=str(e)), 400)
+
+
+@app.get("/api/firm/accounts")
+@_firm_gate("accounts")
+@admin_required
+def firm_accounts_list():
+    snap = firm_accounts.snapshot(engine.USAGE_DIR, _connected_providers(),
+                                  {"subscription": _account_reading}, _account_running)
+    snap["choices"] = {r["project_id"]: r["account_id"] for r in
+                       firm_accounts.store.query_all("SELECT project_id, account_id FROM project_account")}
+    return jsonify(_accounts_public(snap))
+
+
+@app.post("/api/firm/accounts")
+@_firm_gate("accounts")
+@admin_required
+def firm_accounts_create():
+    d = request.get_json(force=True, silent=True) or {}
+    if not providers.get_spec(d.get("provider")):
+        return jsonify(error="Unknown provider."), 400
+    fields = {k: d[k] for k in ("window", "source", "budget_tokens", "max_concurrent", "enabled") if k in d}
+    a, err = _acct_call(firm_accounts.create, d.get("provider"), d.get("name") or "", d.get("kind"),
+                        current_user()["name"], **fields)
+    if err:
+        return err
+    a["has_secret"] = False
+    return jsonify(a), 201
+
+
+@app.patch("/api/firm/accounts/<aid>")
+@_firm_gate("accounts")
+@admin_required
+def firm_accounts_update(aid):
+    d = request.get_json(force=True, silent=True) or {}
+    a, err = _acct_call(firm_accounts.update, aid, d, current_user()["name"])
+    if err:
+        return err
+    a["has_secret"] = _account_has_secret(a)
+    return jsonify(a)
+
+
+@app.delete("/api/firm/accounts/<aid>")
+@_firm_gate("accounts")
+@admin_required
+def firm_accounts_delete(aid):
+    a = firm_accounts.get(aid)
+    _, err = _acct_call(firm_accounts.delete, aid, current_user()["name"])
+    if err:
+        return err
+    for k in _account_secret_keys(a):
+        store.delete_secret(k)
+    return jsonify(ok=True)
+
+
+@app.put("/api/firm/accounts/<aid>/secret")
+@_firm_gate("accounts")
+@admin_required
+def firm_accounts_secret_put(aid):
+    a = firm_accounts.get(aid)
+    if not a:
+        return jsonify(error="unknown account"), 404
+    spec = providers.get_spec(a["provider"])
+    d = request.get_json(force=True, silent=True) or {}
+    mode = d.get("mode", "api_key")
+    value = (d.get("value") or "").strip() if isinstance(d.get("value"), str) else ""
+    if len(value) < 20:
+        return jsonify(error="That doesn't look like a valid key/token."), 400
+    k, o = _account_secret_keys(a)
+    if mode == "oauth":
+        store.set_secret(o, value)
+    else:
+        if not spec or not spec.validate_key(value):
+            return jsonify(error="That key doesn't match the expected format."), 400
+        store.set_secret(k, value)
+    firm_accounts.audit_note(current_user()["name"], "account.secret", aid, "set")   # the value is never logged
+    return jsonify(ok=True, has_secret=True)
+
+
+@app.delete("/api/firm/accounts/<aid>/secret")
+@_firm_gate("accounts")
+@admin_required
+def firm_accounts_secret_delete(aid):
+    a = firm_accounts.get(aid)
+    if not a:
+        return jsonify(error="unknown account"), 404
+    for k in _account_secret_keys(a):
+        store.delete_secret(k)
+    firm_accounts.audit_note(current_user()["name"], "account.secret", aid, "removed")
+    return jsonify(ok=True, has_secret=False)
+
+
+@app.put("/api/firm/projects/<pid>/account")
+@_firm_gate("accounts")
+@admin_required
+def firm_project_account(pid):
+    p = engine.get_project(pid)
+    if not p:
+        abort(404)
+    d = request.get_json(force=True, silent=True) or {}
+    acct = d.get("account")
+    a = firm_accounts.get(acct) if acct else None
+    if acct and (not a or a["provider"] != p.get("provider")):
+        return jsonify(error="That account belongs to another provider or does not exist."), 400
+    _, err = _acct_call(firm_accounts.assign_project, pid, acct or None, current_user()["name"])
+    if err:
+        return err
+    return jsonify(ok=True, project=pid, account=acct or None)
+
+
+@app.put("/api/firm/prices")
+@_firm_gate("accounts")
+@admin_required
+def firm_prices_put():
+    d = request.get_json(force=True, silent=True) or {}
+    _, err = _acct_call(firm_accounts.set_price, d.get("model"), d.get("in_per_million"),
+                        d.get("out_per_million"), d.get("currency"), current_user()["name"])
+    if err:
+        return err
+    return jsonify(prices=firm_accounts.prices())
+
+
+@app.delete("/api/firm/prices")
+@_firm_gate("accounts")
+@admin_required
+def firm_prices_delete():
+    d = request.get_json(force=True, silent=True) or {}
+    firm_accounts.delete_price(str(d.get("model") or ""), current_user()["name"])
+    return jsonify(prices=firm_accounts.prices())
+
+
 # ---------- static SPA ----------
 
 @app.get("/")
@@ -1721,6 +1924,7 @@ def review_cancel(jid):
 # ---------- background: orchestrator + ingest ----------
 
 ORCH = orch.Orchestrator(provider_creds)
+ORCH.account_fn = _account_hook   # a no-op while the company core is off (docs/provider-accounts.md)
 # AI-free review runner: containers through the same socket proxy; idles while there is no job (docs/review-runner.md)
 REVIEW = review_runner.ReviewRunner(review_runner.DockerExecutor(ORCH._client))
 
