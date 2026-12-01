@@ -39,7 +39,7 @@ export default function App() {
   useEffect(() => { refreshMe() }, [refreshMe])
   useEffect(() => { if (!down) return; const iv = setInterval(refreshMe, 5000); return () => clearInterval(iv) }, [down, refreshMe])
   useEffect(() => { api.getHealth().then((h) => setVersion(h.version)).catch(() => {}) }, [])
-  const firm = !!(me && me.logged_in && me.features?.firm)
+  const firm = !!(me && me.logged_in && me.firm?.on)
   const route = visibleRoute(rawRoute, firm)
   // A new page starts at the top (the hash changes, the browser would keep the old scroll position).
   useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : ''])

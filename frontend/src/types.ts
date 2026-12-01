@@ -1,7 +1,10 @@
 export type User = { name: string; role: 'admin' | 'member'; emoji: string; must_change?: boolean }
+// `label_key` names the catalog entry (`firm.feature.<key>`) with the area's title.
+export type FirmFeature = { key: string; title: string; purpose: string; label_key: string; env: string; enabled: boolean }
+export type FirmState = { on: boolean; env: string; features: FirmFeature[] }
 export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
-  | { logged_in: true; user: User; features?: { firm?: boolean } }   // features: which optional areas exist (AIWERKSTATT_FIRM)
+  | { logged_in: true; user: User; firm?: FirmState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)
 
 export type ProviderModel = { id: string; label: string; context_window: number }
 export type Provider = {

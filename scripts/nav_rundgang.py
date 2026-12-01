@@ -57,7 +57,7 @@ def main():
                         path = r.request.url.split(root)[-1].split("?")[0]
                         st, data = get(path)
                         if path == "/api/me":
-                            data = dict(base.ADMIN, features={"firm": firm})
+                            data = dict(base.ADMIN, firm={"on": firm, "env": "AIWERKSTATT_FIRM", "features": []})
                         r.fulfill(status=st, content_type="application/json", body=json.dumps(data))
                     p.route("**/api/**", route)
                     return p

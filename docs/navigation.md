@@ -13,8 +13,8 @@ forward buttons work.
 ## The firm switch
 
 `AIWERKSTATT_FIRM` (environment, default `off`; `on`, `1`, `true`, `yes` switch it on) is the main switch of everything new
-in the company blueprint ([firm-blueprint.md](firm-blueprint.md)). `GET /api/me` carries `features: { firm: true|false }`
-for a signed-in user; the page reads it.
+in the company blueprint ([firm-blueprint.md](firm-blueprint.md)). `GET /api/me` carries `firm: { on, features }`
+for a signed-in user (the switch state of the company core, see [firm-core.md](firm-core.md)); the page reads `firm.on`.
 
 - **Off** (default): the app looks and behaves as before. No navigation is drawn and a firm hash shows the project gallery.
 - **On**: a navigation appears and the firm routes open. Until an area has its own entry in the plan it shows a short

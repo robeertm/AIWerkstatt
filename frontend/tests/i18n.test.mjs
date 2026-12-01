@@ -18,6 +18,8 @@ const SRC = path.join(here, '..', 'src')
 const en = JSON.parse(fs.readFileSync(path.join(SRC, 'i18n', 'en.json'), 'utf8'))
 const de = JSON.parse(fs.readFileSync(path.join(SRC, 'i18n', 'de.json'), 'utf8'))
 
+// Keys the backend names itself (`label_key` in /api/me): used without a t() call in the code.
+const SERVER_KEYS = [/^firm\.feature\./]
 const BRANDS = new Set(['AIWerkstatt', 'GitHub'])
 const ATTRS = new Set(['title', 'placeholder', 'alt', 'aria-label', 'aria-description', 'aria-placeholder', 'label'])
 const hasWords = (s) => /[A-Za-z]{2,}/.test(s) && !BRANDS.has(s.trim())
@@ -120,6 +122,7 @@ test('every catalog key is used by the code', () => {
   const { used, prefixes, literals } = collectUsage()
   const unused = Object.keys(en).filter((k) => {
     if (used.has(k)) return false
+    if (SERVER_KEYS.some((r) => r.test(k))) return false
     if ([...prefixes].some((p) => k.startsWith(p))) return false
     // keys picked by a helper from an id literal, e.g. msg('err.network') -> err.network.what / err.network.now
     if (literals.has(k)) return false
@@ -195,4 +198,11 @@ test('t(): placeholders, plural, fallback and Intl helpers', () => {
   assert.match(fmtAgo(300), /5 Min/)
   assert.equal(fmtNum(1234.5), '1.234,5')
   setLang('en')
+})
+
+test('every company area the backend lists has a title in both catalogs', () => {
+  const src = fs.readFileSync(path.join(here, '..', '..', 'backend', 'firm', 'switches.py'), 'utf8')
+  const keys = [...src.matchAll(/^\s*\("([a-z_]+)",\s*"/gm)].map((m) => m[1])
+  assert.ok(keys.length >= 3, 'areas not found in switches.py')
+  for (const k of keys) { assert.ok(en['firm.feature.' + k], 'en ' + k); assert.ok(de['firm.feature.' + k], 'de ' + k) }
 })
