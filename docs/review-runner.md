@@ -131,9 +131,9 @@ A green step is remembered per (project, commit, command, target, target image) 
 | `green` | the reviewer decided green |
 | `rework` | the reviewer decided rework |
 | `escalated` | rework, and the round limit is reached: a human decides |
+| `cancelled` | cancelled or superseded by a newer round |
 
 A green finding is refused while the new commits of the job contain a secret-like value (`review_secret_scan`, same rules as the leak scan); rework is always accepted.
-| `cancelled` | cancelled or superseded by a newer round |
 
 Files below `data/review/jobs/`: `<job>.json` (hand-off, written once), `<job>.run.json` (runner state), `<job>.finding.json`
 (decision).
