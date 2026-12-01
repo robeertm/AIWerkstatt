@@ -323,15 +323,19 @@ and private data out of anything you publish.
 One-click update is done by a small `updater` container, not by the web app
 recreating itself (a process can't cleanly replace its own container). On
 **⤴️ Update now**, the web app asks the updater to run `scripts/self-update.sh`,
-which does `git pull`, rebuilds the images, and recreates the `web` container.
+which moves to the latest published release (the release tag in a git checkout, or
+the release archive verified against its published SHA-256 file in a zip install),
+rebuilds the images, and recreates the `web` container — and rolls back if the new
+version does not answer. It refuses while agent runs work. See [updater.md](updater.md).
 
 - The updater reaches Docker **only through the same hardened proxy** as the web
   app (`DOCKER_HOST=tcp://dockerproxy:2375`) — it never mounts the raw socket.
-- It mounts the **project directory** (the compose file and git checkout) so it can
-  pull source and run compose. That directory is your own repo clone.
+- It mounts the **project directory** (the compose file and the source) so it can
+  swap the source and run compose. That directory is your own install folder; `.env`
+  and `data/` in it are never moved or replaced.
 - It runs the classic builder (`DOCKER_BUILDKIT=0`) for proxy compatibility.
 - It is admin-only (the endpoint requires an admin) and only ever runs that one
   fixed script.
 
 If you'd rather not have it, remove the `updater` service from `docker-compose.yml`
-and update by hand with `git pull && docker compose up -d --build`.
+and update by hand (README, "Update").

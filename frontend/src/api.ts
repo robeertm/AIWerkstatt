@@ -107,7 +107,21 @@ export const setReviewSettings = (settings: { review_slots?: number; rounds_max?
   req('/api/review/runner/mode', 'POST', settings).then(j<{ mode: string; review_slots: number; rounds_max: number }>)
 export const getLimit = () => fetch('/api/limit').then(j<LimitStatus>)
 export const getUpdate = (force?: boolean) => fetch('/api/update' + (force ? '?force=1' : '')).then(j<UpdateInfo>)
-export const installUpdate = () => req('/api/update/install', 'POST').then(j<{ ok: boolean }>)
+/** Start the update (`now`) or arm it for after the running tasks. A 409 "busy" comes back as a value, not as an
+ *  error: the dialog then offers "Update after current tasks". */
+export const installUpdate = async (when: 'now' | 'after_tasks' = 'now'):
+  Promise<{ ok: true; scheduled?: boolean } | { ok: false; busy: true; message: string; running: number; waiting: number }> => {
+  const r = await req('/api/update/install', 'POST', { when })
+  if (r.status === 409) {
+    const d = await r.clone().json().catch(() => ({} as Record<string, unknown>))
+    if (d.code === 'busy')
+      return { ok: false, busy: true, message: String(d.error || ''), running: Number(d.running || 0), waiting: Number(d.waiting || 0) }
+  }
+  const d = await j<{ ok: boolean; scheduled?: boolean }>(r)
+  return { ok: true, scheduled: !!d.scheduled }
+}
+export const cancelUpdate = () => req('/api/update/install', 'DELETE').then(j<{ ok: boolean }>)
+export const getUpdateStatus = () => fetch('/api/update/status').then(j<import('./types').UpdateGuard>)
 
 // github account (for publishing)
 export const getGithub = () => fetch('/api/github').then(j<GithubStatus>)

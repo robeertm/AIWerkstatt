@@ -346,3 +346,20 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
 .qevents { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; font-size: .78rem; }
 .qevents li { overflow-wrap: anywhere; }
 .qmode { padding: 0 .9rem; }
+
+/* update dialog: release notes (plain text blocks), the busy note and the actions */
+.notes { max-height: 44dvh; overflow: auto; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2); font-size: .84rem; line-height: 1.45; overflow-wrap: anywhere; }
+.notes-h { font-weight: 700; margin: .55rem 0 .2rem; }
+.notes-h:first-child { margin-top: 0; }
+.notes-li { position: relative; padding-left: 1rem; margin: .15rem 0; }
+.notes-li::before { content: "•"; position: absolute; left: .2rem; color: var(--muted); }
+.notes-p { margin: .25rem 0; }
+.update-busy { padding: .65rem .8rem; border-radius: 12px; font-size: .84rem; background: #fbbf2420; color: var(--ink-warn);
+  border: 1px solid #fbbf2455; }
+.update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.update-link { margin-left: auto; font-size: .82rem; text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
+@media (max-width: 560px) {
+  .update-actions .btn { flex: 1 1 100%; }
+  .update-link { margin-left: 0; }
+}

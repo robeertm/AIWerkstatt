@@ -14,8 +14,9 @@
 #                       still points to the previous one, so the README target
 #                       stays intact.
 #   2. this step    ->  the published `aiwerkstatt-<v>.tar.gz` is downloaded,
-#                       unpacked, its version checked, compiled and scanned for
-#                       leaks once more — on the ARTIFACT, not the working tree.
+#                       checked against its `.sha256` file, unpacked, its version
+#                       checked, compiled and scanned for leaks once more — on the
+#                       ARTIFACT, not the working tree.
 #   3. only then    ->  the release becomes regular and "latest".
 name: Promote to latest
 
@@ -53,6 +54,15 @@ jobs:
           ls -l "$ARCHIVE"
 
           failed=0
+          # The checksum file is what installs without git verify their download
+          # against; a release without it (or with a wrong one) cannot update them.
+          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ARCHIVE.sha256" \
+              && sha256sum -c "$ARCHIVE.sha256"; then
+            echo "  OK  checksum file present and matching"
+          else
+            echo "  🔴 checksum file missing or not matching the archive"
+            failed=1
+          fi
           rm -rf out && mkdir out
           if ! tar xzf "$ARCHIVE" -C out; then
             echo "  🔴 cannot be unpacked"

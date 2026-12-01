@@ -38,6 +38,7 @@ import review_jobs
 import context_pack
 import db
 import engine
+import update_guard
 from scrub.scan import scan_tree
 
 try:
@@ -682,6 +683,10 @@ class Orchestrator:
                 self._requeue(d)
                 return None
             if kind == "followup" and not alive:
+                if update_guard.hold_new_runs():
+                    # An update waits for the running tasks (or is being installed): no new run starts meanwhile.
+                    self._requeue(d)
+                    return "requeued_pool"
                 if pool_full or self._pool_full(role, settings):
                     self._requeue(d)
                     return "requeued_pool"
@@ -693,7 +698,7 @@ class Orchestrator:
             # project busy with another thread → requeue this descriptor for later
             self._requeue(d)
             return None
-        if pool_full or self._pool_full(role, settings):
+        if update_guard.hold_new_runs() or pool_full or self._pool_full(role, settings):
             self._requeue(d)
             return "requeued_pool"
         self._launch(d)
