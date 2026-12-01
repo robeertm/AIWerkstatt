@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.57.0 — 2026-12-01
+
 ### Added
 - **Company view (behind `AIWERKSTATT_FIRM`).** `#/company` shows the org chart: a Chief card (*Not set up* until the Chief
   exists), the departments Build and Review with one tile per worker slot (task, project, model, running time), and the
