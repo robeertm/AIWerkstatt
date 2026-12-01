@@ -27,6 +27,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   attention." / "No containers opted in yet. …").
 
 ### Fixed
+- Gate fix: two things turned the backend CI red on Python 3.12. (1) The release-train archive check refused an
+  absolute path only where the interpreter has no extraction filter; the 3.12 `data` filter silently strips the leading
+  slash instead. The check now refuses absolute and `..` entries itself, the same on every interpreter. (2) Two processes
+  opening a fresh firm database at the same moment could fail with "database is locked" on the switch to WAL (SQLite
+  does not call the busy handler for that statement in some races). The switch now looks first and retries until the
+  busy timeout is used up.
 - Test fix: the app feedback tests no longer race the live orchestrator loop. Where the docker SDK is installed (the release
   gate) the loop claimed the queued task before the test read its "submitted" state, so `test_auto_creates_one_fenced_restricted_task`
   failed with `in_progress`. The test class now stops the loop from polling the queue.

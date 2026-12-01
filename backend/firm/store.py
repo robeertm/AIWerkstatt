@@ -165,6 +165,26 @@ def migrate(c):
     return added
 
 
+def _enable_wal(c):
+    """Switch the file to WAL (persistent, so only the first process has to). Changing the journal mode
+    needs an exclusive lock, and SQLite answers "database is locked" at once for that statement in some
+    races (another process just opened or is migrating) without calling the busy handler. So: look first
+    (a read), and retry the switch until the busy timeout is used up."""
+    deadline = time.monotonic() + BUSY_TIMEOUT_MS / 1000.0
+    while True:
+        try:
+            if str(c.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+                return
+            c.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e).lower() and "busy" not in str(e).lower():
+                raise
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
 def conn():
     global _conn
     with _lock:
@@ -174,7 +194,7 @@ def conn():
                                 check_same_thread=False)
             c.row_factory = sqlite3.Row
             c.execute("PRAGMA busy_timeout=%d" % BUSY_TIMEOUT_MS)
-            c.execute("PRAGMA journal_mode=WAL")
+            _enable_wal(c)
             migrate(c)
             _conn = c
         return _conn

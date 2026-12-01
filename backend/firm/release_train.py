@@ -740,6 +740,11 @@ def safe_extract(archive, dest):
         try:
             with tarfile.open(archive) as t:
                 for m in t.getmembers():
+                    # Refuse here, whatever the interpreter: Python 3.12+ "data" filter silently strips a
+                    # leading slash instead of failing, 3.11 has no filter. One rule for both.
+                    parts = m.name.replace("\\", "/").split("/")
+                    if m.name.startswith("/") or ".." in parts:
+                        raise TrainError("archive entry with an unsafe path: %s" % m.name[:120])
                     total += max(0, m.size)
                     files += 1
                     if total > EXTRACT_MAX or files > EXTRACT_FILES_MAX:
