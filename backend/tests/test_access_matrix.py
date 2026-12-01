@@ -15,11 +15,18 @@ from tests.test_firm_core import FreshStore  # noqa: E402  (sets up the temporar
 PIN = "482916"
 # Routes a coordinator token may read (everything else under /api/firm is sign-in only) and the routes a signed-in member may read.
 # Release trains (docs/release-train.md): a coordinator reads the register and the trains; every train write is admin-only.
+# Decision register and request book (docs/firm-book.md): a coordinator reads the lists.
 COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
-                     "firm_repos_list", "firm_trains_list", "firm_train_get"}
+                     "firm_repos_list", "firm_trains_list", "firm_train_get",
+                     "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
+                     "firm_proposals_list"}
+# The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
+# A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
+COORDINATOR_PROPOSES = {"firm_proposal_create"}
 MEMBER_READS = {"firm_view_get"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
-OBJECT_READS = {"firm_train_get"}
+# an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
+OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get"}
 
 
 class Matrix(FreshStore):
@@ -99,6 +106,8 @@ class Matrix(FreshStore):
                 code = self.call("anon", method, url, tok).status_code
                 if profile == "coordinator" and method == "GET" and ep in COORDINATOR_READS:
                     self.assertEqual(code, 404 if ep in OBJECT_READS else 200, (profile, method, url))
+                elif profile == "coordinator" and method == "POST" and ep in COORDINATOR_PROPOSES:
+                    self.assertEqual(code, 400, (profile, method, url, code))   # an empty body is refused, nothing is stored
                 else:
                     self.assertIn(code, (401, 403), (profile, method, url, code))
 
@@ -111,8 +120,8 @@ class Matrix(FreshStore):
 
     def test_coordinator_allow_list_is_exactly_the_documented_one(self):
         listed = {e for e in wk.API_ENDPOINTS["coordinator"] if e.startswith("firm_")}
-        self.assertEqual(listed, COORDINATOR_READS)
-        self.assertFalse({e for e in wk.API_WRITES["coordinator"] if e.startswith("firm_")})
+        self.assertEqual(listed, COORDINATOR_READS | COORDINATOR_PROPOSES)
+        self.assertEqual({e for e in wk.API_WRITES["coordinator"] if e.startswith("firm_")}, COORDINATOR_PROPOSES)
         for profile, eps in wk.API_ENDPOINTS.items():
             if profile != "coordinator":
                 self.assertFalse({e for e in eps if e.startswith("firm_")}, profile)

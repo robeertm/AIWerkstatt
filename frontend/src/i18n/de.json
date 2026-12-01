@@ -141,6 +141,8 @@
   "company.state.running": "Arbeitet",
   "company.state.stale": "Überfällig",
   "company.svc.due": "jetzt fällig",
+  "company.svc.firm-book-deadlines.purpose": "Erinnert in einer gebündelten Meldung je Runde an Anliegen, die zu lange warten.",
+  "company.svc.firm-book-deadlines.title": "Fristen-Wächter",
   "company.svc.firm-events-retention.purpose": "Löscht interne Ereignisse nach 30 Tagen.",
   "company.svc.firm-events-retention.title": "Ereignis-Aufräumer",
   "company.svc.firm-worker.purpose": "Führt die Hintergrundaufgaben der Firma aus und zeigt, dass er lebt.",

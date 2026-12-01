@@ -141,6 +141,8 @@
   "company.state.running": "Working",
   "company.state.stale": "Overdue",
   "company.svc.due": "due now",
+  "company.svc.firm-book-deadlines.purpose": "Reminds you, in one bundled message per round, of requests that wait too long.",
+  "company.svc.firm-book-deadlines.title": "Deadline watch",
   "company.svc.firm-events-retention.purpose": "Deletes internal events after 30 days.",
   "company.svc.firm-events-retention.title": "Event clean-up",
   "company.svc.firm-worker.purpose": "Runs the background jobs of the company and shows that it is alive.",
