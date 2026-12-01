@@ -93,6 +93,7 @@
   "firm.feature.audit": "Audit chain",
   "firm.feature.events": "Event bus",
   "firm.feature.register": "Service register",
+  "firm.feature.update_watch": "Update watch",
   "firm.placeholder": "This area is being built and is not available yet. It appears here as soon as it is ready.",
   "flow.builderFixing": "builder fixing",
   "flow.checksGreen": "checks green, reviewer next",

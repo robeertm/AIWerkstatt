@@ -26,6 +26,8 @@ AREAS = (
     ("audit", "Audit chain", "Append-only audit log whose hash chain reveals any change"),
     ("accounts", "Provider accounts",
      "One account per credential (plan, API key, local) with token metering and budget windows"),
+    ("update_watch", "Update watch",
+     "Watches opted-in containers for new images: maturity time, observe or apply, before/after check, rollback"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

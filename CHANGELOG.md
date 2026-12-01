@@ -7,6 +7,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Update watch engine (company feature, behind `AIWERKSTATT_FIRM`).** The `firm` worker watches the containers you opt
+  in (label `aiwerkstatt.watch=1` or a compose project registered in the app; everything else is never looked at, the
+  own stack is only shown and stays with the one-click updater). It asks the registry directly over HTTPS (anonymous or
+  with an optional write-only read credential) for a new digest of the same tag and reports newer version tags. A new
+  digest becomes ready after a maturity time (default 3 days) and is applied only in mode `apply` (default `observe`
+  never changes anything) inside a maintenance window: the fixed executor `scripts/watch-apply.sh` in the updater pulls
+  exactly that digest and recreates the one service in its compose project. A before/after check (health, optional
+  HTTP probe, restarts, error rate in the log) rolls a worse result back to the previous image and blocks that digest.
+  Events and audit lines for every step, kill switch `data/firm/OFF-update-watch`, area switch
+  `AIWERKSTATT_FIRM_UPDATE_WATCH`, API under `/api/firm/update-watch`, real probe run `scripts/update_watch_probe.py`.
+  The Docker proxy surface is unchanged; the `firm` worker now reaches Docker through it (no socket). See
+  `docs/update-watch.md`.
 - **Provider accounts and token metering (company core, behind `AIWERKSTATT_FIRM`).** Every credential source is an account
   (`subscription`, `api_key`, `local`) with a budget window (day, week, month; UTC calendar windows). Existing connections
   migrate into accounts on first read without any change of behaviour (the migrated account keeps the provider-wide

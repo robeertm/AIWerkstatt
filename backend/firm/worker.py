@@ -1,11 +1,11 @@
 """The ``firm`` worker: a long-lived process for the company schedulers.
 
 Runs in its own container (same image as ``web``, entry ``python -m firm.worker``, see
-docker-compose.yml), so background work no longer has to live inside ``import app``. For now it runs
-two jobs:
+docker-compose.yml), so background work no longer has to live inside ``import app``. Jobs:
 
   firm-worker            heartbeat of the worker itself in the service register (every tick)
   firm-events-retention  deletes events older than 30 days (every hour)
+  update-watch           update watch of opted-in containers (every minute, docs/update-watch.md)
 
 Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
 switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
@@ -49,12 +49,29 @@ def _retention():
     return "removed %d old events" % n if n else "nothing to remove"
 
 
+_watch = None
+
+
+def _update_watch():
+    """One round of the update watch (docs/update-watch.md). Docker is reached only through the socket proxy and
+    only from here; the connection is opened on the first round with the area switched on."""
+    global _watch
+    if _watch is None:
+        from . import docker_source, update_watch
+        src = docker_source.DockerSource()
+        _watch = update_watch.UpdateWatch(src, docker_source.UpdaterExecutor(src))
+    return _watch.run_once()
+
+
 def default_jobs():
     return [
         Job(NAME, "Company worker", "Runs the company schedulers and reports its heartbeat here",
             None, "register", lambda: "alive"),
         Job("firm-events-retention", "Event retention",
             "Deletes internal events older than %d days" % events.RETENTION_DAYS, 3600, "events", _retention),
+        Job("update-watch", "Update watch",
+            "Checks opted-in containers for new images; observe by default, apply with before/after check and "
+            "rollback", 60, "update_watch", lambda: _update_watch()),
     ]
 
 

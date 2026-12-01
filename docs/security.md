@@ -338,6 +338,12 @@ version does not answer. It refuses while agent runs work. See [updater.md](upda
 - It runs the classic builder (`DOCKER_BUILDKIT=0`) for proxy compatibility.
 - It is admin-only (the endpoint requires an admin) and only ever runs that one
   fixed script.
+- The update watch ([update-watch.md](update-watch.md), company feature, off by default) uses
+  it as its fixed executor: `scripts/watch-apply.sh` can only pull one digest, tag it and
+  recreate one service of a compose project the operator opted in and mounted read-only; every
+  argument is checked against a strict pattern first. The `firm` worker that starts it reaches
+  Docker through the same proxy (no new proxy permission); registries are asked directly over
+  HTTPS, never through the proxy.
 
 If you'd rather not have it, remove the `updater` service from `docker-compose.yml`
 and update by hand (README, "Update").

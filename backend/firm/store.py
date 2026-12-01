@@ -68,6 +68,26 @@ SCHEMA = (
     # optional, filled by the operator only; nothing is built in
     """CREATE TABLE IF NOT EXISTS price_table (
          model TEXT PRIMARY KEY, in_per_m REAL NOT NULL, out_per_m REAL NOT NULL, currency TEXT NOT NULL)""",
+    # update watch (update_watch.py): one row per watched container (key = compose project/service or container name)
+    """CREATE TABLE IF NOT EXISTS watch_items (
+         id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'label',
+         name TEXT NOT NULL DEFAULT '', project TEXT, service TEXT, container_id TEXT, replicas INTEGER,
+         image_ref TEXT, image_id TEXT, local_digests TEXT, working_dir TEXT, config_files TEXT,
+         status TEXT, health TEXT, restarts INTEGER, restarts_base INTEGER, restarts_base_at REAL,
+         label_probe TEXT, label_window TEXT,
+         mode TEXT NOT NULL DEFAULT 'observe' CHECK (mode IN ('observe','apply')),
+         probe TEXT, window TEXT, maturity_days REAL,
+         check_state TEXT NOT NULL DEFAULT 'pending', check_error TEXT, last_check REAL,
+         force_check INTEGER NOT NULL DEFAULT 0,
+         remote_digest TEXT, candidate_digest TEXT, candidate_seen REAL, newer_tag TEXT, newer_tag_seen REAL,
+         blocked_digest TEXT, retry_after REAL, active_run TEXT, detail TEXT NOT NULL DEFAULT '',
+         present INTEGER NOT NULL DEFAULT 1, last_seen REAL, created REAL NOT NULL, updated REAL NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS watch_runs (
+         id TEXT PRIMARY KEY, item_id TEXT NOT NULL, key TEXT NOT NULL, phase TEXT NOT NULL, exec_id TEXT,
+         started REAL NOT NULL, phase_at REAL NOT NULL, finished REAL, image_ref TEXT, from_digest TEXT,
+         to_digest TEXT, old_image_id TEXT, before TEXT, after TEXT, reasons TEXT, detail TEXT NOT NULL DEFAULT '')""",
+    "CREATE INDEX IF NOT EXISTS watch_runs_item ON watch_runs(item_id, started)",
+    "CREATE TABLE IF NOT EXISTS watch_projects (project TEXT PRIMARY KEY, added_by TEXT NOT NULL, added REAL NOT NULL)",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

@@ -30,7 +30,8 @@ from firm import audit, events, register, store, switches, worker  # noqa: E402
 
 ON = {"AIWERKSTATT_FIRM": "on"}
 OFF_ENV = {k: "" for k in ("AIWERKSTATT_FIRM", "AIWERKSTATT_FIRM_EVENTS", "AIWERKSTATT_FIRM_REGISTER",
-                           "AIWERKSTATT_FIRM_AUDIT", "AIWERKSTATT_FIRM_ACCOUNTS")}
+                           "AIWERKSTATT_FIRM_AUDIT", "AIWERKSTATT_FIRM_ACCOUNTS",
+                           "AIWERKSTATT_FIRM_UPDATE_WATCH")}
 
 
 class FreshStore(unittest.TestCase):
@@ -80,7 +81,7 @@ class Switches(unittest.TestCase):
             self.assertTrue(switches.enabled("events"))
             self.assertFalse(switches.enabled("audit"))
             f = {x["key"]: x for x in switches.features()}
-            self.assertEqual(set(f), {"events", "register", "audit", "accounts"})
+            self.assertEqual(set(f), {"events", "register", "audit", "accounts", "update_watch"})
             self.assertFalse(f["audit"]["enabled"])
             self.assertEqual(f["events"]["label_key"], "firm.feature.events")
             self.assertEqual(f["audit"]["env"], "AIWERKSTATT_FIRM_AUDIT")
@@ -406,9 +407,13 @@ class Worker(FreshStore):
     def test_on_runs_jobs_and_registers(self):
         w = worker.Worker()
         t = time.time()
-        self.assertEqual(w.tick(t), {"firm-worker": "ok", "firm-events-retention": "ok"})
+        p = mock.patch.object(worker, "_update_watch", return_value="0 watched")   # no Docker in unit tests
+        p.start()
+        self.addCleanup(p.stop)
+        self.assertEqual(w.tick(t), {"firm-worker": "ok", "firm-events-retention": "ok", "update-watch": "ok"})
         names = {e["name"]: e for e in register.entries()}
-        self.assertEqual(set(names), {"firm-worker", "firm-events-retention"})
+        self.assertEqual(set(names), {"firm-worker", "firm-events-retention", "update-watch"})
+        self.assertEqual(names["update-watch"]["switch"], "update_watch")
         self.assertEqual(names["firm-events-retention"]["switch"], "events")
         self.assertEqual([r["action"] for r in audit.recent()], ["worker.start"])
         self.assertEqual([e["kind"] for e in events.since(0)], ["firm.worker.started"])
@@ -543,7 +548,7 @@ class Api(FreshStore):
         audit.append("admin", "demo.action")
         d = self.admin.get("/api/firm/register").get_json()
         self.assertEqual([s["name"] for s in d["services"]], ["demo-job"])
-        self.assertEqual({f["key"] for f in d["features"]}, {"events", "register", "audit", "accounts"})
+        self.assertEqual({f["key"] for f in d["features"]}, {"events", "register", "audit", "accounts", "update_watch"})
         d = self.admin.get("/api/firm/events?since=0").get_json()
         self.assertEqual([e["id"] for e in d["events"]], [a])
         self.assertEqual(d["next"], a)
@@ -589,7 +594,11 @@ class Compose(unittest.TestCase):
         self.assertIn("- data:/data", b)
         self.assertIn('"firm.worker", "--health"', b)
         self.assertIn("AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}", b, "master switch defaults to off")
-        self.assertNotIn("DOCKER_HOST", b, "no Docker access for the worker")
+        # Docker only through the proxy (update watch), never the socket itself
+        self.assertNotIn("docker.sock", b, "no raw socket for the worker")
+        for line in b.splitlines():
+            if "DOCKER_HOST" in line:
+                self.assertEqual(line.strip(), "DOCKER_HOST: tcp://dockerproxy:2375")
         self.assertNotIn("ports:", b)
         self.assertIn("AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}", self.service_block("web"))
 
