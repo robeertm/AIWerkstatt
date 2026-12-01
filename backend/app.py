@@ -37,7 +37,7 @@ import review_runner
 import update_guard
 import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, events as firm_events, register as firm_register,
-                  switches as firm_switches, update_watch as firm_watch)
+                  switches as firm_switches, update_watch as firm_watch, view as firm_view)
 import quota_source
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
@@ -91,7 +91,7 @@ API_ENDPOINTS["coordinator"] |= {"app_wish_pending", "app_wish_release", "app_wi
 API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_jobs_list", "review_job_get",
                                  "review_step_log", "review_finding", "review_cancel", "review_flow_view"}
 # company core (docs/firm-core.md): a coordinator reads the service register and the event feed; nothing else
-API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list"}
+API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list", "firm_view_get"}
 # update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
 API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get"}
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
@@ -1505,6 +1505,88 @@ def _int_arg(name, default, lo, hi):
     except (TypeError, ValueError):
         return None
     return max(lo, min(v, hi))
+
+
+def _firm_project_name(slug):
+    try:
+        p = engine.get_project(slug) if slug else None
+    except Exception:    # a database hiccup must not hide the org chart
+        p = None
+    return ((p or {}).get("name") or "").strip()[:60]
+
+
+@app.get("/api/firm")
+@_firm_gate(None)
+def firm_view_get():
+    """The company view for the org chart (docs/firm-view.md). Admin and member see everything, a coordinator token
+    reads it, any other role (guest) gets the skeleton without content; anonymous callers get 401."""
+    u = current_user()
+    if not u:
+        return jsonify(error="Please sign in.", need_login=True), 401
+    api_user = bool(u.get("api"))
+    if api_user and not _coordinator():
+        return jsonify(error="Not allowed for this token."), 403
+    services = firm_register.entries() if firm_switches.enabled("register") else []
+    return jsonify(firm_view.build(ORCH.pool_snapshot(), services, role="member" if api_user else u.get("role"),
+                                   project_name=_firm_project_name,
+                                   can_control=not api_user and u.get("role") == "admin"))
+
+
+_KILL_FAILS = {}          # user -> [timestamps of wrong confirmations]
+KILL_FAILS_MAX, KILL_FAILS_WINDOW_S = 5, 300
+
+
+def _kill_confirmed(user, pin):
+    """Fresh confirmation for the kill switch: the signed-in admin types the own PIN again with every switch. Five wrong
+    entries in five minutes lock it for the rest of the window (429). The signed single-use confirmation of the
+    security entry S1 will replace this."""
+    now = time.time()
+    fails = [t for t in _KILL_FAILS.get(user["name"], []) if now - t < KILL_FAILS_WINDOW_S]
+    if len(fails) >= KILL_FAILS_MAX:
+        _KILL_FAILS[user["name"]] = fails
+        return None
+    if store.verify(user["name"], pin):
+        _KILL_FAILS.pop(user["name"], None)
+        return True
+    _KILL_FAILS[user["name"]] = fails + [now]
+    return False
+
+
+def _firm_kill(name, off):
+    u = current_user()
+    if not u:
+        return jsonify(error="Please sign in.", need_login=True), 401
+    if u.get("api") or u["role"] != "admin":
+        return jsonify(error="Admins only."), 403
+    try:
+        firm_register.check_name(name)
+    except ValueError:
+        return jsonify(error="Not found."), 404
+    if not any(e["name"] == name for e in firm_register.entries()):
+        return jsonify(error="Not found."), 404
+    d = request.get_json(silent=True) or {}
+    ok = _kill_confirmed(u, str(d.get("pin") or ""))
+    if ok is None:
+        return jsonify(error="Too many wrong entries. Try again in a few minutes.", code="confirm_locked"), 429
+    if not ok:
+        return jsonify(error="Wrong PIN.", code="confirm_failed"), 403
+    changed = firm_register.set_off(name, off, actor=u["name"])
+    row = next(e for e in firm_register.entries() if e["name"] == name)
+    return jsonify(ok=True, changed=changed, service=firm_view.service_row(row))
+
+
+@app.post("/api/firm/services/<name>/off")
+@_firm_gate("register")
+def firm_service_off(name):
+    """Kill switch on (the service skips its work). Admin + fresh confirmation (own PIN in the body)."""
+    return _firm_kill(name, True)
+
+
+@app.post("/api/firm/services/<name>/on")
+@_firm_gate("register")
+def firm_service_on(name):
+    """Kill switch off again. Admin + fresh confirmation."""
+    return _firm_kill(name, False)
 
 
 @app.get("/api/firm/register")

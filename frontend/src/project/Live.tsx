@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LiveEntry, LiveFeed } from '../types'
 import * as api from '../api'
 import { Working } from '../ui'
@@ -106,7 +106,7 @@ export const MODEL_LABEL: Record<string, string> = {
 const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'max']
 export const effortLabel = (id: string): string => EFFORT_IDS.includes(id) ? t(`live.effort.${id}`) : id
 
-export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
+export function AgentLive({ tid, working, empty = null }: { tid: number; working: boolean; empty?: ReactNode }) {
   const [entries, setEntries] = useState<LiveRowT[]>([])
   const [vit, setVit] = useState<{ v: LiveFeed; at: number } | null>(null)
   const [live, setLive] = useState(false)
@@ -198,7 +198,7 @@ export function AgentLive({ tid, working }: { tid: number; working: boolean }) {
       )}
     </div>
   )
-  if (entries.length === 0) return null
+  if (entries.length === 0) return <>{empty}</>
   return (
     <div className="card pad stack live">
       <div className="between" style={{ fontSize: '.78rem' }}>

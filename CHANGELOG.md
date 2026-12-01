@@ -6,6 +6,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Company view (behind `AIWERKSTATT_FIRM`).** `#/company` shows the org chart: a Chief card (*Not set up* until the Chief
+  exists), the departments Build and Review with one tile per worker slot (task, project, model, running time), and the
+  watchers (background services with plain-language name and purpose, state, last and next run). On a wide screen it is a
+  tree with flush cards, on a phone a stacked list. A click on a busy tile opens a side sheet with the live feed of that
+  task (full screen on a phone). Admins can stop and restart a service with an emergency stop that asks for their own PIN
+  again (five wrong entries lock it for a few minutes; both directions are audited). New routes: `GET /api/firm` (admin,
+  member, coordinator token read-only; other roles get no content), `POST /api/firm/services/<name>/off|on`. All of it is
+  404 while the switch is off. Texts in English and German. See `docs/firm-view.md`; walk-through
+  `scripts/company_rundgang.py`.
+
 ## 0.56.0 — 2026-12-01
 
 ### Added

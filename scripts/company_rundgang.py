@@ -1,0 +1,257 @@
+"""Walk-through of the company view #/company (fixture + intercepted API answers, no backend).
+
+Scenes: the org chart with a running demo task (Chief card, Build and Review with slot tiles, the watchers), the side
+sheet with the live feed of that task, the kill switch dialog (PIN), the German page, the member view (no controls), a
+guest (no content) and a pool without a limit. Every scene is photographed and measured with scripts/layout_check.py. Extra
+assertions: cards of one row end on the same line (+-1 px), tiles of one row are equally high, no raw text, the sheet
+opens and closes, the kill button asks for the PIN and sends it, tap targets are at least 44 px on the phone.
+Exit 1 on a failed assertion, raw text or open layout findings.
+Run (after `cd frontend && npm run build`):
+  python3 scripts/company_rundgang.py --out OUT [--breiten 390,1512] [--farben hell,dunkel] [--engine webkit|chromium] [--dist DIR]
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = next((r for r in (os.environ.get("REPO"), os.getcwd(), os.path.dirname(HERE))
+             if r and os.path.isfile(os.path.join(r, "scripts", "layout_check.py"))), os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
+import errors_rundgang as base  # noqa: E402  (fixtures)
+import layout_check  # noqa: E402
+import update_rundgang as upd  # noqa: E402  (static server, dist lookup)
+
+BUSY = {"state": "busy", "thread_id": 11, "title": "Add a shopping cart", "project": "Demo shop",
+        "model": "claude-sonnet-5-5", "started_at": "2026-12-02 10:00:00"}
+BUSY2 = {"state": "busy", "thread_id": 12, "title": "Translate the checkout into German", "project": "Demo shop",
+         "model": "claude-haiku-5-5", "started_at": "2026-12-02 10:20:00"}
+REVIEW = {"state": "busy", "thread_id": 13, "title": "Check the cart", "project": "Demo shop",
+          "model": "claude-opus-5-5", "started_at": "2026-12-02 10:30:00"}
+IDLE = {"state": "idle"}
+def _iso(minutes):
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+SERVICES = [
+    {"name": "firm-worker", "title": "Company worker", "purpose": "Runs the schedulers", "state": "ok", "last_run": _iso(-1),
+     "next_run": _iso(0.4), "stale": False, "off": False, "detail": "alive", "reports_to": "chief"},
+    {"name": "firm-events-retention", "title": "Event retention", "purpose": "Deletes events", "state": "ok",
+     "last_run": _iso(-25), "next_run": _iso(35), "stale": False, "off": False, "detail": "", "reports_to": "chief"},
+    {"name": "demo-watch", "title": "Update watch", "purpose": "Looks for new container versions once a day and proposes them.",
+     "state": "error", "last_run": _iso(-600), "next_run": None, "stale": False, "off": False,
+     "detail": "registry did not answer", "reports_to": "chief"},
+]
+
+
+def firm(content=True, control=True, limited=True, services=SERVICES):
+    if not content:
+        return {"format": "firm-view/1", "content": False, "can_control": False, "departments": [], "services": [],
+                "chief": {"state": "not_set_up", "mode": None, "model": None, "last_run": None, "open_questions": 0},
+                "pool": {"max": None, "active": None, "waiting": 0}}
+    if limited:
+        build = {"id": "build", "reports_to": "chief", "total": 4, "busy": 2, "idle": 2, "tiles": [BUSY, BUSY2, IDLE, IDLE], "more": 0}
+        review = {"id": "review", "reports_to": "chief", "total": 1, "busy": 1, "idle": 0, "tiles": [REVIEW], "more": 0}
+        pool = {"max": 5, "active": 5, "waiting": 2}
+    else:
+        build = {"id": "build", "reports_to": "chief", "total": None, "busy": 2, "idle": None, "tiles": [BUSY, BUSY2], "more": 0}
+        review = {"id": "review", "reports_to": "chief", "total": None, "busy": 0, "idle": None, "tiles": [], "more": 0}
+        pool = {"max": None, "active": None, "waiting": 0}
+    return {"format": "firm-view/1", "content": True, "can_control": control, "departments": [build, review], "services": services,
+            "chief": {"state": "not_set_up", "mode": None, "model": None, "last_run": None, "open_questions": 0}, "pool": pool}
+
+
+LIVE = {"entries": [{"seq": 1, "act": "read", "text": "Reading src/cart.ts", "at": 1764670000},
+                    {"seq": 2, "act": "edit", "text": "Editing src/cart.ts", "at": 1764670020},
+                    {"seq": 3, "act": "bash", "text": "Running the tests", "at": 1764670040}],
+        "offset": 3, "live": True, "model": "claude-sonnet-5-5", "effort": "high", "last_activity": 1764670040, "now": 1764670050,
+        "started": 1764670000}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.environ.get("RUNDGANG_OUT"), required=not os.environ.get("RUNDGANG_OUT"))
+    ap.add_argument("--dist", default="")
+    ap.add_argument("--breiten", default="390,1512")
+    ap.add_argument("--farben", default="hell,dunkel")
+    ap.add_argument("--engine", default="")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    from playwright.sync_api import sync_playwright
+    srv = upd.serve(upd.find_dist(a.dist))
+    root = "http://127.0.0.1:%d" % srv.server_address[1]
+    problems, findings, browsers = [], [], set()
+    widths = [int(x) for x in a.breiten.split(",")]
+    schemes = a.farben.split(",")
+    with sync_playwright() as pw:
+        for farbe in schemes:
+            for b in widths:
+                eng_name = a.engine or ("webkit" if b <= 500 else "chromium")
+                browsers.add(eng_name)
+                br = getattr(pw, eng_name).launch()
+                opts = dict(viewport={"width": b, "height": 844 if b <= 500 else 900},
+                            color_scheme="dark" if farbe == "dunkel" else "light", reduced_motion="reduce")
+                if b <= 500:
+                    opts.update(is_mobile=True, has_touch=True, device_scale_factor=2)
+                cx = br.new_context(**opts)
+                cx.add_init_script("localStorage.setItem('aiw_onboarded','1')")
+                sent = []
+
+                def page(view, role="admin"):
+                    p = cx.new_page()
+                    get = base.answers([base.PROJ])
+
+                    def route(r):
+                        path = r.request.url.split(root)[-1].split("?")[0]
+                        if path == "/api/me":
+                            me = json.loads(json.dumps(base.ADMIN))
+                            me["user"]["role"] = role
+                            me["firm"] = {"on": True, "env": "AIWERKSTATT_FIRM", "features": []}
+                            return r.fulfill(status=200, content_type="application/json", body=json.dumps(me))
+                        if path == "/api/firm":
+                            return r.fulfill(status=200, content_type="application/json", body=json.dumps(view))
+                        if path.startswith("/api/firm/services/") and r.request.method == "POST":
+                            body = json.loads(r.request.post_data or "{}")
+                            sent.append((path, body))
+                            if body.get("pin") != "123456":
+                                return r.fulfill(status=403, content_type="application/json", body=json.dumps({"error": "Wrong PIN."}))
+                            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "changed": True, "service": SERVICES[2]}))
+                        if path.startswith("/api/threads/") and path.endswith("/live"):
+                            first = "offset=0" in r.request.url
+                            return r.fulfill(status=200, content_type="application/json",
+                                             body=json.dumps(LIVE if first else dict(LIVE, entries=[])))
+                        st, data = get(path)
+                        r.fulfill(status=st, content_type="application/json", body=json.dumps(data))
+                    p.route("**/api/**", route)
+                    return p
+
+                def shot(p, name):
+                    p.wait_for_timeout(700)
+                    p.evaluate("document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getTiming().iterations !== Infinity) a.finish() } catch (e) {} })")
+                    p.wait_for_timeout(100)
+                    p.screenshot(path=os.path.join(a.out, "%s-%d-%s.png" % (name, b, farbe)), full_page=name.startswith("01"))
+                    txt = p.inner_text("body")
+                    for bad in ("Failed to fetch", "HTTP ", "undefined", "NaN", "[object", '{"', "firm-worker",
+                                "firm-events", "demo-watch", "thread_id"):
+                        if bad in txt:
+                            problems.append("%s %d %s: raw text %r" % (name, b, farbe, bad))
+                    key = re.search(r"\b(?:company|nav|firm|err|app)\.[a-z][A-Za-z]+", txt)
+                    if key:
+                        problems.append("%s %d %s: raw catalog key %r" % (name, b, farbe, key.group(0)))
+                    for f in layout_check.measure(p, b, eng_name, farbe):
+                        f["element"] = "%s: %s" % (name, f.get("element", ""))
+                        findings.append(f)
+
+                def edges(p, selector):
+                    return p.evaluate("(s) => [...document.querySelectorAll(s)].map(e => { const r = e.getBoundingClientRect(); return {top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height)} })", selector)
+
+                def same_row_flush(label, p, selector):
+                    rows = {}
+                    for e in edges(p, selector):
+                        rows.setdefault(e["top"] // 8, []).append(e)
+                    for r in rows.values():
+                        if len(r) > 1 and max(x["bottom"] for x in r) - min(x["bottom"] for x in r) > 1:
+                            problems.append("%s %d %s: bottom edges of one row differ (%r)" % (label, b, farbe, r))
+
+                # 1. the org chart
+                p = page(firm())
+                p.goto(root + "/#/company")
+                p.wait_for_selector("[data-node=build]")
+                p.wait_for_selector("[data-node=services] [data-service]")
+                for sel in ("[data-node=chief]", "[data-node=build]", "[data-node=review]", "[data-node=services]"):
+                    if not p.locator(sel).count():
+                        problems.append("org chart %d %s: %s missing" % (b, farbe, sel))
+                if p.locator("[data-tile=busy]").count() != 3 or p.locator("[data-tile=idle]").count() != 2:
+                    problems.append("org chart %d %s: tile counts (busy %d, idle %d)" % (b, farbe, p.locator("[data-tile=busy]").count(), p.locator("[data-tile=idle]").count()))
+                same_row_flush("departments", p, ".orgrow > .orgcard")
+                same_row_flush("services", p, ".orgsvc")
+                same_row_flush("tiles", p, "[data-node=build] .orgtile")
+                if b >= 720:
+                    tops = {e["top"] for e in edges(p, ".orgrow > .orgcard")}
+                    if len(tops) != 1:
+                        problems.append("org chart %d %s: departments are not side by side" % (b, farbe))
+                else:
+                    small = [e for e in edges(p, "[data-node=services] .btn, [data-tile=busy]") if e["h"] < 44]
+                    if small:
+                        problems.append("org chart %d %s: tap targets under 44 px %r" % (b, farbe, small))
+                shot(p, "01-company")
+
+                # 2. side sheet with the live feed of the running task
+                p.locator("[data-tile=busy]").first.click()
+                p.wait_for_selector("[data-sheet='11'] .livebox")
+                if "Reading src/cart.ts" not in p.inner_text("[data-sheet='11']"):
+                    problems.append("sheet %d %s: live feed not shown" % (b, farbe))
+                shot(p, "02-sheet")
+                p.keyboard.press("Escape")
+                p.wait_for_timeout(200)
+                if p.locator("[data-sheet]").count():
+                    problems.append("sheet %d %s: stays open after Escape" % (b, farbe))
+
+                # 3. kill switch: asks for the PIN, a wrong one is explained, the right one goes through
+                p.locator("[data-service=demo-watch] .btn").click()
+                p.wait_for_selector("form[role=dialog]")
+                shot(p, "03-kill-dialog")
+                p.fill("form[role=dialog] input", "999999")
+                p.locator("form[role=dialog] button[type=submit]").click()
+                p.wait_for_selector("form[role=dialog] [role=alert]")
+                if "PIN" not in p.inner_text("form[role=dialog] [role=alert]"):
+                    problems.append("kill %d %s: wrong PIN not explained" % (b, farbe))
+                p.fill("form[role=dialog] input", "123456")
+                p.locator("form[role=dialog] button[type=submit]").click()
+                p.wait_for_function("document.querySelectorAll('form[role=dialog]').length === 0")
+                if not any(x[0] == "/api/firm/services/demo-watch/off" and x[1].get("pin") == "123456" for x in sent):
+                    problems.append("kill %d %s: request not sent (%r)" % (b, farbe, sent))
+                p.close()
+
+                # 4. German
+                p = page(firm())
+                p.goto(root + "/#/company")
+                p.wait_for_selector("[data-node=build]")
+                p.select_option("select.langsel", "de")
+                p.wait_for_selector("text=Wachen")
+                shot(p, "04-company-de")
+                p.evaluate("localStorage.setItem('aiw_lang', 'en')")      # the choice is remembered: back to English for the rest
+                p.close()
+
+                # 5. member: the same chart, no emergency buttons
+                p = page(firm(control=False), role="member")
+                p.goto(root + "/#/company")
+                p.wait_for_selector("[data-node=services] [data-service]")
+                if p.locator("[data-service] .btn").count():
+                    problems.append("member %d %s: emergency button shown" % (b, farbe))
+                shot(p, "05-member")
+                p.close()
+
+                # 6. guest: no content
+                p = page(firm(content=False), role="guest")
+                p.goto(root + "/#/company")
+                p.wait_for_selector("[data-view=company] >> text=company details")
+                if p.locator("[data-node]").count():
+                    problems.append("guest %d %s: chart drawn" % (b, farbe))
+                shot(p, "06-guest")
+                p.close()
+
+                # 7. pool without a limit: only busy tiles, an empty Review card is still a card
+                p = page(firm(limited=False))
+                p.goto(root + "/#/company")
+                p.wait_for_selector("[data-node=review]")
+                if p.locator("[data-tile=idle]").count():
+                    problems.append("unlimited %d %s: idle tiles drawn" % (b, farbe))
+                same_row_flush("departments", p, ".orgrow > .orgcard")
+                shot(p, "07-unlimited")
+                p.close()
+                cx.close()
+                br.close()
+    srv.shutdown()
+    data = layout_check.report(findings, [], widths, ["light" if s == "hell" else "dark" for s in schemes],
+                               sorted(browsers), "company view (fixture)")
+    layout_check.write(data, a.out)
+    print(data["line"])
+    print("PROBLEMS:", problems or "none")
+    return 1 if problems or data["open"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

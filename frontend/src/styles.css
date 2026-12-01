@@ -398,3 +398,57 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
 .firmtitle { margin: 0; font-size: 1.3rem; }
 .langsel { font: inherit; font-size: .78rem; font-weight: 600; color: var(--text); background: var(--bg); appearance: auto; }
 .btn.linkbtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* ---- company view (#/company): org chart ---- */
+.orgpage { gap: 1rem; }
+.orgtop { flex-wrap: wrap; }
+.orgtree { display: flex; flex-direction: column; gap: 0; }
+.orgcard { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+.orghead { align-items: flex-start; flex-wrap: wrap; }
+.orgname { margin: 0; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; min-width: 0; }
+h4.orgname { font-size: .98rem; }
+.orgnote { margin: 0; font-size: .85rem; }
+.orgempty, .orgmore { margin: 0; font-size: .85rem; }
+.orgchief { max-width: 34rem; width: 100%; margin: 0 auto; }
+.orgfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; margin: 0; }
+.orgfacts > div { min-width: 0; }
+.orgfacts dt { font-size: .72rem; }
+.orgfacts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+/* trunk between two levels: only on a wide screen, where the cards sit side by side */
+.orgtrunk { display: none; }
+.orgrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; align-items: stretch; }
+.orgtiles { display: flex; flex-wrap: wrap; gap: .6rem; }
+.orgtile {
+  flex: 1 1 8.5rem; min-width: 0; min-height: 4.6rem; display: flex; flex-direction: column; justify-content: center; gap: .15rem;
+  padding: .55rem .7rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  font: inherit; text-align: left;
+}
+button.orgtile { cursor: pointer; }
+button.orgtile:hover { border-color: var(--accent); }
+button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.orgtile.busy { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.orgtile.idle { align-items: center; border-style: dashed; background: transparent; }
+.orgtile-title { font-weight: 700; font-size: .85rem; overflow-wrap: anywhere; }
+.orgtile-meta { font-size: .72rem; overflow-wrap: anywhere; }
+.orgwatch { margin-top: 1rem; display: flex; flex-direction: column; gap: .7rem; }
+.orgtree > .orgchief + .orgtrunk + .orgrow, .orgtree > .orgrow + .orgtrunk + .orgwatch { margin-top: 0; }
+.orgsvcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: stretch; }
+.orgsvc { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.orgrun { margin: 0; font-size: .8rem; color: var(--muted); }
+.orgdetail { margin: 0; font-size: .8rem; color: var(--ink-bad); overflow-wrap: anywhere; }
+.orgactions { margin-top: auto; padding-top: .2rem; }
+.orgactions .btn { width: 100%; }
+@media (min-width: 720px) {
+  .orgrow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orgsvcs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orgsvcs > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .orgtrunk { display: block; width: 2px; height: 1.4rem; margin: 0 auto; background: var(--border); }
+  .orgrow, .orgwatch { margin-top: 0; }
+  .orgactions .btn { width: auto; }
+}
+/* side sheet: from the right on a wide screen, the whole screen on a phone */
+.sheetscrim { place-items: stretch end; padding: 0; }
+.sheet { width: min(640px, 100%); height: 100dvh; max-height: 100dvh; border-radius: 0; overflow: auto; padding: 1rem; gap: .8rem; align-content: start; }
+.sheet .live { margin: 0; }
+.sheethead { align-items: flex-start; }
+@media (max-width: 560px) { .sheet { width: 100%; } }

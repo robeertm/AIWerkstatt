@@ -1,0 +1,118 @@
+"""Access matrix of every company route (/api/firm*): who may call what, with the switch on and off.
+
+Run: cd backend && python3 -m unittest tests.test_access_matrix
+
+The routes are read from the Flask URL map, so a route added by a later entry is covered the moment it exists: it
+must answer 404 while the master switch is off, 401 to an anonymous caller, never 2xx to a member on a write, and
+never 2xx to a token profile that is not on the explicit allow list below.
+"""
+import os
+import unittest
+from unittest import mock
+
+from tests.test_firm_core import FreshStore  # noqa: E402  (sets up the temporary data dirs)
+
+PIN = "482916"
+# Routes a coordinator token may read (everything else under /api/firm is sign-in only) and the routes a signed-in member may read.
+COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get"}
+MEMBER_READS = {"firm_view_get"}
+
+
+class Matrix(FreshStore):
+    @classmethod
+    def setUpClass(cls):
+        global wk, appstore
+        try:
+            import app as wk
+            import store as appstore
+        except ModuleNotFoundError as e:   # pragma: no cover - CI installs Flask
+            raise unittest.SkipTest("web dependencies not installed: %s" % e)
+        for name, role in (("mx-admin", "admin"), ("mx-member", "member")):
+            if not appstore.get_user(name):
+                appstore.add_user(name, PIN, role=role)
+        cls.clients = {}
+        for who in ("admin", "member"):
+            c = wk.app.test_client()
+            with c.session_transaction() as s:
+                s["user"] = "mx-" + who
+            cls.clients[who] = c
+        cls.clients["anon"] = wk.app.test_client()
+        existing = {t["name"] for t in appstore.api_token_list()}
+        cls.tokens = {}
+        for profile in sorted(wk.API_ENDPOINTS) + ["restricted"]:
+            name = "mx-" + profile
+            if name in existing:
+                appstore.api_token_delete(name)
+            if profile == "app":
+                continue          # bound to a project and an instance: it never reaches a company route, checked by the allow list
+            cls.tokens[profile] = appstore.api_token_create(name, profile)
+
+    def routes(self):
+        out = []
+        for rule in wk.app.url_map.iter_rules():
+            if rule.rule == "/api/firm" or rule.rule.startswith("/api/firm/"):
+                url = rule.rule
+                for arg in rule.arguments:
+                    url = url.replace("<%s>" % arg, "x")
+                    url = url.replace("<int:%s>" % arg, "1")
+                for m in rule.methods - {"HEAD", "OPTIONS"}:
+                    out.append((m, url, rule.endpoint))
+        return sorted(out)
+
+    def call(self, who, method, url, token=None):
+        c = self.clients.get(who) or self.clients["anon"]
+        h = {"Authorization": "Bearer " + token} if token else {}
+        return getattr(c, method.lower())(url, json={}, headers=h)
+
+    def test_routes_exist(self):
+        eps = {e for _, _, e in self.routes()}
+        self.assertTrue({"firm_view_get", "firm_register_list", "firm_events_list", "firm_service_off"} <= eps, eps)
+        self.assertGreaterEqual(len(self.routes()), 8)
+
+    def test_master_switch_off_everything_is_404(self):
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM": "off"}):
+            for method, url, ep in self.routes():
+                for who in ("admin", "member", "anon"):
+                    self.assertEqual(self.call(who, method, url).status_code, 404, (who, method, url))
+                for profile, tok in self.tokens.items():
+                    self.assertEqual(self.call("anon", method, url, tok).status_code, 404, (profile, method, url))
+
+    def test_anonymous_is_never_let_in(self):
+        for method, url, ep in self.routes():
+            self.assertEqual(self.call("anon", method, url).status_code, 401, (method, url))
+
+    def test_member_reads_only_what_is_listed_and_never_writes(self):
+        for method, url, ep in self.routes():
+            code = self.call("member", method, url).status_code
+            if method == "GET" and ep in MEMBER_READS:
+                self.assertEqual(code, 200, (method, url))
+            else:
+                self.assertEqual(code, 403, (method, url, code))
+
+    def test_tokens_only_reach_the_allow_list_and_never_write(self):
+        for method, url, ep in self.routes():
+            for profile, tok in self.tokens.items():
+                code = self.call("anon", method, url, tok).status_code
+                if profile == "coordinator" and method == "GET" and ep in COORDINATOR_READS:
+                    self.assertEqual(code, 200, (profile, method, url))
+                else:
+                    self.assertIn(code, (401, 403), (profile, method, url, code))
+
+    def test_admin_session_is_the_only_writer(self):
+        # a write with no body is refused for a reason of its own (400/403/404/409) but never as "unauthorised"
+        for method, url, ep in self.routes():
+            if method == "GET":
+                continue
+            self.assertNotIn(self.call("admin", method, url).status_code, (401,), (method, url))
+
+    def test_coordinator_allow_list_is_exactly_the_documented_one(self):
+        listed = {e for e in wk.API_ENDPOINTS["coordinator"] if e.startswith("firm_")}
+        self.assertEqual(listed, COORDINATOR_READS)
+        self.assertFalse({e for e in wk.API_WRITES["coordinator"] if e.startswith("firm_")})
+        for profile, eps in wk.API_ENDPOINTS.items():
+            if profile != "coordinator":
+                self.assertFalse({e for e in eps if e.startswith("firm_")}, profile)
+
+
+if __name__ == "__main__":
+    unittest.main()

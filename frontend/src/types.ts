@@ -2,6 +2,21 @@ export type User = { name: string; role: 'admin' | 'member'; emoji: string; must
 // `label_key` names the catalog entry (`firm.feature.<key>`) with the area's title.
 export type FirmFeature = { key: string; title: string; purpose: string; label_key: string; env: string; enabled: boolean }
 export type FirmState = { on: boolean; env: string; features: FirmFeature[] }
+// Company view (GET /api/firm, docs/firm-view.md)
+export type FirmTile =
+  | { state: 'idle' }
+  | { state: 'busy'; thread_id: number; title: string | null; project: string | null; model: string | null; started_at: string | null }
+export type FirmDepartment = { id: 'build' | 'review'; reports_to: string; total: number | null; busy: number; idle: number | null; tiles: FirmTile[]; more: number }
+export type FirmService = {
+  name: string; title: string; purpose: string; state: string; last_run: string | null; next_run: string | null
+  stale: boolean; off: boolean; detail: string; reports_to: string
+}
+export type FirmChief = { state: string; mode: string | null; model: string | null; last_run: string | null; open_questions: number }
+export type FirmView = {
+  format: string; content: boolean; can_control: boolean; chief: FirmChief
+  departments: FirmDepartment[]; services: FirmService[]; pool: { max: number | null; active: number | null; waiting: number }
+}
+
 export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
   | { logged_in: true; user: User; firm?: FirmState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)

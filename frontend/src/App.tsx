@@ -12,6 +12,7 @@ import { Gallery } from './views/Gallery'
 import { ProjectView } from './views/ProjectView'
 import { ThreadView } from './views/ThreadView'
 import { FirmPlaceholder } from './views/FirmPlaceholder'
+import { Company } from './views/Company'
 import { ProvidersModal } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
 import { AdminUsersModal, ChangePin } from './dialogs/Account'
@@ -59,7 +60,8 @@ export default function App() {
       {route.page === 'gallery' && <Gallery isAdmin={isAdmin} onOpen={(id) => go({ page: 'project', id })} onOpenThread={openThread} />}
       {route.page === 'project' && <ProjectView id={route.id} isAdmin={isAdmin} onBack={toGallery} onOpenThread={openThread} />}
       {route.page === 'thread' && <ThreadView tid={route.tid} accent={THREAD_ACCENT} isAdmin={isAdmin} onBack={toGallery} />}
-      {route.page === 'firm' && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area === 'company' && route.sub.length === 0 && <Company />}
+      {route.page === 'firm' && !(route.area === 'company' && route.sub.length === 0) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (

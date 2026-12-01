@@ -17,8 +17,8 @@ in the company blueprint ([firm-blueprint.md](firm-blueprint.md)). `GET /api/me`
 for a signed-in user (the switch state of the company core, see [firm-core.md](firm-core.md)); the page reads `firm.on`.
 
 - **Off** (default): the app looks and behaves as before. No navigation is drawn and a firm hash shows the project gallery.
-- **On**: a navigation appears and the firm routes open. Until an area has its own entry in the plan it shows a short
-  "being built" page.
+- **On**: a navigation appears and the firm routes open. `#/company` is the org chart ([firm-view.md](firm-view.md)); until
+  another area has its own entry in the plan it shows a short "being built" page.
 
 ## One navigation per width
 

@@ -123,6 +123,12 @@ export const installUpdate = async (when: 'now' | 'after_tasks' = 'now'):
 export const cancelUpdate = () => req('/api/update/install', 'DELETE').then(j<{ ok: boolean }>)
 export const getUpdateStatus = () => fetch('/api/update/status').then(j<import('./types').UpdateGuard>)
 
+// company view
+export const getFirm = () => fetch('/api/firm').then(j<import('./types').FirmView>)
+/** Kill switch of one background service; needs the admin's own PIN again (fresh confirmation). */
+export const setServiceOff = (name: string, off: boolean, pin: string) =>
+  req(`/api/firm/services/${encodeURIComponent(name)}/${off ? 'off' : 'on'}`, 'POST', { pin }).then(j<{ ok: boolean; changed: boolean; service: import('./types').FirmService }>)
+
 // github account (for publishing)
 export const getGithub = () => fetch('/api/github').then(j<GithubStatus>)
 export const connectGithub = (token: string) => req('/api/github', 'POST', { token }).then(j<{ ok: boolean; login: string }>)
