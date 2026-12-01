@@ -73,7 +73,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   path for the state. A coordinator token reads and proposes, an admin approves (proposals apply through the same rules).
   The new `firm-book-deadlines` job of the `firm` worker bundles overdue requests into **one** event per round and never
   repeats one inside the reminder pause. API under `/api/firm/decisions`, `/api/firm/requests`, `/api/firm/proposals`;
-  views `#/company/decisions` and `#/company/requests`. See `docs/firm-book.md`.
+  views `#/company/decisions` and `#/company/requests` in English and German. See `docs/firm-book.md`.
 - `AIWERKSTATT_BACKGROUND=off` lets `import app` start without background threads (tests that only need the routes).
 - **The interface speaks English and German.** Every user-facing text moved from the code into catalogs
   (`frontend/src/i18n/en.json`, `de.json`) with placeholders, plural forms and `Intl` numbers, dates and "ago" times. The
