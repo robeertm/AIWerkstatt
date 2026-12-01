@@ -37,7 +37,7 @@ import review_runner
 import update_guard
 import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, events as firm_events, register as firm_register,
-                  switches as firm_switches)
+                  switches as firm_switches, update_watch as firm_watch)
 import quota_source
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
@@ -92,6 +92,8 @@ API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_job
                                  "review_step_log", "review_finding", "review_cancel", "review_flow_view"}
 # company core (docs/firm-core.md): a coordinator reads the service register and the event feed; nothing else
 API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list"}
+# update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
+API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get"}
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
               "reporter": frozenset({"thread_create", "thread_comment"}),
               "chain": frozenset({"thread_create", "thread_comment"}),
@@ -1731,6 +1733,104 @@ def firm_prices_delete():
     d = request.get_json(force=True, silent=True) or {}
     firm_accounts.delete_price(str(d.get("model") or ""), current_user()["name"])
     return jsonify(prices=firm_accounts.prices())
+
+
+# ---------- update watch (docs/update-watch.md) ----------
+# The web app only reads and writes the watch tables; Docker and the registries are touched by the firm worker alone.
+
+def _watch_call(fn, *a):
+    try:
+        return fn(*a), None
+    except firm_watch.WatchError as e:
+        return None, (jsonify(error=str(e)), 400)
+
+
+@app.get("/api/firm/update-watch")
+@_firm_gate("update_watch")
+@_firm_reader
+def firm_update_watch_get():
+    off = firm_register.is_off(firm_watch.NAME)
+    return jsonify(items=firm_watch.view(), runs=firm_watch.runs(20), projects=firm_watch.projects(),
+                   registries=firm_watch.registries_view(), kill_switch=off,
+                   own={"version": config.VERSION, "managed_by": "updater"},
+                   defaults={"maturity_days": firm_watch.maturity_days_default(),
+                             "window": firm_watch.window_default(), "check_hours": firm_watch.check_interval_s() / 3600,
+                             "settle_s": firm_watch.settle_s()})
+
+
+@app.patch("/api/firm/update-watch/items/<iid>")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_item(iid):
+    d = request.get_json(force=True, silent=True)
+    it, err = _watch_call(firm_watch.set_item, iid, d, current_user()["name"])
+    if err:
+        return err if firm_watch.get_item(iid) else (jsonify(error="unknown item"), 404)
+    return jsonify(ok=True, item=next((x for x in firm_watch.view() if x["id"] == it["id"]), None))
+
+
+@app.post("/api/firm/update-watch/check")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_check():
+    d = request.get_json(force=True, silent=True) or {}
+    iid = d.get("item") if isinstance(d.get("item"), str) else None
+    n = firm_watch.request_check(iid)
+    if iid and not n:
+        return jsonify(error="unknown item"), 404
+    return jsonify(ok=True, requested=n)
+
+
+@app.post("/api/firm/update-watch/projects")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_project_add():
+    d = request.get_json(force=True, silent=True) or {}
+    p, err = _watch_call(firm_watch.add_project, d.get("project"), current_user()["name"],
+                         os.environ.get("AIWERKSTATT_COMPOSE_PROJECT", "").strip() or "aiwerkstatt")
+    if err:
+        return err
+    return jsonify(ok=True, project=p, projects=firm_watch.projects())
+
+
+@app.delete("/api/firm/update-watch/projects/<name>")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_project_remove(name):
+    if not firm_watch.remove_project(name, current_user()["name"]):
+        return jsonify(error="unknown project"), 404
+    return jsonify(ok=True, projects=firm_watch.projects())
+
+
+@app.put("/api/firm/update-watch/registries/<host>/secret")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_registry_put(host):
+    """Optional read credential for one registry. Write-only: no route ever returns the token."""
+    h, err = _watch_call(firm_watch.check_registry_host, host)
+    if err:
+        return err
+    d = request.get_json(force=True, silent=True) or {}
+    user, tok = d.get("username"), d.get("token")
+    if not isinstance(user, str) or not 0 < len(user.strip()) <= 200 or any(ord(c) < 32 for c in user):
+        return jsonify(error="Please enter the user name of the read token."), 400
+    if not isinstance(tok, str) or not 8 <= len(tok.strip()) <= 4096 or any(ord(c) < 32 for c in tok.strip()):
+        return jsonify(error="That doesn't look like a valid token."), 400
+    store.set_secret(firm_watch.SECRET_PREFIX + h, json.dumps({"username": user.strip(), "token": tok.strip()}))
+    firm_watch._audit(current_user()["name"], "update_watch.registry.secret", h, "set")   # never the value
+    return jsonify(ok=True, registries=firm_watch.registries_view())
+
+
+@app.delete("/api/firm/update-watch/registries/<host>/secret")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_registry_delete(host):
+    h, err = _watch_call(firm_watch.check_registry_host, host)
+    if err:
+        return err
+    store.delete_secret(firm_watch.SECRET_PREFIX + h)
+    firm_watch._audit(current_user()["name"], "update_watch.registry.secret", h, "removed")
+    return jsonify(ok=True, registries=firm_watch.registries_view())
 
 
 # ---------- static SPA ----------

@@ -79,6 +79,7 @@ services:
       AIWERKSTATT_FIRM_REGISTER: ${AIWERKSTATT_FIRM_REGISTER:-on}
       AIWERKSTATT_FIRM_AUDIT: ${AIWERKSTATT_FIRM_AUDIT:-on}
       AIWERKSTATT_FIRM_ACCOUNTS: ${AIWERKSTATT_FIRM_ACCOUNTS:-on}
+      AIWERKSTATT_FIRM_UPDATE_WATCH: ${AIWERKSTATT_FIRM_UPDATE_WATCH:-on}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -97,9 +98,10 @@ services:
     networks:
       - internal
 
-  # Company worker: schedulers of the company core (register heartbeat, event retention).
+  # Company worker: schedulers of the company core (register heartbeat, event retention, update watch).
   # Same image as web, its own entry point. Shares only the data volume (SQLite in WAL mode,
-  # both processes wait for each other's short write locks). No Docker access, no port.
+  # both processes wait for each other's short write locks). No port, no socket: Docker only through
+  # the same proxy as web, used by the update watch alone (docs/update-watch.md).
   # While AIWERKSTATT_FIRM=off it only refreshes its heartbeat file and never opens the database.
   firm:
     build:
@@ -116,8 +118,18 @@ services:
       AIWERKSTATT_FIRM_REGISTER: ${AIWERKSTATT_FIRM_REGISTER:-on}
       AIWERKSTATT_FIRM_AUDIT: ${AIWERKSTATT_FIRM_AUDIT:-on}
       AIWERKSTATT_FIRM_ACCOUNTS: ${AIWERKSTATT_FIRM_ACCOUNTS:-on}
+      AIWERKSTATT_FIRM_UPDATE_WATCH: ${AIWERKSTATT_FIRM_UPDATE_WATCH:-on}
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
+      # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.
+      DOCKER_HOST: tcp://dockerproxy:2375
+      AIWERKSTATT_UPDATE_WATCH_MATURITY_DAYS: ${AIWERKSTATT_UPDATE_WATCH_MATURITY_DAYS:-3}
+      AIWERKSTATT_UPDATE_WATCH_WINDOW: ${AIWERKSTATT_UPDATE_WATCH_WINDOW:-02:00-06:00}
+      AIWERKSTATT_UPDATE_WATCH_CHECK_H: ${AIWERKSTATT_UPDATE_WATCH_CHECK_H:-6}
+      AIWERKSTATT_UPDATE_WATCH_SETTLE_S: ${AIWERKSTATT_UPDATE_WATCH_SETTLE_S:-600}
+      AIWERKSTATT_UPDATE_WATCH_INSECURE: ${AIWERKSTATT_UPDATE_WATCH_INSECURE:-}
+      # Local time zone of the maintenance window (a zone name, or a POSIX string such as CET-1CEST,M3.5.0,M10.5.0/3).
+      TZ: ${TZ:-UTC}
     volumes:
       - data:/data
     # The image's own check probes the web port; the worker has none and checks its heartbeat file.
@@ -129,6 +141,7 @@ services:
       retries: 3
     depends_on:
       - web
+      - dockerproxy
     networks:
       - internal
 
@@ -165,6 +178,14 @@ services:
   # rebuilds and recreates the web container from a fresh `git pull`. It reaches
   # Docker only through the proxy (no raw socket). The project directory is
   # mounted so it can pull source and run compose. See docs/security.md.
+  # It is also the fixed executor of the update watch (scripts/watch-apply.sh). To let the
+  # watch apply updates of another compose project, mount that project folder READ-ONLY at
+  # its host path in docker-compose.override.yml, e.g.
+  #   services:
+  #     updater:
+  #       volumes:
+  #         - /srv/stacks/media:/srv/stacks/media:ro
+  # (docs/update-watch.md). Without such a mount the watch only observes.
   updater:
     build:
       context: ./updater
