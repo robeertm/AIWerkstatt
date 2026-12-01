@@ -75,6 +75,11 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | Project book | Per-project status API for a site map | private | feeds one site's dashboard; see `docs/architecture.md` for the public pool API |
 | Overlap guard | At most one open task per issue / duplicate protection | gap (needs an issue watcher) | meaningless without the issue intake, which is private |
 
+## Public first
+
+Company features (Chief agent, company view, knowledge, plans, issue and update watch) are designed and built in this public
+product first; no private code is extracted. The plan and decisions are in [firm-blueprint.md](firm-blueprint.md).
+
 ## Deliberately private
 
 Mac bridge and its waiting list, notification gateway (messaging agent), claim book and decision register, issue watcher

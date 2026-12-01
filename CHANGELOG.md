@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Blueprint for company features (`docs/firm-blueprint.md`) with the decisions taken, a roadmap section in the README and a "Public first" note in the parity inventory. Documentation only.
+
 ## 0.54.1 — 2026-11-30
 
 ### Fixed

@@ -342,6 +342,13 @@ advertises: declared files and signatures, checksums, updater manifest, containe
 a download page. Gaps are waited out, healed through declared ways, and only then reported through an operator hook. See
 [docs/release-check.md](docs/release-check.md).
 
+## 🗺 Roadmap: company features
+
+AIWerkstatt is growing from a workshop into a self-hosted AI company: a Chief agent, Build and Review departments,
+watchers, shared knowledge and a night report, all behind switches with safe defaults (observer first). The blueprint with
+milestones, data model, rights and decisions is in [docs/firm-blueprint.md](docs/firm-blueprint.md). Nothing described there
+is released yet.
+
 ## 💬 Feedback
 
 Bug reports and feature ideas are very welcome — please [open an issue](https://github.com/robeertm/AIWerkstatt/issues).
