@@ -331,8 +331,10 @@ version does not answer. It refuses while agent runs work. See [updater.md](upda
 - The updater reaches Docker **only through the same hardened proxy** as the web
   app (`DOCKER_HOST=tcp://dockerproxy:2375`) — it never mounts the raw socket.
 - It mounts the **project directory** (the compose file and the source) so it can
-  swap the source and run compose. That directory is your own install folder; `.env`
-  and `data/` in it are never moved or replaced.
+  swap the source and run compose. That directory is your own install folder; `.env`,
+  `docker-compose.override.yml` and `data/` in it are never moved or replaced. It never
+  recreates `dockerproxy` or itself; compose changes to those two are applied by the next
+  `docker compose up -d` from the host.
 - It runs the classic builder (`DOCKER_BUILDKIT=0`) for proxy compatibility.
 - It is admin-only (the endpoint requires an admin) and only ever runs that one
   fixed script.

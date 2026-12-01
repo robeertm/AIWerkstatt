@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -23,13 +24,147 @@ GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.inva
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid",
                GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
 
-FAKE_DOCKER = """#!/bin/sh
-echo "$@" >> "$FAKE_LOG"
-case "$*" in
-  *build*) if [ -f "$UPDATE_PROJECT/BROKEN" ]; then echo "build failed" >&2; exit 1; fi ;;
-esac
-exit 0
+# A fake `docker` that really reads compose files: services (with profiles), merged overrides, a config hash per
+# service and the set of running service containers (FAKE_STATE), so the tests see which services an update creates,
+# recreates or removes. A service without image/build after merging, or a file with the word INVALID, is invalid.
+FAKE_DOCKER = r"""#!/usr/bin/env python3
+import hashlib, json, os, re, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write(" ".join(args) + "\n")
+proj = os.environ["UPDATE_PROJECT"]
+state_p = os.environ["FAKE_STATE"]
+
+def load():
+    try:
+        return json.load(open(state_p))
+    except Exception:
+        return {}
+
+def save(st):
+    json.dump(st, open(state_p, "w"))
+
+def parse(path):
+    svcs, in_svc, cur = {}, False, None
+    for line in open(path):
+        if re.match(r"^\S", line):
+            in_svc, cur = line.startswith("services:"), None
+            continue
+        if not in_svc:
+            continue
+        m = re.match(r"^  ([A-Za-z0-9_.-]+):\s*$", line)
+        if m:
+            cur = m.group(1)
+            svcs.setdefault(cur, {"text": "", "profiles": False})
+            continue
+        if cur:
+            svcs[cur]["text"] += line
+            if re.match(r"^    profiles:", line):
+                svcs[cur]["profiles"] = True
+    return svcs
+
+def model(files, profiles):
+    m = {}
+    for f in files:
+        for n, d in parse(f).items():
+            if n in m:
+                m[n]["text"] += d["text"]
+                m[n]["profiles"] = m[n]["profiles"] or d["profiles"]
+            else:
+                m[n] = dict(d)
+    return {n: d for n, d in m.items() if not d["profiles"] or profiles}
+
+def problems(files):
+    if any("INVALID" in open(f).read() for f in files):
+        return "INVALID marker"
+    for n, d in model(files, ["all"]).items():
+        if "image:" not in d["text"] and "build:" not in d["text"]:
+            return "service %s has neither an image nor a build context" % n
+    return ""
+
+def h(d):
+    return hashlib.sha256(d["text"].encode()).hexdigest()
+
+if args[0] == "compose":
+    a, files, profiles = args[1:], [], []
+    while a and a[0].startswith("-"):
+        if a[0] == "-f":
+            files.append(a[1]); a = a[2:]
+        elif a[0] in ("--project-directory", "--profile"):
+            if a[0] == "--profile":
+                profiles.append(a[1])
+            a = a[2:]
+        else:
+            a = a[1:]
+    if not files:
+        files = [os.path.join(proj, "docker-compose.yml")] + [
+            os.path.join(proj, o) for o in ("docker-compose.override.yml",) if os.path.exists(os.path.join(proj, o))]
+    sub, rest = a[0], a[1:]
+    if sub == "config":
+        err = problems(files)
+        if err:
+            print(err, file=sys.stderr); sys.exit(1)
+        m = model(files, profiles)
+        if "--services" in rest:
+            print("\n".join(sorted(m)))
+        elif "--hash" in rest:
+            for n in rest[rest.index("--hash") + 1].split(","):
+                if n in m:
+                    print(n, h(m[n]))
+        sys.exit(0)
+    if sub == "build":
+        if os.path.exists(os.path.join(proj, "BROKEN")):
+            print("build failed", file=sys.stderr); sys.exit(1)
+        sys.exit(0)
+    svcs = [x for x in rest if not x.startswith("-")]
+    st = load()
+    if sub == "up":
+        m = model(files, profiles)
+        for n in svcs:
+            if n not in m:
+                print("no such service " + n, file=sys.stderr); sys.exit(1)
+            st[n] = h(m[n])
+        save(st); sys.exit(0)
+    if sub == "rm":
+        for n in svcs:
+            st.pop(n, None)
+        save(st); sys.exit(0)
+    if sub == "ps":
+        if svcs and svcs[-1] in st:
+            print("id-" + svcs[-1])
+        sys.exit(0)
+    sys.exit(0)
+if args[0] == "inspect":
+    fmt = args[args.index("-f") + 1]
+    print(load().get(args[-1][3:], "") if "config-hash" in fmt else "img")
+    sys.exit(0)
+if args[0] == "image":
+    print("img"); sys.exit(0)
+sys.exit(0)
 """
+
+# The compose file of the last public release (the current one: unchanged since then) is the starting point.
+BASE_COMPOSE = open(os.path.join(ROOT, "docker-compose.yml")).read()
+FIRM = ("  firm:\n    image: aiwerkstatt-web:latest\n    container_name: aiwerkstatt-firm\n    environment:\n"
+        "      AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}\n    volumes:\n      - data:/data\n")
+
+
+def compose_with_firm(base=BASE_COMPOSE):
+    """A later release: a new service, a new variable with a default in web, a changed mount."""
+    out = base.replace("\nservices:\n", "\nservices:\n" + FIRM, 1)
+    out = out.replace("      AIWERKSTATT_DATA: /data\n",
+                      "      AIWERKSTATT_DATA: /data\n      AIWERKSTATT_NEW_SETTING: ${AIWERKSTATT_NEW_SETTING:-on}\n", 1)
+    out = out.replace("      - vault:/vault\n", "      - vault:/vault\n      - knowledge:/knowledge\n", 1)
+    out = out.replace("\nvolumes:\n", "\nvolumes:\n  knowledge:\n    name: aiwerkstatt-knowledge\n", 1)
+    assert out != base and "firm:" in out and "AIWERKSTATT_NEW_SETTING" in out and "knowledge:/knowledge" in out and "aiwerkstatt-knowledge" in out
+    return out
+
+
+def compose_with_proxy_change(base=BASE_COMPOSE):
+    out = base.replace("    container_name: aiwerkstatt-dockerproxy\n",
+                       "    container_name: aiwerkstatt-dockerproxy\n    labels:\n      changed: \"1\"\n", 1)
+    assert out != base
+    return out
 
 
 def git(cwd, *a):
@@ -77,13 +212,29 @@ class Harness(unittest.TestCase):
         open(d, "w").write(FAKE_DOCKER)
         os.chmod(d, 0o755)
         self.log = os.path.join(self.t, "docker.log")
+        self.state = os.path.join(self.t, "containers.json")
         open(self.log, "w").close()
 
+    def start_stack(self, proj):
+        """The running install: its compose services are up (state as the fake docker sees it)."""
+        env = dict(os.environ, UPDATE_PROJECT=proj, FAKE_LOG=os.path.join(self.t, "setup.log"), FAKE_STATE=self.state)
+        svcs = subprocess.run([os.path.join(self.bin, "docker"), "compose", "config", "--services"], env=env, cwd=proj,
+                              check=True, capture_output=True, text=True).stdout.split()
+        subprocess.run([os.path.join(self.bin, "docker"), "compose", "up", "-d", "--no-deps", *svcs], env=env, cwd=proj,
+                       check=True)
+        self.initial = self.containers()
+
+    def containers(self):
+        try:
+            return json.load(open(self.state))
+        except (OSError, ValueError):
+            return {}
+
     # --- publisher side ---
-    def publish(self, version, broken=False, tag=True, promote=True, extra=None, drop=()):
+    def publish(self, version, broken=False, tag=True, promote=True, extra=None, drop=(), compose=BASE_COMPOSE):
         w = self.work
         open(os.path.join(w, "pyproject.toml"), "w").write(pyproject(version))
-        open(os.path.join(w, "docker-compose.yml"), "w").write("name: x\n")
+        open(os.path.join(w, "docker-compose.yml"), "w").write(compose)
         os.makedirs(os.path.join(w, "scripts"), exist_ok=True)
         open(os.path.join(w, "scripts", "self-update.sh"), "w").write("# v%s\n" % version)
         for name, text in (extra or {}).items():
@@ -129,7 +280,7 @@ class Harness(unittest.TestCase):
         cmd = {"ok": "echo '{\"version\": \"'$(sed -n 's/^version *= *\"\\(.*\\)\"/\\1/p' %s/pyproject.toml)'\"}'" % proj,
                "down": "false"}[health]
         env = dict(os.environ, UPDATE_PROJECT=proj, DOCKER_BIN=os.path.join(self.bin, "docker"),
-                   FAKE_LOG=self.log, HEALTH_CMD=cmd, HEALTH_TRIES="2", HEALTH_WAIT="0",
+                   FAKE_LOG=self.log, FAKE_STATE=self.state, HEALTH_CMD=cmd, HEALTH_TRIES="2", HEALTH_WAIT="0",
                    UPDATE_API="file://" + self.latest, UPDATE_DOWNLOAD_BASE="file://" + self.releases,
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
                    HOME=self.t, PATH=os.environ["PATH"])
@@ -138,6 +289,14 @@ class Harness(unittest.TestCase):
 
     def dockerlog(self):
         return open(self.log).read()
+
+    def changing_calls(self):
+        """docker calls that change something (reading the compose config is fine in a pre-check)."""
+        return [x for x in self.dockerlog().splitlines() if not re.search(r"\bconfig\b|^inspect|^image|\bps\b", x)]
+
+    @staticmethod
+    def up_line(log):
+        return "\n".join(x for x in log.splitlines() if " up -d " in x)
 
     def version(self, proj):
         return open(os.path.join(proj, "pyproject.toml")).read()
@@ -157,14 +316,125 @@ class Harness(unittest.TestCase):
         self.assertEqual(open(os.path.join(proj, ".env")).read(), "AIWERKSTATT_PORT=8095\n")
 
 
-class GitInstall(Harness):
+class ComposeChanges:
+    """Compose changes travel with the update, for both install kinds (mixed into the two classes below).
+
+    Starting point: the compose file of the last public release; the new release adds a service, a variable with a
+    default and a mount. Data, .env and the user's override stay; rollback removes what the new release added."""
+
+    def snap(self):
+        return snapshot(self.proj) if not os.path.isdir(os.path.join(self.proj, ".git")) else git(self.proj, "rev-parse", "HEAD")
+
+    def test_new_service_variable_and_mount_arrive_without_hand_work(self):
+        self.publish("1.1.0", compose=compose_with_firm())
+        r = self.upd()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        c = self.containers()
+        self.assertIn("firm", c)                                          # new container created
+        self.assertNotEqual(c["web"], self.initial["web"])                # web recreated with the new variable/mount
+        self.assertEqual(c["dockerproxy"], self.initial["dockerproxy"])   # never recreated from inside
+        self.assertEqual(c["updater"], self.initial["updater"])
+        up = self.up_line(self.dockerlog())
+        self.assertIn("firm", up)
+        self.assertNotIn("dockerproxy", up)
+        self.assertNotIn("updater", up)
+        self.assertNotIn("changed:", self.last_result(self.proj))
+        self.assert_data_kept(self.proj)
+
+    def test_failed_build_removes_the_new_service_and_restores_the_old_stack(self):
+        before = self.snap()
+        self.publish("1.1.0", compose=compose_with_firm(), broken=True)
+        r = self.upd()
+        self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
+        self.assertEqual(self.snap(), before)
+        self.assertNotIn("firm", self.containers())
+        self.assertEqual(open(os.path.join(self.proj, "docker-compose.yml")).read(), BASE_COMPOSE)
+        self.assert_data_kept(self.proj)
+
+    def test_silent_health_url_removes_the_new_service(self):
+        self.publish("1.1.0", compose=compose_with_firm())
+        r = self.upd(health="down")
+        self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
+        c = self.containers()
+        self.assertNotIn("firm", c)
+        self.assertEqual(c["web"], self.initial["web"])                   # old web config back
+        self.assert_data_kept(self.proj)
+
+    def test_invalid_new_compose_changes_nothing(self):
+        before = self.snap()
+        self.publish("1.1.0", compose=BASE_COMPOSE.replace("\nservices:\n", "\nservices:\n  broken:\n    restart: always\n", 1))
+        r = self.upd()
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("does not work with this install", r.stderr)
+        self.assertEqual(self.snap(), before)
+        self.assertNotIn(" build", self.dockerlog())
+        self.assertEqual(self.containers(), self.initial)
+
+    def test_user_override_is_kept_merged_and_checked(self):
+        ov = os.path.join(self.proj, "docker-compose.override.yml")
+        text = "services:\n  web:\n    environment:\n      MY_SETTING: \"1\"\n"
+        open(ov, "w").write(text)
+        self.publish("1.1.0", compose=compose_with_firm())
+        r = self.upd()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(open(ov).read(), text)
+        self.assertIn("-f %s" % ov, self.dockerlog())                    # the check ran with the override
+        self.assertIn("firm", self.containers())
+
+    def test_override_that_no_longer_fits_is_reported_and_nothing_changes(self):
+        self.publish("1.1.0", compose=compose_with_firm())
+        self.assertEqual(self.upd().returncode, 0)
+        open(os.path.join(self.proj, "docker-compose.override.yml"), "w").write(
+            "services:\n  firm:\n    environment:\n      MINE: \"1\"\n")
+        before = self.snap()
+        self.publish("1.2.0")                                             # the release drops firm
+        r = self.upd()
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("docker-compose.override.yml", r.stderr)
+        self.assertEqual(self.snap(), before)
+        self.assertIn("firm", self.containers())
+
+    def test_service_dropped_by_a_release_is_removed(self):
+        self.publish("1.1.0", compose=compose_with_firm())
+        self.assertEqual(self.upd().returncode, 0)
+        self.publish("1.2.0")
+        r = self.upd()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("firm", self.containers())
+        self.assertIn("web", self.containers())
+        self.assert_data_kept(self.proj)
+
+    def test_changed_proxy_is_reported_not_recreated(self):
+        self.publish("1.1.0", compose=compose_with_proxy_change())
+        r = self.upd()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.containers()["dockerproxy"], self.initial["dockerproxy"])
+        res = self.last_result(self.proj)
+        self.assertIn("changed: dockerproxy", res)
+        self.assertIn("docker compose up -d", res)
+
+    def test_compose_edited_in_place_is_refused(self):
+        p = os.path.join(self.proj, "docker-compose.yml")
+        open(p, "a").write("# my local edit\n")
+        before = self.snap()
+        self.publish("1.1.0", compose=compose_with_firm())
+        r = self.upd()
+        self.assertIn(r.returncode, (2, 8), r.stdout + r.stderr)
+        self.assertIn("docker-compose.override.yml", r.stderr)
+        self.assertEqual(self.snap(), before)
+        self.assertTrue(open(p).read().endswith("# my local edit\n"))
+        self.assertEqual(self.containers(), self.initial)
+
+
+class GitInstall(ComposeChanges, Harness):
     def setUp(self):
         super().setUp()
         self.proj = os.path.join(self.t, "project")   # the running install (git clone)
         git(self.t, "clone", "-q", self.origin, self.proj)
         with open(os.path.join(self.proj, ".git", "info", "exclude"), "a") as f:
-            f.write(".env\ndata/\n")
+            f.write(".env\ndata/\n.update/\ndocker-compose.override.yml\n")
         self.add_user_data(self.proj)
+        self.start_stack(self.proj)
 
     def head(self):
         return git(self.proj, "rev-parse", "HEAD")
@@ -178,7 +448,7 @@ class GitInstall(Harness):
         r = self.upd()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.head(), before)
-        self.assertEqual(self.dockerlog(), "")
+        self.assertEqual(self.changing_calls(), [])
         self.assertTrue(self.last_result(self.proj).startswith("0 "))
 
     def test_branch_head_without_release_is_not_taken(self):
@@ -188,7 +458,7 @@ class GitInstall(Harness):
         r = self.upd()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.head(), before)
-        self.assertEqual(self.dockerlog(), "")
+        self.assertEqual(self.changing_calls(), [])
 
     def test_tagged_but_not_promoted_is_not_taken(self):
         before = self.head()
@@ -203,14 +473,14 @@ class GitInstall(Harness):
         r = self.upd()
         self.assertEqual(r.returncode, 5, r.stderr)
         self.assertEqual(self.head(), before)
-        self.assertEqual(self.dockerlog(), "")
+        self.assertEqual(self.changing_calls(), [])
 
     def test_dirty_checkout_is_refused(self):
         self.publish("1.1.0")
         open(os.path.join(self.proj, "pyproject.toml"), "a").write("# local edit\n")
         r = self.upd()
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertEqual(self.dockerlog(), "")
+        self.assertEqual(self.changing_calls(), [])
 
     def test_diverged_checkout_is_refused(self):
         open(os.path.join(self.proj, "local.txt"), "w").write("x")
@@ -263,8 +533,9 @@ class GitInstall(Harness):
         self.assertEqual(git(self.proj, "rev-parse", "refs/aiwerkstatt/pre-update"), old)
         self.assertEqual(open(os.path.join(self.proj, ".git", "aiwerkstatt-update-previous")).read().strip(), old)
         log = self.dockerlog()
-        self.assertIn("build web agent-runner", log)
-        self.assertIn("up -d --no-deps web", log)   # only web is recreated
+        self.assertIn("compose --profile build-only build", log)
+        self.assertIn("up -d --no-deps web", log)
+        self.assertNotIn("dockerproxy", self.up_line(log))   # the updater's lifeline is never recreated
         self.assert_data_kept(self.proj)
         self.assertIn("updated 1.0.0 -> 1.1.0", self.last_result(self.proj))
 
@@ -306,7 +577,7 @@ class GitInstall(Harness):
         self.assertEqual(self.head(), before)
 
 
-class ArchiveInstall(Harness):
+class ArchiveInstall(ComposeChanges, Harness):
     """The README's main path: the release unpacked into a folder, no .git."""
 
     def setUp(self):
@@ -319,6 +590,7 @@ class ArchiveInstall(Harness):
         os.rmdir(self.proj)
         os.rename(os.path.join(self.t, "aiwerkstatt-1.0.0"), self.proj)
         self.add_user_data(self.proj)
+        self.start_stack(self.proj)
         self.assertFalse(os.path.exists(os.path.join(self.proj, ".git")))
 
     def upd(self, **k):
@@ -326,7 +598,8 @@ class ArchiveInstall(Harness):
 
     def assert_unchanged(self, before, r):
         self.assertEqual(snapshot(self.proj), before, r.stdout + r.stderr)
-        self.assertEqual(self.dockerlog(), "")
+        self.assertEqual(self.changing_calls(), [])
+        self.assertEqual(self.containers(), self.initial)
 
     def test_good_archive_update_swaps_and_keeps_data(self):
         self.publish("1.1.0", extra={"NEW.txt": "new file"})

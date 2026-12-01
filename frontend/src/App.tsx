@@ -1336,6 +1336,14 @@ function ReleaseNotes({ notes, url }: { notes?: string; url: string }) {
 
 type Busy = { message: string; running: number; waiting: number }
 
+/** The updater's result in plain words (code 10 = rolled back, 8 = compose problem, 11 = rollback incomplete). */
+function updateFailText(last: { code: string; text: string }): string {
+  if (last.code === '10') return 'The new version did not start, so AIWerkstatt went back to the previous version by itself. Nothing is lost.'
+  if (last.code === '11') return 'The update failed and the previous version could not be restarted by itself. What now? Run “docker compose up -d --build” in the install folder.'
+  if (last.code === 'timeout') return 'The updater did not report back in time. What now? Reload the page; if the old version is still shown, see “Update” in the README.'
+  return `${last.text.replace(/;? ?nothing changed\.?$/, '')}. Nothing was changed.`
+}
+
 function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
   u: UpdateInfo; onClose: () => void; onStarted: () => void; onScheduled: () => void
 }) {
@@ -1400,7 +1408,7 @@ function UpdateBanner() {
       api.getUpdateStatus().then((g) => {
         setGuard(g)
         if (g.phase === 'install') startWatching(g.target || u?.latest || null)
-        else if (!g.phase && g.last && g.last.code !== '0') setFailed(g.last.text)
+        else if (!g.phase && g.last && g.last.code !== '0') setFailed(updateFailText(g.last))
       }).catch(() => {})
     }, 5000)
     return () => clearInterval(t)
@@ -1417,7 +1425,7 @@ function UpdateBanner() {
     const poll = () => Promise.all([api.getHealth(), api.getUpdateStatus().catch(() => null)]).then(([h, g]) => {
       if (!target.current || h.version === target.current) { location.reload(); return }
       // the updater reported back without the new version: it rolled back (or refused) — the old one keeps running
-      if (g && !g.phase && g.last && g.last.code !== '0') { setGuard(g); setFailed(g.last.text); setState('idle'); return }
+      if (g && !g.phase && g.last && g.last.code !== '0') { setGuard(g); setFailed(updateFailText(g.last)); setState('idle'); return }
       if (++tries > 200) { setState('error'); return }
       setTimeout(poll, 3000)
     }).catch(() => { if (++tries > 200) { setState('error'); return } setTimeout(poll, 3000) })
@@ -1431,17 +1439,17 @@ function UpdateBanner() {
     return <div className="banner info"><Working color="var(--accent)" /><span>Updating to {target.current || u?.latest}… AIWerkstatt is rebuilding and will reload automatically (a few minutes). New tasks wait until it is back.</span></div>
   if (guard?.phase === 'drain')
     return (
-      <div className="banner info">
+      <div className="banner info" data-layout-ok="the cancel button sits at the right edge of the banner on purpose (flex spacer)">
         <span>⏳ Update to v{guard.target || u?.latest} is scheduled. It starts by itself once {guard.running > 0 ? plural(guard.running, 'running task finishes', 'running tasks finish') : 'the running tasks finish'}; new tasks wait until the update is done.</span>
         <span className="spacer" />
         <button className="chip" onClick={cancelScheduled}>Cancel scheduled update</button>
       </div>
     )
-  const failNote = failed && <span style={{ color: 'var(--bad)' }}>The update did not go through: {failed}. The previous version keeps running.</span>
+  const failNote = failed && <span style={{ color: 'var(--bad)' }}>The update did not go through. {failed}</span>
   if (!hidden && u?.update_available)
     return (
       <>
-        <div className="banner info">
+        <div className="banner info" data-layout-ok="dismiss sits at the right edge of the banner on purpose (flex spacer)">
           <span>🎉 AIWerkstatt {u.latest} is available (you have {u.current}).</span>
           <button className="btn primary" style={{ padding: '.3rem .8rem' }} onClick={() => setDialog(true)}>What’s new &amp; update</button>
           {state === 'error' && <span style={{ color: 'var(--bad)' }}>The update did not finish in time. What now? Reload the page; if the old version is still shown, see “Update” in the README.</span>}
