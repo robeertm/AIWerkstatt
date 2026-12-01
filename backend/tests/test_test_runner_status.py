@@ -110,7 +110,7 @@ class TestRunnerStatus(unittest.TestCase):
         r = self.c.get("/api/pool", headers={"Authorization": "Bearer " + self.token})
         self.assertIn(r.status_code, (401, 403))
         self.assertNotIn(b"test_runner", r.data)
-        admin = store.list_users()[0]["name"]
+        admin = next(u["name"] for u in store.list_users() if u["role"] == "admin")   # the suite shares one data dir: the first name is not always an admin
         with self.c.session_transaction() as s:
             s["user"] = admin
         r = self.c.get("/api/pool")
