@@ -19,11 +19,11 @@ PIN = "482916"
 COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
                      "firm_repos_list", "firm_trains_list", "firm_train_get",
                      "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
-                     "firm_proposals_list"}
+                     "firm_proposals_list", "firm_related_get"}
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
-MEMBER_READS = {"firm_view_get"}
+MEMBER_READS = {"firm_view_get", "firm_related_get"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
 # an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
 OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get"}

@@ -500,3 +500,7 @@ button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .bk-search { min-width: 0; }
 .bk-foot { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .bk-foot .btn { flex: none; }
+
+.relapp { text-decoration: none; color: inherit; min-height: 44px; justify-content: center; }
+.relapp:hover { border-color: var(--accent); }
+.relrow { gap: .4rem; padding-bottom: .6rem; border-bottom: 1px solid var(--border, rgba(127,127,127,.25)); }

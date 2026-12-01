@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FirmDepartment, FirmService, FirmTile, FirmView } from '../types'
+import type { FirmDepartment, FirmService, FirmTile, FirmView, RelatedItem, RelatedView } from '../types'
 import * as api from '../api'
 import { ErrMsg, relTime } from '../ui'
 import { t } from '../i18n'
@@ -168,12 +168,76 @@ function KillDialog({ svc, onDone, onClose }: { svc: FirmService; onDone: () => 
   )
 }
 
+const REL_COLOR: Record<string, string> = { up: 'var(--good)', down: 'var(--bad)', unknown: 'var(--muted)' }
+
+/** Related apps: plain links to sister applications. No shared sign-in or code; the health dot is the server's probe. */
+function RelatedSection({ r, onEdit }: { r: RelatedView; onEdit: () => void }) {
+  return (
+    <section className="orgwatch" data-node="related" aria-labelledby="rel-title">
+      <div className="between orghead">
+        <h3 id="rel-title" className="orgname"><span aria-hidden>🔗</span> {t('company.rel.title')}</h3>
+        {r.can_edit && <button type="button" className="chip" onClick={onEdit}>{t('company.rel.edit')}</button>}
+      </div>
+      <p className="muted orgnote">{t('company.rel.note')}</p>
+      {r.apps.length > 0
+        ? <div className="orgsvcs">{r.apps.map((a) => (
+            <a key={a.name} className="card pad orgsvc relapp" href={a.url} target="_blank" rel="noopener noreferrer"
+               data-related={a.name} data-health={a.health} aria-label={t('company.rel.open', { name: a.name })}>
+              <div className="between orghead">
+                <b className="orgname">{a.name}</b>
+                <span className="chip nowrap" style={{ color: REL_COLOR[a.health] }}><span aria-hidden>●</span> {t(`company.rel.${a.health}`)}</span>
+              </div>
+            </a>))}</div>
+        : <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('company.rel.none')}</p></div>}
+    </section>
+  )
+}
+
+function RelatedDialog({ items, onDone, onClose }: { items: RelatedItem[]; onDone: () => void; onClose: () => void }) {
+  const [rows, setRows] = useState<RelatedItem[]>(items.length ? items : [{ name: '', url: '', health_url: '' }])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const set = (i: number, k: keyof RelatedItem, v: string) => setRows(rows.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const save = async () => {
+    setBusy(true); setErr(null)
+    try { await api.setRelated(rows.filter((x) => x.name.trim() || x.url.trim())); onDone() }
+    catch (e) { setErr(String((e as Error).message)) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="scrim" onClick={onClose}>
+      <form className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('company.rel.title')} style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (!busy) save() }}>
+        <b>{t('company.rel.title')}</b>
+        {rows.map((x, i) => (
+          <div key={i} className="stack relrow">
+            <input className="input" placeholder={t('company.rel.name')} aria-label={t('company.rel.name')} value={x.name} maxLength={40} onChange={(e) => set(i, 'name', e.target.value)} />
+            <input className="input" type="url" placeholder={t('company.rel.url')} aria-label={t('company.rel.url')} value={x.url} onChange={(e) => set(i, 'url', e.target.value)} />
+            <input className="input" type="url" placeholder={t('company.rel.health')} aria-label={t('company.rel.health')} value={x.health_url} onChange={(e) => set(i, 'health_url', e.target.value)} />
+            <button type="button" className="btn ghost" aria-label={t('company.rel.remove', { name: x.name || String(i + 1) })} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        {rows.length < 8 && <button type="button" className="btn ghost" onClick={() => setRows([...rows, { name: '', url: '', health_url: '' }])}>+ {t('company.rel.add')}</button>}
+        {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
+        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button type="button" className="btn ghost" onClick={onClose}>{t('company.rel.cancel')}</button>
+          <button type="submit" className="btn primary" disabled={busy}>{t('company.rel.save')}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 /** `#/company`: the org chart. Desktop: a tree (Chief, then the two departments, then the watchers); phone: the same cards stacked. */
 export function Company({ book = false }: { book?: boolean }) {
   const [v, setV] = useState<FirmView | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [sel, setSel] = useState<Selected | null>(null)
   const [kill, setKill] = useState<FirmService | null>(null)
+  const [rel, setRel] = useState<RelatedView | null>(null)
+  const [editRel, setEditRel] = useState(false)
+  const loadRel = useCallback(() => { api.getRelated().then(setRel).catch(() => setRel(null)) }, [])
+  useEffect(() => { loadRel() }, [loadRel])
   const load = useCallback(() => api.getFirm().then((d) => { setV(d); setErr(null) }).catch((e) => setErr(String((e as Error).message))), [])
   useEffect(() => {
     load()
@@ -219,11 +283,13 @@ export function Company({ book = false }: { book?: boolean }) {
                 ? <div className="orgsvcs">{v.services.map((s) => <ServiceCard key={s.name} s={s} canControl={v.can_control} onKill={setKill} />)}</div>
                 : <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('company.watch.none')}</p></div>}
             </section>
+            {rel && v.content && (<><div className="orgtrunk" aria-hidden /><RelatedSection r={rel} onEdit={() => setEditRel(true)} /></>)}
           </div>
         )}
       </div>
     </div>
     {sel && <Sheet sel={sel} working={working} onClose={() => setSel(null)} />}
+    {editRel && rel && <RelatedDialog items={rel.items || []} onClose={() => setEditRel(false)} onDone={() => { setEditRel(false); loadRel() }} />}
     {kill && <KillDialog svc={kill} onClose={() => setKill(null)} onDone={() => { setKill(null); load() }} />}
     </>
   )

@@ -630,5 +630,21 @@
   "usage.title": "Usage",
   "usage.today": "Today",
   "usage.total": "{n} total",
-  "usage.week": "Week"
+  "usage.week": "Week",
+  "company.rel.title": "Related apps",
+  "company.rel.note": "Sister applications that run on their own. Nothing is shared with them: no sign-in, no code.",
+  "company.rel.none": "No related app yet.",
+  "company.rel.open": "Open {name}",
+  "company.rel.edit": "Edit",
+  "company.rel.up": "Reachable",
+  "company.rel.down": "Not reachable",
+  "company.rel.unknown": "No health check",
+  "company.rel.name": "Name",
+  "company.rel.url": "Address",
+  "company.rel.health": "Health address (optional)",
+  "company.rel.add": "Add app",
+  "company.rel.remove": "Remove {name}",
+  "company.rel.save": "Save",
+  "company.rel.cancel": "Cancel",
+  "company.rel.count": "{n} apps"
 }

@@ -630,5 +630,21 @@
   "usage.title": "Verbrauch",
   "usage.today": "Heute",
   "usage.total": "{n} gesamt",
-  "usage.week": "Woche"
+  "usage.week": "Woche",
+  "company.rel.title": "Verwandte Apps",
+  "company.rel.note": "Schwester-Anwendungen, die für sich laufen. Mit ihnen wird nichts geteilt: keine Anmeldung, kein Code.",
+  "company.rel.none": "Noch keine verwandte App.",
+  "company.rel.open": "{name} öffnen",
+  "company.rel.edit": "Bearbeiten",
+  "company.rel.up": "Erreichbar",
+  "company.rel.down": "Nicht erreichbar",
+  "company.rel.unknown": "Keine Gesundheitsprüfung",
+  "company.rel.name": "Name",
+  "company.rel.url": "Adresse",
+  "company.rel.health": "Gesundheitsadresse (optional)",
+  "company.rel.add": "App hinzufügen",
+  "company.rel.remove": "{name} entfernen",
+  "company.rel.save": "Speichern",
+  "company.rel.cancel": "Abbrechen",
+  "company.rel.count": "{n} Apps"
 }

@@ -100,3 +100,5 @@ accounts; mirroring them would add personal infrastructure to a public, generic 
 
 On every change to the private side: add or update the row, mirror the generic part (translate the architecture, do not
 copy), and run `python3 backend/scrub/scan.py .` before pushing.
+
+| Related apps (`firm/related.py`, `/api/firm/related`, tile on `#/company`) | generic, no private counterpart | `docs/related-apps.md` |

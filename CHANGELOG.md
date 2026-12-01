@@ -9,6 +9,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## 0.57.0 — 2026-12-01
 
 ### Added
+- **Related apps (behind `AIWERKSTATT_FIRM`).** The company page shows a tile per sister application (name, link, optional
+  health dot) set by an admin under *Related apps*. No shared sign-in, no shared code, no dependency. Documents how a sister
+  instance sends wishes through the app feedback inbox (`docs/related-apps.md`).
 - **Company view (behind `AIWERKSTATT_FIRM`).** `#/company` shows the org chart: a Chief card (*Not set up* until the Chief
   exists), the departments Build and Review with one tile per worker slot (task, project, model, running time), and the
   watchers (background services with plain-language name and purpose, state, last and next run). On a wide screen it is a

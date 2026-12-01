@@ -165,3 +165,6 @@ export const setRequestState = (id: number, b: { state: string; proof?: string; 
 export const getProposals = () => fetch('/api/firm/proposals?state=pending').then(j<{ proposals: Proposal[] }>)
 export const decideProposal = (id: number, approve: boolean) =>
   req(`/api/firm/proposals/${id}/decide`, 'POST', { approve }).then(j<{ proposal: Proposal }>)
+export const getRelated = () => fetch('/api/firm/related').then(j<import('./types').RelatedView>)
+export const setRelated = (apps: import('./types').RelatedItem[]) =>
+  req('/api/firm/related', 'PUT', { apps }).then(j<{ ok: boolean; items: import('./types').RelatedItem[] }>)

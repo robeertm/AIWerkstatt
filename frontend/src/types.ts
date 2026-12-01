@@ -185,3 +185,8 @@ export type QuotaView = {
            target: QuotaPoint[]; actual: QuotaPoint[]; forecast: QuotaPoint[] } | null
   events: { at: string; kind: string; before?: number | string; after?: number | string; reason?: string; by?: string; observed_only?: boolean }[]
 }
+
+// Related apps (GET /api/firm/related, docs/related-apps.md)
+export type RelatedApp = { name: string; url: string; health: 'up' | 'down' | 'unknown'; has_health: boolean }
+export type RelatedItem = { name: string; url: string; health_url: string }
+export type RelatedView = { apps: RelatedApp[]; can_edit: boolean; items?: RelatedItem[] }

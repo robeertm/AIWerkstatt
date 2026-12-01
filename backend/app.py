@@ -37,7 +37,7 @@ import review_runner
 import update_guard
 import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events, register as firm_register,
-                  switches as firm_switches, update_watch as firm_watch, view as firm_view)
+                  related as firm_related, switches as firm_switches, update_watch as firm_watch, view as firm_view)
 import quota_source
 import release_api
 
@@ -94,7 +94,7 @@ API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_job
 # company core (docs/firm-core.md): a coordinator reads the service register and the event feed; nothing else
 API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list", "firm_view_get"}
 # update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
-API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get"}
+API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get", "firm_related_get"}
 # decision register and request book (docs/firm-book.md): a coordinator reads and PROPOSES, an admin decides
 API_ENDPOINTS["coordinator"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                                  "firm_proposals_list", "firm_proposal_create"}
@@ -1535,6 +1535,37 @@ def firm_view_get():
     return jsonify(firm_view.build(ORCH.pool_snapshot(), services, role="member" if api_user else u.get("role"),
                                    project_name=_firm_project_name,
                                    can_control=not api_user and u.get("role") == "admin"))
+
+
+@app.get("/api/firm/related")
+@_firm_gate(None)
+def firm_related_get():
+    """Related apps for the company page (docs/related-apps.md). Same readers as the company view."""
+    u = current_user()
+    if not u:
+        return jsonify(error="Please sign in.", need_login=True), 401
+    if u.get("api") and not _coordinator():
+        return jsonify(error="Not allowed for this token."), 403
+    can_edit = not u.get("api") and u.get("role") == "admin"
+    if not (u.get("api") or u.get("role") in firm_view.CONTENT_ROLES):
+        return jsonify(apps=[], can_edit=False)
+    return jsonify(apps=firm_related.view(), can_edit=can_edit,
+                   items=firm_related.get() if can_edit else [])
+
+
+@app.put("/api/firm/related")
+@_firm_gate(None)
+@admin_required
+def firm_related_put():
+    """Replace the list (admin). Body ``{apps: [{name, url, health_url?}]}``."""
+    d = request.get_json(silent=True) or {}
+    try:
+        items = firm_related.put(d.get("apps"))
+    except firm_related.RelatedError as e:
+        return jsonify(error=str(e)), 400
+    if firm_switches.enabled("audit"):
+        firm_audit.append(current_user()["name"], "related.set", "related_apps", "%d apps" % len(items))
+    return jsonify(ok=True, items=items, apps=firm_related.view())
 
 
 _KILL_FAILS = {}          # user -> [timestamps of wrong confirmations]
