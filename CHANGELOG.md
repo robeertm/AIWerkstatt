@@ -17,6 +17,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   404 while the switch is off. Texts in English and German. See `docs/firm-view.md`; walk-through
   `scripts/company_rundgang.py`.
 
+### Fixed
+- Test fix: the app feedback tests no longer race the live orchestrator loop. Where the docker SDK is installed (the release
+  gate) the loop claimed the queued task before the test read its "submitted" state, so `test_auto_creates_one_fenced_restricted_task`
+  failed with `in_progress`. The test class now stops the loop from polling the queue.
+
 ## 0.56.0 — 2026-12-01
 
 ### Added

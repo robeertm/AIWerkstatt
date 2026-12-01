@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _TMP_DATA = tempfile.mkdtemp(prefix="aiw-appfb-data-")
 _TMP_WS = tempfile.mkdtemp(prefix="aiw-appfb-ws-")
@@ -35,12 +36,20 @@ class AppFeedback(unittest.TestCase):
         import app_feedback as af
         import app as wk
         cls.c = wk.app.test_client()
+        # Where the docker SDK exists (the release gate) the live orchestrator loop of ``import app`` claims every
+        # queued task within a second; the tests read the "queued, not started" state, so the loop must not poll.
+        cls._poll = mock.patch.object(wk.ORCH, "poll_once", lambda *a, **k: None)
+        cls._poll.start()
         cls.pid = engine.create_project("Feedback Target", "x", "d", "admin", provider="demo")["id"]
         cls.other = "not-this-project"   # no second project: the test port range is small and shared
         cls.tok = store.api_token_create("app-a", "app", cls.pid, "inst-a")
         cls.tok_b = store.api_token_create("app-b", "app", cls.pid, "inst-b")
         cls.coord = store.api_token_create("coord-x", "coordinator")
         cls.restricted = store.api_token_create("plain-x", "restricted")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._poll.stop()
 
     def setUp(self):
         wk.APP_LIMIT.limit = 10
