@@ -111,11 +111,11 @@ as plain characters. Every write is an audit line (`book.decision.set`, `book.re
 
 ## Interface
 
-`#/company/decisions` and `#/company/requests` (button "Register" in the header, admins only, only while the switch is
-on). Filters for state, project or topic and a search box; open requests only; every request shows the actions for its
-allowed next states; accepting asks for the proof, waiting asks what is awaited; proposals waiting for a decision are
-listed on top with Approve and Reject. The texts are English for now; the translation keys arrive with the language
-entry of the plan (G1).
+`#/company/decisions` and `#/company/requests` (admins only, only while the master switch and the `book` area are on; the
+*Company* page of the navigation links to both until its own overview exists). Filters for state, project or topic and a
+search box; open requests only; every request shows the actions for its allowed next states; accepting asks for the proof,
+waiting asks what is awaited; proposals waiting for a decision are listed on top with Approve and Reject. All texts come from
+the language catalogs (`book.*` in `frontend/src/i18n/en.json` and `de.json`), the state names, prompts and summaries too.
 
 ## Tests
 
@@ -123,5 +123,6 @@ entry of the plan (G1).
 (409 for missing, blank and wrong state), the final state, links, validation, filter and search, proposals (nothing changes
 before approval, rules apply on approval, pending cap), the deadline watch (one bundled event for many requests, no repeat
 inside the pause, new clock after a change, cap, event bus off), the worker job, roles for every route, and switch off
-(404, no database created). `cd frontend && node --test tests/*.test.mjs` covers the routes and rules of the views;
-`scripts/book_rundgang.py` photographs and measures all scenes (390 and 1512, light and dark).
+(404, no database created). `cd frontend && node --test tests/*.test.mjs` covers the routes and rules of the views (and, through the language checker,
+the catalog entries);
+`scripts/book_rundgang.py` photographs and measures all scenes (390 and 1512, light and dark, English and German).
