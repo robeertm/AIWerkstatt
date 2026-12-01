@@ -40,9 +40,10 @@ SERVICES = [
      "next_run": _iso(0.4), "stale": False, "off": False, "detail": "alive", "reports_to": "chief"},
     {"name": "firm-events-retention", "title": "Event retention", "purpose": "Deletes events", "state": "ok",
      "last_run": _iso(-25), "next_run": _iso(35), "stale": False, "off": False, "detail": "", "reports_to": "chief"},
-    {"name": "demo-watch", "title": "Update watch", "purpose": "Looks for new container versions once a day and proposes them.",
-     "state": "error", "last_run": _iso(-600), "next_run": None, "stale": False, "off": False,
-     "detail": "registry did not answer", "reports_to": "chief"},
+    {"name": "update-watch", "title": "Update watch",
+     "purpose": "Checks opted-in containers for new images; observe by default, apply with before/after check and rollback",
+     "state": "ok", "last_run": _iso(-1), "next_run": _iso(0.5), "stale": False, "off": False,
+     "detail": "5 watched", "reports_to": "chief"},
 ]
 
 
@@ -142,7 +143,7 @@ def main():
                     p.screenshot(path=os.path.join(a.out, "%s-%d-%s.png" % (name, b, farbe)), full_page=name.startswith("01"))
                     txt = p.inner_text("body")
                     for bad in ("Failed to fetch", "HTTP ", "undefined", "NaN", "[object", '{"', "firm-worker",
-                                "firm-events", "demo-watch", "thread_id"):
+                                "firm-events", "update-watch", "thread_id"):
                         if bad in txt:
                             problems.append("%s %d %s: raw text %r" % (name, b, farbe, bad))
                     key = re.search(r"\b(?:company|nav|firm|err|app)\.[a-z][A-Za-z]+", txt)
@@ -184,7 +185,42 @@ def main():
                     small = [e for e in edges(p, "[data-node=services] .btn, [data-tile=busy]") if e["h"] < 44]
                     if small:
                         problems.append("org chart %d %s: tap targets under 44 px %r" % (b, farbe, small))
+                if "5 containers watched" not in p.inner_text("[data-service=update-watch]"):
+                    problems.append("org chart %d %s: update watch line missing" % (b, farbe))
+                if p.locator("[data-service=update-watch][data-state=error]").count():
+                    problems.append("org chart %d %s: update watch shows an error in the demo" % (b, farbe))
+                # header: phone = logo + at most two symbols and a menu sheet; wide = full row, one line
+                hdr = edges(p, ".hdr")[0]
+                if b <= 500:
+                    if hdr["h"] > 90:
+                        problems.append("header %d %s: %d px high, the phone header must stay one slim row" % (b, farbe, hdr["h"]))
+                    small = [e for e in edges(p, ".hdrphone .chip") if e["h"] < 44 or (e["right"] - e["left"]) < 44]
+                    if small or len(edges(p, ".hdrphone .chip")) > 2:
+                        problems.append("header %d %s: phone symbols %r" % (b, farbe, edges(p, ".hdrphone .chip")))
+                    if p.locator(".hdrwide").is_visible():
+                        problems.append("header %d %s: wide buttons shown on the phone" % (b, farbe))
+                elif hdr["h"] > 90:
+                    problems.append("header %d %s: wide header wraps (%d px)" % (b, farbe, hdr["h"]))
+                # the update check row sits in the content column (same left edge as the page title)
+                if p.locator(".updcheck").count():
+                    title_left = edges(p, ".firmtitle")[0]["left"]
+                    row_left = p.evaluate("(() => { const r = document.querySelector('.updcheck .chip').getBoundingClientRect(); return Math.round(r.left) })()")
+                    if abs(title_left - row_left) > 1:
+                        problems.append("update check %d %s: left edge %d, page content %d" % (b, farbe, row_left, title_left))
                 shot(p, "01-company")
+                if b <= 500:
+                    p.locator("[data-hdr=menu]").click()
+                    p.wait_for_selector(".hdrsheet [role=dialog]")
+                    menu = p.inner_text(".hdrsheet [role=dialog]")
+                    for need in ("Providers", "Usage", "Sign out", "Language"):
+                        if need not in menu:
+                            problems.append("header menu %d %s: %r missing" % (b, farbe, need))
+                    small = [e for e in edges(p, ".hdrsheet .navitem") if e["h"] < 44]
+                    if small:
+                        problems.append("header menu %d %s: tap targets under 44 px %r" % (b, farbe, small))
+                    shot(p, "08-header-menu")
+                    p.keyboard.press("Escape")
+                    p.wait_for_timeout(200)
 
                 # 2. side sheet with the live feed of the running task
                 p.locator("[data-tile=busy]").first.click()
@@ -198,7 +234,7 @@ def main():
                     problems.append("sheet %d %s: stays open after Escape" % (b, farbe))
 
                 # 3. kill switch: asks for the PIN, a wrong one is explained, the right one goes through
-                p.locator("[data-service=demo-watch] .btn").click()
+                p.locator("[data-service=update-watch] .btn").click()
                 p.wait_for_selector("form[role=dialog]")
                 shot(p, "03-kill-dialog")
                 p.fill("form[role=dialog] input", "999999")
@@ -209,7 +245,7 @@ def main():
                 p.fill("form[role=dialog] input", "123456")
                 p.locator("form[role=dialog] button[type=submit]").click()
                 p.wait_for_function("document.querySelectorAll('form[role=dialog]').length === 0")
-                if not any(x[0] == "/api/firm/services/demo-watch/off" and x[1].get("pin") == "123456" for x in sent):
+                if not any(x[0] == "/api/firm/services/update-watch/off" and x[1].get("pin") == "123456" for x in sent):
                     problems.append("kill %d %s: request not sent (%r)" % (b, farbe, sent))
                 p.close()
 
@@ -217,8 +253,21 @@ def main():
                 p = page(firm())
                 p.goto(root + "/#/company")
                 p.wait_for_selector("[data-node=build]")
-                p.select_option("select.langsel", "de")
+                if b <= 500:
+                    p.locator("[data-hdr=menu]").click()      # phone: the language switch lives in the menu
+                    p.select_option(".hdrsheet select.langsel", "de")
+                    p.keyboard.press("Escape")
+                else:
+                    p.select_option("select.langsel", "de")
                 p.wait_for_selector("text=Wachen")
+                german = p.inner_text("[data-node=services]")
+                for en in ("Update watch", "Company worker", "Event retention", "opted-in", "Runs the schedulers", "Deletes events", "5 watched", "containers watched"):
+                    if en in german:
+                        problems.append("german %d %s: English register text %r" % (b, farbe, en))
+                if "Update-Wache" not in german or "Ereignis-Aufräumer" not in german or "Firma-Arbeiter" not in german:
+                    problems.append("german %d %s: register names not translated" % (b, farbe))
+                if "5 Container beobachtet" not in german:
+                    problems.append("german %d %s: update watch line missing" % (b, farbe))
                 shot(p, "04-company-de")
                 p.evaluate("localStorage.setItem('aiw_lang', 'en')")      # the choice is remembered: back to English for the rest
                 p.close()

@@ -4,6 +4,7 @@ import * as api from './api'
 import { offlineText } from './friendly'
 import { t, useLang } from './i18n'
 import { ErrMsg, LangSwitch, OfflineBanner } from './ui'
+import { HeaderMenu } from './HeaderMenu'
 import { go, useRoute } from './useRoute'
 import { visibleRoute } from './router'
 import { BottomNav, SideNav } from './Nav'
@@ -76,16 +77,21 @@ export default function App() {
         <span className="emoji" style={{ fontSize: '1.4rem', cursor: 'pointer' }} onClick={toGallery}>🛠️</span>
         <div className="brand" style={{ cursor: 'pointer' }} onClick={toGallery}>AIWerkstatt<small>{t('app.tagline')}</small></div>
         <div className="spacer" />
-        <button className="chip" onClick={() => setShowProviders(true)}>⚙️ {t('app.providers')}</button>
-        <button className="chip" onClick={() => setShowUsage(true)}>📊 {t('app.usage')}</button>
-        {isAdmin && <button className="chip" onClick={() => setShowUsers(true)}>👥 {t('app.users')}</button>}
-        <button className="chip" title={t('app.help')} aria-label={t('app.help')} onClick={() => setShowHelp(true)}>❔</button>
-        <button className="chip" title={t('app.account')} onClick={() => setShowAccount(true)}>{user.emoji} {user.name}</button>
-        <LangSwitch />
-        {version && <span className="chip muted" title={t('app.runningVersion')}>v{version}</span>}
-        <button className="chip" onClick={() => api.logout().then(refreshMe)}>{t('app.signOut')}</button>
+        <div className="hdrwide">
+          <button className="chip" onClick={() => setShowProviders(true)}>⚙️ {t('app.providers')}</button>
+          <button className="chip" onClick={() => setShowUsage(true)}>📊 {t('app.usage')}</button>
+          {isAdmin && <button className="chip" onClick={() => setShowUsers(true)}>👥 {t('app.users')}</button>}
+          <button className="chip" title={t('app.help')} aria-label={t('app.help')} onClick={() => setShowHelp(true)}>❔</button>
+          <button className="chip" title={t('app.account')} onClick={() => setShowAccount(true)}>{user.emoji} {user.name}</button>
+          <LangSwitch />
+          {version && <span className="chip muted" title={t('app.runningVersion')}>v{version}</span>}
+          <button className="chip" onClick={() => api.logout().then(refreshMe)}>{t('app.signOut')}</button>
+        </div>
+        <HeaderMenu user={user} version={version} isAdmin={isAdmin}
+          onProviders={() => setShowProviders(true)} onUsage={() => setShowUsage(true)} onUsers={() => setShowUsers(true)}
+          onAccount={() => setShowAccount(true)} onHelp={() => setShowHelp(true)} onSignOut={() => api.logout().then(refreshMe)} />
       </div>
-      {isAdmin && <UpdateBanner />}
+      {isAdmin && <UpdateBanner firm={firm} />}
       <OfflineBanner />
       <AutoReload />
       <LimitBanner />

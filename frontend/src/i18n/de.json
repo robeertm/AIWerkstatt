@@ -24,6 +24,7 @@
   "app.account": "Konto · PIN ändern",
   "app.help": "Hilfe",
   "app.loading": "Lädt …",
+  "app.menu": "Menü",
   "app.providers": "Anbieter",
   "app.runningVersion": "Laufende Version",
   "app.signOut": "Abmelden",
@@ -150,8 +151,13 @@
   "company.svc.last": "Letzter Lauf {ago}",
   "company.svc.never": "Noch nicht gelaufen",
   "company.svc.next": "nächster in {span}",
+  "company.svc.update-watch.none": "Keine Container angemeldet. Kennzeichne einen Container oder melde ein Projekt an, damit er beobachtet wird.",
   "company.svc.update-watch.purpose": "Prüft die freigegebenen Container auf neue Versionen und schlägt Updates vor.",
   "company.svc.update-watch.title": "Update-Wache",
+  "company.svc.update-watch.watched": {
+    "one": "{n} Container beobachtet. Nichts braucht deine Aufmerksamkeit.",
+    "other": "{n} Container beobachtet. Nichts braucht deine Aufmerksamkeit."
+  },
   "company.tile.free": "Frei",
   "company.tile.open": "Live-Verlauf von {title} öffnen",
   "company.tile.untitled": "Auftrag ohne Titel",

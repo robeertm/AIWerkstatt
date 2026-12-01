@@ -24,6 +24,7 @@
   "app.account": "Account · change PIN",
   "app.help": "Help",
   "app.loading": "Loading…",
+  "app.menu": "Menu",
   "app.providers": "Providers",
   "app.runningVersion": "Running version",
   "app.signOut": "Sign out",
@@ -150,8 +151,13 @@
   "company.svc.last": "Last run {ago}",
   "company.svc.never": "Has not run yet",
   "company.svc.next": "next in {span}",
+  "company.svc.update-watch.none": "No containers opted in yet. Label a container or register a project to have it watched.",
   "company.svc.update-watch.purpose": "Checks the containers you opted in for new versions and proposes updates.",
   "company.svc.update-watch.title": "Update watch",
+  "company.svc.update-watch.watched": {
+    "one": "{n} container watched. Nothing needs your attention.",
+    "other": "{n} containers watched. Nothing needs your attention."
+  },
   "company.tile.free": "Free",
   "company.tile.open": "Open the live feed of {title}",
   "company.tile.untitled": "Untitled task",
