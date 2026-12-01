@@ -14,8 +14,12 @@ from tests.test_firm_core import FreshStore  # noqa: E402  (sets up the temporar
 
 PIN = "482916"
 # Routes a coordinator token may read (everything else under /api/firm is sign-in only) and the routes a signed-in member may read.
-COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get"}
+# Release trains (docs/release-train.md): a coordinator reads the register and the trains; every train write is admin-only.
+COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
+                     "firm_repos_list", "firm_trains_list", "firm_train_get"}
 MEMBER_READS = {"firm_view_get"}
+# Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
+OBJECT_READS = {"firm_train_get"}
 
 
 class Matrix(FreshStore):
@@ -94,7 +98,7 @@ class Matrix(FreshStore):
             for profile, tok in self.tokens.items():
                 code = self.call("anon", method, url, tok).status_code
                 if profile == "coordinator" and method == "GET" and ep in COORDINATOR_READS:
-                    self.assertEqual(code, 200, (profile, method, url))
+                    self.assertEqual(code, 404 if ep in OBJECT_READS else 200, (profile, method, url))
                 else:
                     self.assertIn(code, (401, 403), (profile, method, url, code))
 
