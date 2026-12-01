@@ -80,6 +80,8 @@
   "company.svc.last": "Last run {ago}",
   "company.svc.never": "Has not run yet",
   "company.svc.next": "next in {span}",
+  "company.svc.update-watch.purpose": "Checks the containers you opted in for new versions and proposes updates.",
+  "company.svc.update-watch.title": "Update watch",
   "company.tile.free": "Free",
   "company.tile.open": "Open the live feed of {title}",
   "company.tile.untitled": "Untitled task",

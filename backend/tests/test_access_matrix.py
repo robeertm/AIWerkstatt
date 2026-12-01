@@ -14,7 +14,7 @@ from tests.test_firm_core import FreshStore  # noqa: E402  (sets up the temporar
 
 PIN = "482916"
 # Routes a coordinator token may read (everything else under /api/firm is sign-in only) and the routes a signed-in member may read.
-COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get"}
+COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get"}
 MEMBER_READS = {"firm_view_get"}
 
 

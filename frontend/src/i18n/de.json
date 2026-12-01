@@ -80,6 +80,8 @@
   "company.svc.last": "Letzter Lauf {ago}",
   "company.svc.never": "Noch nicht gelaufen",
   "company.svc.next": "nächster in {span}",
+  "company.svc.update-watch.purpose": "Prüft die freigegebenen Container auf neue Versionen und schlägt Updates vor.",
+  "company.svc.update-watch.title": "Update-Wache",
   "company.tile.free": "Frei",
   "company.tile.open": "Live-Verlauf von {title} öffnen",
   "company.tile.untitled": "Auftrag ohne Titel",
