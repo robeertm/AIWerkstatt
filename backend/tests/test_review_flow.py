@@ -334,6 +334,43 @@ class ReviewerAndRework(FlowBase):
         self.assertIn("Review escalated: round 3 of 3", self.hooks.notes[0])
         self.assertIn("Review escalated", self.hooks.events[-1][1])
 
+    def test_released_extra_round_starts_a_new_account(self):
+        for commit in (C1, C2, C3):
+            jid, rtid = self.start(commit=commit)
+            self.finding(rtid, "rework", jid)
+            self.flow.tick()
+        self.assertEqual(self.job("j7-r3")["phase"], "escalated")
+        before = len(self.hooks.comments)
+        jid, rtid = self.start(commit="d" * 40)             # a human released another round
+        self.assertEqual(jid, "j7-r4")
+        self.finding(rtid, "rework", jid)
+        self.flow.tick()
+        self.assertEqual(self.job(jid)["phase"], "rework")  # back to the builder, not escalated again
+        self.assertEqual(len(self.hooks.comments), before + 1)
+        self.assertEqual(len(self.hooks.notes), 1)
+
+    def test_escalation_not_delivered_is_tried_again(self):
+        sent = []
+        self.hooks.as_dict  # fakes stay in place; override notify only
+        h = self.hooks.as_dict()
+        h["notify"] = lambda text: sent.append(text) or len(sent) > 1
+        flow = rf.Flow(h, self.ws, data=self.data, clock=self.clock)
+        rj.set_mode("", "admin", data=self.data, settings={"rounds_max": 1})
+        jid, rtid = self.start()
+        self.finding(rtid, "rework", jid)
+        flow.tick()
+        self.assertEqual(len(sent), 1)
+        self.assertFalse(self.job(jid)["run"].get("escalation_notified"))
+        flow.tick()
+        self.assertEqual(len(sent), 1)                       # not before the retry pause
+        self.clock.t += rf.ESCALATION_RETRY_S + 1
+        flow.tick()
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(self.job(jid)["run"].get("escalation_notified"))
+        self.clock.t += rf.ESCALATION_RETRY_S + 1
+        flow.tick()
+        self.assertEqual(len(sent), 2)
+
     def test_round_limit_is_a_setting(self):
         rj.set_mode("", "admin", data=self.data, settings={"rounds_max": 1})
         jid, rtid = self.start()

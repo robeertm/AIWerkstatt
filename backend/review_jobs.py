@@ -400,6 +400,21 @@ def hand_over(req, project, by, targets=None, data=None, now=None):
     return read_job(jid, data), True, None
 
 
+def round_in_account(job, all_jobs):
+    """Rounds count from the last escalation of the same task: when a human releases another round after the round limit
+    escalated, the account starts again (otherwise the next round would escalate at once and never reach the builder).
+    ONE rule; -> the round within the account, at least 1."""
+    rnd = int(job.get("round") or 1)
+    last = 0
+    for j in all_jobs or []:
+        if j.get("thread_id") != job.get("thread_id"):
+            continue
+        r = int(j.get("round") or 0)
+        if r < rnd and (j.get("run") or {}).get("escalated"):
+            last = max(last, r)
+    return rnd - last
+
+
 def update_run(jid, fn, data=None):
     """Read-modify-write of a job's run state under the hand-off lock (the flow and a concurrent hand-off never
     overwrite each other). ``fn(run)`` changes the dict in place; it returns False to skip the write.
@@ -494,6 +509,17 @@ def check_finding(data, run=None):
             "override_reason": override}, None
 
 
+def _secret_scan(job):
+    try:
+        import review_secret_scan
+        return review_secret_scan.check_job(job)
+    except Exception:  # noqa: BLE001 - a broken scanner never blocks the flow (the release gate scans again)
+        return []
+
+
+SECRET_SCAN = _secret_scan          # replaceable in tests
+
+
 def record_finding(jid, data, by, store_dir=None, now=None):
     """Store the reviewer's decision for a job whose runner has finished. -> (job, error)."""
     j = read_job(jid, store_dir)
@@ -504,6 +530,14 @@ def record_finding(jid, data, by, store_dir=None, now=None):
     f, err = check_finding(data, j.get("run") or {})
     if err:
         return None, err
+    if f.get("decision") == "green":
+        # a green review must not wave a secret through: the new commits are scanned first (masked report, no matched text)
+        hits = SECRET_SCAN(j)
+        if hits:
+            return None, ("green refused: the new commits contain %d secret-like value(s): %s. Decide rework (the builder "
+                          "removes them and rewrites the history of the branch)." % (
+                              len(hits), "; ".join("%s in %s (fingerprint %s)" % (h["rule"], h["file"], h["fingerprint"])
+                                                  for h in hits[:5])))
     f.update(by=str(by or "")[:80], time=int(now or time.time()), job=jid, commit=j.get("commit"))
     write_json(os.path.join(jobs_dir(store_dir), jid + ".finding.json"), f)
     return read_job(jid, store_dir), None

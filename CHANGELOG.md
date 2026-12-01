@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Review flow: the round limit counts from the last escalation of the same task. When a person releases another round after an escalation, the next rework goes back to the builder instead of escalating again at once.
+- Review flow: an escalation counts as delivered only when the notification command really succeeded; otherwise it is tried again every two minutes (`run.escalation_notified`).
+- Review: a green finding is refused while the new commits of the job (since the merge base with the remote default branch) contain a secret-like value; the answer names rule, file and fingerprint, never the value. Same rules as the leak scan (`backend/review_secret_scan.py`); no workspace repository or an unreadable commit means nothing to scan. Rework is always accepted.
+- Tests: `test_review_secret_scan`, round account and escalation retry in `test_review_flow`. Priority reserve checked: urgent can only be set by an admin or by the review's own rework, so a service token cannot claim the reserve; nothing to change.
+
 ## 0.54.1 — 2026-11-30
 
 ### Fixed

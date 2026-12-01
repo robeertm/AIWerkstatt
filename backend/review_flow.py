@@ -34,6 +34,7 @@ FINDING_FILE = "review-finding.json"
 EXCHANGE_DIR = ".aiwerkstatt"
 MAX_FILE = 64 * 1024
 NUDGES_MAX = 1                    # reminders for a reviewer that finished without a valid finding
+ESCALATION_RETRY_S = 120          # a failed escalation notice is tried again after this long
 RECENT_S = 24 * 3600              # green / escalated items stay in the flow view this long
 TASK_TEXT_MAX = 4000
 STAGES = ("plan", "build", "review", "rework", "release", "live")
@@ -380,6 +381,27 @@ class Flow:
             self._event(job["thread_id"], text)
             self.h["notify"](text)
 
+    def _notify_escalation(self, jid, text):
+        """An escalation counts as delivered only when the notification really went out; otherwise the tick tries again."""
+        ok = bool(self.h["notify"](text))
+        now = int(self.clock())
+
+        def mark(run):
+            run["escalation_try"] = now
+            if ok:
+                run["escalation_notified"] = now
+        rj.update_run(jid, mark, self.data)
+        return ok
+
+    def _retry_escalation(self, job):
+        run = job.get("run") or {}
+        if run.get("escalation_notified") or self.clock() - int(run.get("escalation_try") or 0) < ESCALATION_RETRY_S:
+            return
+        finding = job.get("finding") or {}
+        rounds_max = int(self.settings().get("rounds_max") or rj.ROUNDS_MAX_DEFAULT)
+        text = escalation_text(dict(job, round=rj.round_in_account(job, rj.list_jobs(self.data))), finding, rounds_max)
+        self._notify_escalation(job["id"], text)
+
     # ---- the periodic tick -----------------------------------------------
     def tick(self):
         settings = self.settings()
@@ -391,6 +413,8 @@ class Flow:
                     self._check_reviewer_alive(j)
                 elif j["phase"] in ("green", "rework") and not (j.get("run") or {}).get("after"):
                     self.after_finding(j, settings)
+                elif j["phase"] == "escalated" and (j.get("run") or {}).get("after"):
+                    self._retry_escalation(j)
             except Exception as e:  # noqa: BLE001 — one job must never stop the flow
                 self._log("job %s: %r" % (j.get("id"), e))
 
@@ -444,7 +468,10 @@ class Flow:
         round limit escalates, green optionally deploys. The marker is written first: at most once, never twice."""
         decision = (job.get("finding") or {}).get("decision")
         rounds_max = int(settings.get("rounds_max") or rj.ROUNDS_MAX_DEFAULT)
-        escalate = decision == "rework" and int(job.get("round") or 1) >= rounds_max
+        # the round limit counts from the last escalation of this task (a released extra round starts a new account)
+        konto = rj.round_in_account(job, rj.list_jobs(self.data))
+        job = dict(job, round=konto)
+        escalate = decision == "rework" and konto >= rounds_max
         won = {}
 
         def mark(run):
@@ -463,9 +490,9 @@ class Flow:
         if decision == "rework" and escalate:
             text = escalation_text(job, finding, rounds_max)
             self._event(tid, text)
-            ok = self.h["notify"](text)
+            ok = self._notify_escalation(job["id"], text)
             self._log("job %s: escalated after %s round(s)%s" % (job["id"], job.get("round"), "" if ok else
-                                                                 " (notify command failed)"))
+                                                                 " (notify command failed, will retry)"))
             return "escalated"
         if decision == "rework":
             if not project:

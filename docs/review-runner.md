@@ -131,6 +131,8 @@ A green step is remembered per (project, commit, command, target, target image) 
 | `green` | the reviewer decided green |
 | `rework` | the reviewer decided rework |
 | `escalated` | rework, and the round limit is reached: a human decides |
+
+A green finding is refused while the new commits of the job contain a secret-like value (`review_secret_scan`, same rules as the leak scan); rework is always accepted.
 | `cancelled` | cancelled or superseded by a newer round |
 
 Files below `data/review/jobs/`: `<job>.json` (hand-off, written once), `<job>.run.json` (runner state), `<job>.finding.json`
@@ -189,7 +191,7 @@ POST /api/review/runner/mode   {"review_slots": 2, "rounds_max": 3, "reviewer": 
 | Setting | Environment | Default | Meaning |
 |---|---|---|---|
 | `review_slots` | `AIWERKSTATT_REVIEW_SLOTS` | 1 | slots of the worker pool reserved for reviewer agents (0-8; builders always keep at least one slot) |
-| `rounds_max` | `AIWERKSTATT_REVIEW_ROUNDS_MAX` | 3 | review rounds of one task; rework in the last round escalates instead (1-10) |
+| `rounds_max` | `AIWERKSTATT_REVIEW_ROUNDS_MAX` | 3 | review rounds of one task, counted from its last escalation (a person who releases another round by follow-up starts a new account); rework in the last round escalates instead, and an escalation is retried until its notification went out (1-10) |
 | `reviewer` | `AIWERKSTATT_REVIEWER` | `agent` | `agent` starts a reviewer agent; `manual` leaves the finding to a person or a coordinator token (API) |
 | `reviewer_model`, `reviewer_effort` | `AIWERKSTATT_REVIEWER_MODEL`, `..._EFFORT` | project setting | model and effort of reviewer tasks (checked against the project's provider) |
 | — | `AIWERKSTATT_REVIEW_NOTIFY` | unset | command (JSON list) run in the web container on escalation; the text goes through stdin |
