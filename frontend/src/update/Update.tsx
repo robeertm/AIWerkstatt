@@ -77,7 +77,7 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
   )
 }
 
-export function UpdateBanner() {
+export function UpdateBanner({ firm = false }: { firm?: boolean }) {
   const [u, setU] = useState<UpdateInfo | null>(null)
   const [hidden, setHidden] = useState(false)
   const [state, setState] = useState<'idle' | 'checking' | 'updating' | 'error'>('idle')
@@ -156,7 +156,7 @@ export function UpdateBanner() {
   // No update pending (fresh, dismissed, or not yet checked): always offer an active,
   // live check — a plain reload uses the 1-hour cache, this asks GitHub right now.
   return (
-    <div style={{ maxWidth: 940, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '.6rem', padding: '.45rem 1rem .5rem', fontSize: '.85rem' }}>
+    <div className={`updcheck${firm ? ' withnav' : ''}`}>
       <button className="chip" onClick={check} disabled={state === 'checking'} title={t('update.checkTitle')}>
         {state === 'checking' ? t('update.checking') : `⟳ ${t('update.check')}`}
       </button>

@@ -19,7 +19,7 @@
   ended ("no longer running").
 - **Watchers**: name and purpose in plain words, state (*Running fine*, *Working*, *Waiting*, *Overdue*, *Error*,
   *Stopped*), last and next run, the one-line error text. Built-in services have names and purposes in both languages
-  (`company.svc.<service>.title|purpose`); a service that announces itself later keeps its own text.
+  (`company.svc.<service>.title|purpose`); a service that announces itself later keeps its own text. The update watch card shows its "<n> watched" state as a sentence in the page language. A test pins that every service the worker announces (and every fixture service of the walk-through) has both texts.
 - **Emergency stop** (admins): switches the kill switch file of one service (`OFF-<name>`, see firm-core) and back.
   It asks for the admin's **own PIN again** with every switch (fresh confirmation); five wrong entries in five minutes lock
   the confirmation for the rest of the window (429). Both directions write an audit line (`service.off`, `service.on`).

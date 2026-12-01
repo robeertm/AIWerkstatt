@@ -17,6 +17,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   404 while the switch is off. Texts in English and German. See `docs/firm-view.md`; walk-through
   `scripts/company_rundgang.py`.
 
+### Changed
+- **Phone header.** Below 720 px the header keeps the logo, the help symbol and one menu button; providers, usage, users,
+  account, language, version and sign-out moved into the menu sheet (tap targets of at least 44 px). Wide screens keep the
+  full row.
+- **"Check for updates" row** now sits in the page content column (flush with the page title, also next to the side bar)
+  instead of floating over the whole width.
+- Update watch card: the status line is a sentence in the user's language ("5 containers watched. Nothing needs your
+  attention." / "No containers opted in yet. …").
+
+### Fixed
+- **Company view, German:** the walk-through fixture announced a service under an unknown name, so its title and purpose
+  stayed English. The fixture now uses the real service names, and `company.test.mjs` fails when a fixture service is not
+  announced by the worker or when a built-in service lacks a title or purpose in either language. The walk-through also
+  checks the German page for English register text and shows the update watch as running fine instead of an error.
+
 ## 0.56.0 — 2026-12-01
 
 ### Added

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FirmDepartment, FirmService, FirmTile, FirmView } from '../types'
 import * as api from '../api'
 import { ErrMsg, relTime } from '../ui'
-import { t, has } from '../i18n'
+import { t } from '../i18n'
+import { svcText, svcLine } from '../firmText'
 import { AgentLive, MODEL_LABEL, fmtSpan } from '../project/Live'
 import { runTime } from '../pool/Pool'
 import { go } from '../useRoute'
@@ -13,11 +14,6 @@ type BusyTile = Extract<FirmTile, { state: 'busy' }>
 type Selected = { tid: number; title: string | null; project: string | null; model: string | null; started: string | null }
 
 const modelName = (m: string | null) => (m ? MODEL_LABEL[m] || m : '')
-
-/** Plain-text name or purpose of a service: the catalog knows the built-in ones, anything else keeps the server text. */
-function svcText(s: FirmService, field: 'title' | 'purpose'): string {
-  return has(`company.svc.${s.name}.${field}`) ? t(`company.svc.${s.name}.${field}`) : s[field]
-}
 
 const STATE_COLOR: Record<string, string> = {
   ok: 'var(--good)', running: 'var(--accent)', error: 'var(--bad)', off: 'var(--muted)', stale: 'var(--warn)', idle: 'var(--muted)',
@@ -76,6 +72,7 @@ function ServiceCard({ s, canControl, onKill }: { s: FirmService; canControl: bo
       </div>
       {s.purpose && <p className="muted orgnote">{svcText(s, 'purpose')}</p>}
       <p className="orgrun tnum">{[lastLine, nextLine].filter(Boolean).join(' · ')}</p>
+      {svcLine(s) && <p className="orgline">{svcLine(s)}</p>}
       {s.state === 'error' && s.detail && <p className="orgdetail" role="status">{s.detail}</p>}
       {canControl && (
         <div className="orgactions">

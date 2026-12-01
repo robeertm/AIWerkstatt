@@ -59,8 +59,22 @@ button { font: inherit; }
 .brand { font-weight: 800; font-size: 1.1rem; letter-spacing: -.01em; }
 .brand small { color: var(--muted); font-weight: 500; font-size: .72rem; display: block; letter-spacing: 0; }
 .spacer { flex: 1; }
-/* narrow screens: the header buttons wrap onto a second line instead of widening the page */
-@media (max-width: 720px) { .hdr { flex-wrap: wrap; row-gap: .5rem; } .hdr .spacer { flex-basis: 100%; height: 0; } }
+/* wide: the full row of buttons; phone (<= 720 px): only help + menu button stay, the rest sits in the menu sheet */
+.hdrwide { display: contents; }
+.hdrphone { display: none; }
+.hdr .hdrwide > * { flex: none; }
+@media (max-width: 720px) {
+  .hdrwide { display: none; }
+  .hdrphone { display: flex; align-items: center; gap: .5rem; }
+  .hdr .hdrphone .hdricon { min-width: 44px; min-height: 44px; justify-content: center; font-size: 1.05rem; }
+  .hdr .brand { min-width: 0; }
+}
+.hdrsheet { place-items: start center; }
+.hdrsheet .modal { margin-top: 3.4rem; }
+button.menuitem { width: 100%; text-align: left; background: transparent; border: 0; font: inherit; cursor: pointer; color: var(--text); }
+.menurow { color: var(--text); font-weight: 400; }
+.menuversion { margin: 0; font-size: .78rem; }
+@media (min-width: 721px) { .hdrsheet { display: none; } }
 
 /* buttons */
 .btn {
@@ -395,6 +409,9 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
   .bottomnav, .moresheet { display: none; }
   .shell.withnav .wrap { margin-left: 0; }
 }
+/* "check for updates" row: same column as the page content (wrap = 940 px; with the side bar 220 px + 940 px) */
+.updcheck { max-width: 940px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .45rem 1rem .5rem; font-size: .85rem; }
+@media (min-width: 900px) { .updcheck.withnav { max-width: 1160px; padding-left: calc(220px + 1rem); } }
 .firmtitle { margin: 0; font-size: 1.3rem; }
 .langsel { font: inherit; font-size: .78rem; font-weight: 600; color: var(--text); background: var(--bg); appearance: auto; }
 .btn.linkbtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
@@ -435,6 +452,7 @@ button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .orgsvcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: stretch; }
 .orgsvc { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
 .orgrun { margin: 0; font-size: .8rem; color: var(--muted); }
+.orgline { margin: 0; font-size: .82rem; color: var(--muted); }
 .orgdetail { margin: 0; font-size: .8rem; color: var(--ink-bad); overflow-wrap: anywhere; }
 .orgactions { margin-top: auto; padding-top: .2rem; }
 .orgactions .btn { width: 100%; }
