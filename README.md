@@ -174,6 +174,31 @@ cd AIWerkstatt
 docker compose up -d --build      # build + start, then open http://localhost:8095
 ```
 
+### ⤴️ Update
+
+Admins see a banner when a new release is out. **What's new & update** shows the release notes; **Update now**
+installs the latest *published* release (never unreleased commits), keeps the previous version and brings it back by
+itself if the new one does not start. Your projects, data, provider keys and `.env` are never touched. While agents
+are working the update does not start; choose **Update after current tasks** and it runs as soon as they are done
+(new tasks wait meanwhile). Works for both install kinds: a `git clone` moves to the release tag, a release zip
+downloads the release archive and verifies its SHA-256 checksum first. Details: [docs/updater.md](docs/updater.md).
+
+**One-time step for installs older than this updater.** The updater that runs is the one of the installed version,
+so older installs need one hand step to get the new one:
+
+- **Release zip** (the old updater stops with "no git checkout"): unzip the latest release into a new folder, copy
+  your `.env` (if you made one) into it, run `docker compose down` in the old folder and double-click the launcher in
+  the new one. Data lives in Docker volumes, so nothing is lost.
+- **`git clone`**: the old one-click update still works once, but it moves to the branch head. To land exactly on the
+  release, run once (with the version from the releases page):
+
+  ```bash
+  git fetch --tags && git checkout vX.Y.Z
+  docker compose up -d --build
+  ```
+
+After that, every update is one click.
+
 ## 🔌 Connect your AI provider
 
 On first run AIWerkstatt asks you to connect at least one provider. Your key is stored
@@ -304,8 +329,9 @@ AIWerkstatt itself makes only these outbound connections:
 - **GitHub, update check.** When an admin has the page open, the backend asks the GitHub releases API for the
   latest release (cached for an hour). Switch the automatic check off with `AIWERKSTATT_UPDATE_CHECK=off` in
   `.env` (the compose file passes it through); the "Check for updates" button still asks when an admin clicks
-  it. The one-click update pulls from the repository's remote and rebuilds the images, so it downloads
-  packages and base images while it runs.
+  it. The one-click update downloads the latest published release (the release tag from the repository's remote,
+  or the release archive and its checksum file) and rebuilds the images, so it downloads packages and base images
+  while it runs.
 - **GitHub, publish.** Only when you press Publish for a project: the backend talks to the GitHub API and
   pushes with the token you stored.
 

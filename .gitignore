@@ -6,6 +6,8 @@ data/
 *.db
 *.db-wal
 *.db-shm
+# Work folder of the in-app updater (stage, backup of the previous version, last result).
+.update/
 
 # Python
 __pycache__/

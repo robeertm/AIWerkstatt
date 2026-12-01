@@ -27,7 +27,12 @@ Nothing else defines the version. Everything downstream reads it from here.
 5. **Tag `vX.Y.Z`** and push the tag.
 
 Tagging `vX.Y.Z` triggers **`.github/workflows/release.yml`**, which builds a
-**source archive** and publishes a **GitHub release** for the tag.
+**source archive** `aiwerkstatt-X.Y.Z.tar.gz` plus its checksum file
+`aiwerkstatt-X.Y.Z.tar.gz.sha256` and publishes them as a **GitHub pre-release** for the
+tag. `promote.yml` checks the published archive (checksum, version inside, compile,
+leak scan) and only then makes it "latest". The in-app updater installs exactly that
+"latest" release; installs without git refuse to update when the checksum file is
+missing or does not match (see [updater.md](updater.md)).
 
 ## CI gates every PR
 

@@ -34,6 +34,7 @@ import queue_priority
 import review_flow
 import review_jobs
 import review_runner
+import update_guard
 import orchestrator as orch
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
@@ -1117,6 +1118,9 @@ def limit():
 _update_cache = {"at": 0, "data": None}
 
 
+NOTES_MAX = 20000   # characters of release notes shipped to the update dialog
+
+
 @app.get("/api/update")
 @login_required
 def update_check():
@@ -1125,48 +1129,149 @@ def update_check():
     # asks GitHub live (a plain reload keeps using the cache — that's the fast path).
     force = request.args.get("force")
     if not force and _update_cache["data"] and now - _update_cache["at"] < 3600:
-        return jsonify(_update_cache["data"])
+        return jsonify(_with_guard(_update_cache["data"]))
     data = {"current": config.VERSION, "latest": None, "update_available": False,
-            "url": "https://github.com/%s/releases" % config.REPO_SLUG}
+            "url": "https://github.com/%s/releases" % config.REPO_SLUG, "notes": ""}
     if not force and not config.UPDATE_CHECK:
         # AIWERKSTATT_UPDATE_CHECK=off: the automatic check never contacts GitHub.
         # Only the "Check for updates" button (force=1) asks, on the admin's own click.
-        return jsonify(dict(data, check_disabled=True))
+        return jsonify(_with_guard(dict(data, check_disabled=True)))
     try:
+        # releases/latest only ever names a promoted release — the same target the updater installs.
         r = requests.get("https://api.github.com/repos/%s/releases/latest" % config.REPO_SLUG,
                          headers={"Accept": "application/vnd.github+json", "User-Agent": "AIWerkstatt"},
                          timeout=10)
         if r.status_code == 200:
-            tag = (r.json().get("tag_name") or "").lstrip("v")
+            body = r.json()
+            tag = (body.get("tag_name") or "").lstrip("v")
             data["latest"] = tag or None
             if tag and tag != config.VERSION:
                 data["update_available"] = _newer(tag, config.VERSION)
-                data["url"] = r.json().get("html_url") or data["url"]
-    except requests.RequestException:
+                data["url"] = body.get("html_url") or data["url"]
+                # The release text is the CHANGELOG section of that tag (release.yml uses it as the body).
+                data["notes"] = str(body.get("body") or "")[:NOTES_MAX]
+                data["published_at"] = body.get("published_at")
+    except (requests.RequestException, ValueError):
         pass
     _update_cache.update(at=now, data=data)
-    return jsonify(data)
+    return jsonify(_with_guard(data))
+
+
+def _live_runs():
+    if ORCH._client is None:
+        return 0
+    try:
+        return sum(ORCH._live_by_role())
+    except Exception:
+        return 0
+
+
+def _with_guard(data):
+    out = dict(data)
+    out["guard"] = update_guard.status(_live_runs())
+    return out
+
+
+def _updater():
+    """The updater container, or None."""
+    if ORCH._client is None:
+        return None
+    try:
+        return ORCH._client.containers.get("aiwerkstatt-updater")
+    except Exception:
+        return None
+
+
+def _start_updater():
+    """Exec the self-update script in the updater sidecar (detached). Returns an error text or None."""
+    c = _updater()
+    if c is None:
+        return ("The updater isn't running. Recreate the stack once with `docker compose up -d` "
+                "to enable one-click updates.")
+    try:
+        c.exec_run(["sh", "/project/scripts/self-update.sh"], detach=True,
+                   environment={"UPDATE_REPO": config.REPO_SLUG})
+    except Exception as e:
+        return "Could not start the update: %s" % e
+    return None
+
+
+def _read_update_result():
+    c = _updater()
+    if c is None:
+        return ""
+    res = c.exec_run(["cat", update_guard.RESULT_IN_UPDATER])
+    out = getattr(res, "output", None)
+    if out is None and isinstance(res, tuple):
+        out = res[1]
+    return out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out or "")
+
+
+def _busy_text(n):
+    return ("%d task%s still working. Updating now would interrupt %s. Choose “Update after current tasks”: "
+            "new tasks wait, the running ones finish, then the update starts by itself."
+            % (n, " is" if n == 1 else "s are", "it" if n == 1 else "them"))
 
 
 @app.post("/api/update/install")
 @admin_required
 def update_install():
-    """Kick off a one-click update: exec the self-update script in the updater
-    sidecar (detached). It rebuilds and recreates the web container, so this
-    request's own process is replaced a minute later — the UI polls /api/health
-    and reloads when the new version answers."""
+    """Start the one-click update, or arm it for after the current tasks.
+
+    Body ``{"when": "now"}`` (default): refused with 409 while agent runs work — an update must never cut a
+    running task off. ``{"when": "after_tasks"}``: new tasks wait, running ones finish, then the update starts by
+    itself (cancel with DELETE). The script runs in the updater sidecar and replaces this process a minute
+    later; the UI polls /api/health and reloads when the new version answers."""
     if ORCH._client is None:
         return jsonify(error="Docker is unavailable."), 503
-    try:
-        c = ORCH._client.containers.get("aiwerkstatt-updater")
-    except Exception:
+    body = request.get_json(silent=True) or {}
+    when = body.get("when") or "now"
+    if when not in ("now", "after_tasks"):
+        return jsonify(error="`when` must be `now` or `after_tasks`."), 400
+    if _updater() is None:
         return jsonify(error="The updater isn't running. Recreate the stack once with "
-                             "`docker compose up -d` to enable one-click updates."), 409
-    try:
-        c.exec_run(["sh", "/project/scripts/self-update.sh"], detach=True)
-    except Exception as e:
-        return jsonify(error="Could not start the update: %s" % e), 500
+                             "`docker compose up -d` to enable one-click updates.", code="no_updater"), 409
+    if update_guard.phase() == "install":
+        return jsonify(error="An update is already running.", code="installing"), 409
+    user = current_user()["name"]
+    target = (_update_cache.get("data") or {}).get("latest")
+    st = update_guard.status(_live_runs())
+    if when == "after_tasks":
+        update_guard.schedule(user, target, config.VERSION)
+        return jsonify(ok=True, scheduled=True, guard=update_guard.status(_live_runs())), 202
+    if st["running"] > 0:
+        return jsonify(error=_busy_text(st["running"]), code="busy", running=st["running"],
+                       waiting=st["waiting"], can_schedule=True), 409
+    update_guard.begin_install(user, target, config.VERSION)
+    err = _start_updater()
+    if err:
+        update_guard.clear({"code": "error", "text": err})
+        return jsonify(error=err), 500
     return jsonify(ok=True), 202
+
+
+@app.delete("/api/update/install")
+@admin_required
+def update_cancel():
+    """Cancel "update after current tasks". A running install cannot be cancelled."""
+    if update_guard.phase() == "install":
+        return jsonify(error="The update is already running and can't be cancelled.", code="installing"), 409
+    if not update_guard.cancel():
+        return jsonify(error="No update is scheduled."), 404
+    return jsonify(ok=True, guard=update_guard.status(_live_runs()))
+
+
+@app.get("/api/update/status")
+@admin_required
+def update_status():
+    return jsonify(update_guard.status(_live_runs()))
+
+
+def _update_tick():
+    """Background: start a scheduled update once the runs are done; finish the install hold on the updater's result."""
+    if ORCH._client is None:   # no Docker (tests, broken setup): nothing to start, nothing to read
+        return
+    update_guard.tick(_live_runs(), _start_updater, _read_update_result)
 
 
 def _newer(a, b):
@@ -1664,6 +1769,10 @@ def _ingest_loop():
             engine.resurrect_stale_tasks(lambda pid: ORCH._alive(pid) is not None)
         except Exception as e:
             _log_loop_error("self-healing", e)
+        try:
+            _update_tick()
+        except Exception as e:
+            _log_loop_error("update guard", e)
         time.sleep(2)
 
 
@@ -1685,6 +1794,10 @@ def _quota_loop():
 
 
 def _start_background():
+    try:
+        update_guard.on_startup(config.VERSION)   # an install that brought a new version ends its hold here
+    except Exception as e:
+        _log_loop_error("update guard startup", e)
     threading.Thread(target=ORCH.run_loop, daemon=True, name="orchestrator").start()
     threading.Thread(target=_ingest_loop, daemon=True, name="ingest").start()
     threading.Thread(target=_quota_loop, daemon=True, name="quota-controller").start()

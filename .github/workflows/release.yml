@@ -23,6 +23,10 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           git archive --format=tar.gz --prefix="aiwerkstatt-${VERSION}/" -o "aiwerkstatt-${VERSION}.tar.gz" HEAD
+          # The in-app updater of installs without git (release zip) refuses to update
+          # without this file: it verifies the downloaded archive against it.
+          sha256sum "aiwerkstatt-${VERSION}.tar.gz" > "aiwerkstatt-${VERSION}.tar.gz.sha256"
+          cat "aiwerkstatt-${VERSION}.tar.gz.sha256"
 
       - name: Extract changelog section
         run: |
@@ -34,7 +38,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           body_path: RELEASE_NOTES.md
-          files: aiwerkstatt-*.tar.gz
+          files: |
+            aiwerkstatt-*.tar.gz
+            aiwerkstatt-*.tar.gz.sha256
           # Publish as a PRE-RELEASE, not as "latest".
           #
           # The README sends every new user to `releases/latest`, so a tag

@@ -71,7 +71,16 @@ export type ReviewFlow = {
   review_lead_median_s: number | null
 }
 export type LimitStatus = { active: boolean; until?: number; resumes_at?: string; reset_known?: boolean }
-export type UpdateInfo = { current: string; latest: string | null; update_available: boolean; url: string }
+export type UpdateResult = { code: string; text: string; at: number }
+/** Update guard: drain = waits for the running tasks, install = the updater works; new tasks wait in both. */
+export type UpdateGuard = {
+  phase: 'drain' | 'install' | null; since?: number | null; by?: string | null; target?: string | null
+  last?: UpdateResult | null; running: number; waiting: number
+}
+export type UpdateInfo = {
+  current: string; latest: string | null; update_available: boolean; url: string
+  notes?: string; published_at?: string | null; check_disabled?: boolean; guard?: UpdateGuard
+}
 export type GithubStatus = { connected: boolean; login: string | null }
 export type ActivityItem = {
   thread_id: number; title: string; status: string; session: Session

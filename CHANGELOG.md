@@ -6,6 +6,32 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **The one-click update installs the latest published release, not the branch head.** `scripts/self-update.sh` asks for
+  `releases/latest` (only promoted releases) and, in a git checkout, fetches exactly that tag, checks that the version
+  inside is the version on the tag and fast-forwards to the tag commit (refused when the tag is not a descendant).
+  Before, an update could bring commits that never passed the release gate.
+- **Installs from the release zip can update.** Without `.git` the updater downloads `aiwerkstatt-<v>.tar.gz` and its
+  new `.sha256` file from the release (no checksum file or a wrong checksum = no update, nothing changed), rejects
+  archives with paths outside their folder or another version inside, unpacks into a stage folder, moves the old files
+  aside (`.update/previous`), swaps, builds, checks the health URL and restores the old files when anything fails.
+  `.env`, `data/` and the volumes are never touched. Before, it stopped with "no git checkout".
+- **No update while tasks run.** `POST /api/update/install` answers 409 with a plain explanation while an agent run is
+  alive. **Update after current tasks** (`{"when": "after_tasks"}`) lets new tasks wait, the running ones finish and
+  then starts the update by itself; cancellable (`DELETE /api/update/install`). New tasks also wait during the install,
+  until the updater reports back (at most `AIWERKSTATT_UPDATE_HOLD_MAX_S`, default one hour). Status:
+  `GET /api/update/status`.
+
+### Added
+- Update dialog with the release notes of the new version (the CHANGELOG section of the tag, shown as plain text), the
+  busy note and the scheduled/running/rolled-back states in the banner.
+- `release.yml` publishes `aiwerkstatt-<v>.tar.gz.sha256`; `promote.yml` refuses to promote without a matching one.
+- Updater result file `.update/last-result`, one run at a time (lock), exit codes in `docs/updater.md`.
+- README section "Update" with the one-time step for older installs; `docs/updater.md`.
+- Tests: `test_self_update_script` (28: tag instead of branch head, archive path with checksum/version/path checks,
+  rollback, data kept), `test_update_guard` (17), `frontend/tests/releaseNotes.test.mjs`; walk-through
+  `scripts/update_rundgang.py` with the layout check.
+
 ## 0.54.1 — 2026-11-30
 
 ### Fixed
