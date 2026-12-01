@@ -3,6 +3,7 @@
 # Run:  ./AIWerkstatt.sh   (or double-click and choose "Run in Terminal").
 # First run builds the images (a few minutes); every run after that is quick.
 #   Stop later with:  docker compose down   (in this folder)
+#   Starts web, firm (company worker, idle while AIWERKSTATT_FIRM=off), dockerproxy, updater.
 set -u
 cd "$(dirname "$0")" || exit 1
 echo "── AIWerkstatt ──"

@@ -1,11 +1,15 @@
 # AIWerkstatt — self-hosted AI app workshop.
 # One `docker compose up`, connect any AI provider, build & watch live apps.
 #
-# Two long-lived services:
+# Long-lived services:
 #   web         — control plane (Flask + built React UI). Talks to Docker ONLY
 #                 through the hardened socket proxy, never the raw socket.
+#   firm        — company worker (same image as web, `python -m firm.worker`):
+#                 schedulers of the company core. Idle while AIWERKSTATT_FIRM=off
+#                 (default); no Docker access. See docs/firm-core.md.
 #   dockerproxy — the ONLY container that sees /var/run/docker.sock, with a
 #                 minimal allowed API surface. See docs/security.md.
+#   updater     — in-app one-click updater (idle until asked).
 #
 # Agent runs and the apps they build are launched at runtime by the orchestrator
 # as sibling containers (not baked into this file).
@@ -69,6 +73,11 @@ services:
       AIWERKSTATT_REVIEWER_MODEL: ${AIWERKSTATT_REVIEWER_MODEL:-}
       AIWERKSTATT_REVIEWER_EFFORT: ${AIWERKSTATT_REVIEWER_EFFORT:-}
       AIWERKSTATT_REVIEW_NOTIFY: ${AIWERKSTATT_REVIEW_NOTIFY:-}
+      # Company core (docs/firm-core.md): master switch off | on (default off) and area switches (default on).
+      AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}
+      AIWERKSTATT_FIRM_EVENTS: ${AIWERKSTATT_FIRM_EVENTS:-on}
+      AIWERKSTATT_FIRM_REGISTER: ${AIWERKSTATT_FIRM_REGISTER:-on}
+      AIWERKSTATT_FIRM_AUDIT: ${AIWERKSTATT_FIRM_AUDIT:-on}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -84,6 +93,40 @@ services:
       # - ./my-memory:/memory:ro
     depends_on:
       - dockerproxy
+    networks:
+      - internal
+
+  # Company worker: schedulers of the company core (register heartbeat, event retention).
+  # Same image as web, its own entry point. Shares only the data volume (SQLite in WAL mode,
+  # both processes wait for each other's short write locks). No Docker access, no port.
+  # While AIWERKSTATT_FIRM=off it only refreshes its heartbeat file and never opens the database.
+  firm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aiwerkstatt-web:latest
+    container_name: aiwerkstatt-firm
+    restart: unless-stopped
+    command: ["python", "-m", "firm.worker"]
+    environment:
+      AIWERKSTATT_DATA: /data
+      AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}
+      AIWERKSTATT_FIRM_EVENTS: ${AIWERKSTATT_FIRM_EVENTS:-on}
+      AIWERKSTATT_FIRM_REGISTER: ${AIWERKSTATT_FIRM_REGISTER:-on}
+      AIWERKSTATT_FIRM_AUDIT: ${AIWERKSTATT_FIRM_AUDIT:-on}
+      # Seconds between two scheduler rounds.
+      AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
+    volumes:
+      - data:/data
+    # The image's own check probes the web port; the worker has none and checks its heartbeat file.
+    healthcheck:
+      test: ["CMD", "python", "-m", "firm.worker", "--health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      - web
     networks:
       - internal
 

@@ -36,6 +36,7 @@ import review_jobs
 import review_runner
 import update_guard
 import orchestrator as orch
+from firm import audit as firm_audit, events as firm_events, register as firm_register, switches as firm_switches
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -87,6 +88,8 @@ API_ENDPOINTS["coordinator"] |= {"app_wish_pending", "app_wish_release", "app_wi
 # switch stays sign-in only (admins)
 API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_jobs_list", "review_job_get",
                                  "review_step_log", "review_finding", "review_cancel", "review_flow_view"}
+# company core (docs/firm-core.md): a coordinator reads the service register and the event feed; nothing else
+API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list"}
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
               "reporter": frozenset({"thread_create", "thread_comment"}),
               "chain": frozenset({"thread_create", "thread_comment"}),
@@ -363,7 +366,7 @@ def me():
         return jsonify(logged_in=False,
                        users=[{"name": x["name"], "emoji": x.get("emoji", "🙂")} for x in users],
                        first_run=bool(first_run))
-    return jsonify(logged_in=True, user=store.public_user(u))
+    return jsonify(logged_in=True, user=store.public_user(u), firm=firm_switches.state())
 
 
 # ---- real plan-limit status (per-user, optional Claude account connect) ----
@@ -1464,6 +1467,69 @@ def project_file_raw(pid):
     return resp
 
 
+# ---------- company core (docs/firm-core.md) ----------
+# Every route answers 404 while the master switch AIWERKSTATT_FIRM or its area switch is off, before
+# any sign-in check: with the switch off the app looks exactly as it did without the company core.
+
+def _firm_gate(area):
+    def deco(fn):
+        @wraps(fn)
+        def wrap(*a, **k):
+            if not firm_switches.enabled(area):
+                return jsonify(error="Not found."), 404
+            return fn(*a, **k)
+        return wrap
+    return deco
+
+
+def _firm_reader(fn):
+    """A signed-in admin or a coordinator token (read only)."""
+    @wraps(fn)
+    def wrap(*a, **k):
+        u = current_user()
+        if not u:
+            return jsonify(error="Please sign in.", need_login=True), 401
+        if not (_coordinator() or (not u.get("api") and u["role"] == "admin")):
+            return jsonify(error="Admins only."), 403
+        return fn(*a, **k)
+    return wrap
+
+
+def _int_arg(name, default, lo, hi):
+    try:
+        v = int(request.args.get(name, default))
+    except (TypeError, ValueError):
+        return None
+    return max(lo, min(v, hi))
+
+
+@app.get("/api/firm/register")
+@_firm_gate("register")
+@_firm_reader
+def firm_register_list():
+    return jsonify(services=firm_register.entries(), features=firm_switches.features())
+
+
+@app.get("/api/firm/events")
+@_firm_gate("events")
+@_firm_reader
+def firm_events_list():
+    after = _int_arg("since", 0, 0, 2 ** 62)
+    limit = _int_arg("limit", 100, 1, 500)
+    if after is None or limit is None:
+        return jsonify(error="since and limit must be whole numbers."), 400
+    kind = (request.args.get("kind") or "").strip() or None
+    rows = firm_events.since(after, limit, kind)
+    return jsonify(events=rows, next=rows[-1]["id"] if rows else after, stats=firm_events.stats())
+
+
+@app.get("/api/firm/audit/verify")
+@_firm_gate("audit")
+@admin_required
+def firm_audit_verify():
+    return jsonify(firm_audit.verify())   # a token is never an admin here (its route list lacks this one)
+
+
 # ---------- static SPA ----------
 
 @app.get("/")
@@ -1793,11 +1859,19 @@ def _quota_loop():
         time.sleep(QUOTA_TICK_S)
 
 
+def background_enabled():
+    """AIWERKSTATT_BACKGROUND=off: ``import app`` starts no background thread (tests that only need the
+    routes; the known flakiness came from live loops sharing the test's data directory)."""
+    return os.environ.get("AIWERKSTATT_BACKGROUND", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
 def _start_background():
     try:
         update_guard.on_startup(config.VERSION)   # an install that brought a new version ends its hold here
     except Exception as e:
         _log_loop_error("update guard startup", e)
+    if not background_enabled():
+        return
     threading.Thread(target=ORCH.run_loop, daemon=True, name="orchestrator").start()
     threading.Thread(target=_ingest_loop, daemon=True, name="ingest").start()
     threading.Thread(target=_quota_loop, daemon=True, name="quota-controller").start()

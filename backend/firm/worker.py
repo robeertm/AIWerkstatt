@@ -1,0 +1,174 @@
+"""The ``firm`` worker: a long-lived process for the company schedulers.
+
+Runs in its own container (same image as ``web``, entry ``python -m firm.worker``, see
+docker-compose.yml), so background work no longer has to live inside ``import app``. For now it runs
+two jobs:
+
+  firm-worker            heartbeat of the worker itself in the service register (every tick)
+  firm-events-retention  deletes events older than 30 days (every hour)
+
+Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
+switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
+and is the container health check. A job is skipped and reported ``off`` while its area switch is
+off or its kill switch file ``<data>/firm/OFF-<name>`` exists. A failing job is reported ``error``
+with the first line of the message and retried at its next period; it never stops the worker.
+
+    python -m firm.worker            run until SIGTERM / SIGINT
+    python -m firm.worker --once     one tick (tests, manual check)
+    python -m firm.worker --health   exit 0 when the heartbeat is fresh, else 1
+
+Environment: AIWERKSTATT_FIRM (master switch), AIWERKSTATT_FIRM_TICK (seconds, default 30).
+"""
+import os
+import signal
+import sys
+import threading
+import time
+
+from . import audit, events, register, store, switches
+
+NAME = "firm-worker"
+
+
+def tick_s():
+    try:
+        return max(1.0, float(os.environ.get("AIWERKSTATT_FIRM_TICK", "30")))
+    except ValueError:
+        return 30.0
+
+
+class Job:
+    def __init__(self, name, title, purpose, every_s, switch, fn):
+        self.name, self.title, self.purpose = register.check_name(name), title, purpose
+        self.every_s, self.switch, self.fn = every_s, switch, fn
+        self.next_at = 0.0
+
+
+def _retention():
+    n = events.prune()
+    return "removed %d old events" % n if n else "nothing to remove"
+
+
+def default_jobs():
+    return [
+        Job(NAME, "Company worker", "Runs the company schedulers and reports its heartbeat here",
+            None, "register", lambda: "alive"),
+        Job("firm-events-retention", "Event retention",
+            "Deletes internal events older than %d days" % events.RETENTION_DAYS, 3600, "events", _retention),
+    ]
+
+
+def heartbeat_path():
+    return os.path.join(store.data_dir(), "worker.alive")
+
+
+def write_heartbeat(now=None):
+    store.ensure_data_dir()
+    path = heartbeat_path()
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("%d\n" % int(time.time() if now is None else now))
+    os.replace(tmp, path)
+
+
+def healthy(now=None):
+    """True when the heartbeat file is younger than three ticks (at least 90 s)."""
+    try:
+        age = (time.time() if now is None else now) - os.path.getmtime(heartbeat_path())
+    except OSError:
+        return False
+    return age < max(90.0, 3 * tick_s())
+
+
+class Worker:
+    def __init__(self, jobs=None):
+        self.jobs = default_jobs() if jobs is None else jobs
+        self.stop = threading.Event()
+        self._started = False
+        self._last_state = {}
+
+    def _log(self, name, state, detail):
+        if self._last_state.get(name) != (state, detail if state == "error" else ""):
+            self._last_state[name] = (state, detail if state == "error" else "")
+            print("[firm] %s %s %s" % (name, state, detail), flush=True)
+
+    def _start(self):
+        """First tick with the master switch on: announce the jobs, record the start."""
+        if register.enabled():
+            for j in self.jobs:
+                register.announce(j.name, j.title, j.purpose, switch=j.switch, every_s=j.every_s)
+        audit.append(NAME, "worker.start", "", {"jobs": [j.name for j in self.jobs]})
+        events.emit("firm.worker.started", {"jobs": [j.name for j in self.jobs]})
+        self._started = True
+
+    def tick(self, now=None):
+        """One round: heartbeat file, then every due job. Returns {job name: state}."""
+        t = time.time() if now is None else now
+        write_heartbeat(t)
+        if not switches.master_on():
+            return {}
+        if not self._started:
+            self._start()
+        result = {}
+        for j in self.jobs:
+            if t < j.next_at:
+                continue
+            period = j.every_s or tick_s()
+            j.next_at = t + period
+            if not switches.enabled(j.switch):
+                state, detail, ran = "off", "area switch %s is off" % switches.area_env(j.switch), False
+            elif register.is_off(j.name):
+                state, detail, ran = "off", "kill switch file OFF-%s exists" % j.name, False
+            else:
+                try:
+                    state, detail, ran = "ok", str(j.fn() or ""), True
+                except Exception as e:   # one broken job must never stop the worker
+                    state, detail, ran = "error", "%s: %s" % (type(e).__name__, e), True
+            result[j.name] = state
+            self._log(j.name, state, detail)
+            if register.enabled():
+                try:
+                    register.beat(j.name, state, detail, ran=ran, next_run=j.next_at, now=t)
+                except Exception as e:
+                    self._log(j.name, "error", "register: %s" % e)
+        return result
+
+    def run(self):
+        self._install_signals()
+        print("[firm] worker started (master switch %s, tick %ss)"
+              % ("on" if switches.master_on() else "off", tick_s()), flush=True)
+        while not self.stop.is_set():
+            try:
+                self.tick()
+            except Exception as e:   # e.g. database locked for longer than the busy timeout
+                print("[firm] tick failed: %s: %s" % (type(e).__name__, e), file=sys.stderr, flush=True)
+            self.stop.wait(tick_s())
+        if self._started:
+            try:
+                audit.append(NAME, "worker.stop", "")
+            except Exception:
+                pass
+        store.close()
+        print("[firm] worker stopped", flush=True)
+
+    def _install_signals(self):
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: self.stop.set())
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--health" in argv:
+        return 0 if healthy() else 1
+    w = Worker()
+    if "--once" in argv:
+        print(w.tick())
+        return 0
+    w.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

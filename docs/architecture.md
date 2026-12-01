@@ -4,8 +4,10 @@ How AIWerkstatt is put together — and why.
 
 ## The shape of it
 
-Two containers run all the time; one more is created and thrown away for every
-task; and each app the agent builds runs as its own sibling container.
+Two containers do the work all the time (`web`, `dockerproxy`), next to the idle
+`updater` sidecar and the `firm` company worker (idle while the company features are
+off); one more is created and thrown away for every task; and each app the agent
+builds runs as its own sibling container.
 
 ```
             ┌─────────────────────────────────────────────┐
@@ -54,7 +56,15 @@ handling; everything provider-specific sits behind an `AgentAdapter`
 (see [providers.md](providers.md)). The container is unprivileged and has no Docker
 access of its own. When the task ends, the container is removed.
 
-### 4. Your live apps — siblings on host ports
+### 4. `firm` — the company worker (long-lived, off by default)
+
+Same image as `web`, its own entry point (`python -m firm.worker`). It runs the schedulers of the company core
+(service register heartbeat, event retention; later plans, issue and update watch, night report) so that this work
+does not live inside the web process. It shares only the `data` volume with `web` (SQLite in WAL mode, both
+processes wait for each other's short write locks), has no Docker access and no port. While `AIWERKSTATT_FIRM=off`
+(the default) it only refreshes a heartbeat file. See [firm-core.md](firm-core.md).
+
+### 5. Your live apps — siblings on host ports
 
 When the agent deploys an app it built, that app runs as its **own sibling
 container** on a host port (from `AIWERKSTATT_PORT_RANGE`, default `8100-8199`),

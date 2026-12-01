@@ -1,0 +1,152 @@
+"""Database access of the company core.
+
+The company tables live in the same SQLite file as the rest of the app (``<data>/engine.db``), but
+two processes write it now: the ``web`` container and the ``firm`` worker. Therefore:
+
+* WAL journal and a generous busy timeout, so a reader never blocks a writer and a short write
+  lock of the other process is waited for instead of failing;
+* every write that must be atomic across processes runs in ``tx()`` = ``BEGIN IMMEDIATE`` (takes
+  the write lock up front, so two readers can never claim the same event);
+* the connection runs in autocommit mode (``isolation_level=None``); transactions are explicit.
+
+The schema is created lazily on first use and migrated idempotently: a table, index or trigger is
+created only when missing, a column added after the first release only when absent. Running the
+migration twice, or in two processes at once, changes nothing further. Nothing here runs while
+the master switch is off, because no caller opens the connection then.
+"""
+import contextlib
+import os
+import sqlite3
+import threading
+import time
+
+import config
+
+BUSY_TIMEOUT_MS = 15000
+
+_lock = threading.RLock()
+_conn = None
+_path = None
+
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS firm_events (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}',
+         created TEXT NOT NULL, created_ts REAL NOT NULL, delivered_at TEXT, claimed_by TEXT,
+         lease_until REAL, deliveries INTEGER NOT NULL DEFAULT 0, acked_at TEXT)""",
+    "CREATE INDEX IF NOT EXISTS firm_events_open ON firm_events(acked_at, id)",
+    "CREATE INDEX IF NOT EXISTS firm_events_created ON firm_events(created_ts)",
+    """CREATE TABLE IF NOT EXISTS service_register (
+         name TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', purpose TEXT NOT NULL DEFAULT '',
+         state TEXT NOT NULL DEFAULT 'idle', last_run TEXT, next_run TEXT, switch TEXT,
+         detail TEXT NOT NULL DEFAULT '', every_s INTEGER, updated_at TEXT)""",
+    """CREATE TABLE IF NOT EXISTS audit_log (
+         id INTEGER PRIMARY KEY, ts TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+         target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL,
+         prev_hash TEXT NOT NULL)""",
+    # append-only: the database itself refuses to change or delete an audit line
+    """CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
+         BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END""",
+    """CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+         BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END""",
+)
+
+# Columns added after the first release of a company table: (table, column, SQL type and default).
+ADDED_COLUMNS = ()
+
+
+def db_path():
+    return _path or os.path.join(config.DATA, "engine.db")
+
+
+def data_dir():
+    """``<data>/firm``: kill switch files, the audit head anchor, the worker heartbeat."""
+    return os.path.join(os.path.dirname(os.path.abspath(db_path())), "firm")
+
+
+def ensure_data_dir():
+    d = data_dir()
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def set_path(path):
+    """Point the company core at another database file (tests, tools). Closes the open connection."""
+    global _path
+    close()
+    _path = path
+
+
+def close():
+    global _conn
+    with _lock:
+        if _conn is not None:
+            try:
+                _conn.close()
+            finally:
+                _conn = None
+
+
+def _columns(c, table):
+    return {r[1] for r in c.execute("PRAGMA table_info(%s)" % table).fetchall()}
+
+
+def migrate(c):
+    """Create what is missing and add columns that are absent. Idempotent and safe in two processes
+    at once (one write lock for the whole migration). Returns the list of added columns."""
+    added = []
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        for stmt in SCHEMA:
+            c.execute(stmt)
+        for table, col, decl in ADDED_COLUMNS:
+            if col not in _columns(c, table):
+                c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, decl))
+                added.append("%s.%s" % (table, col))
+        c.execute("COMMIT")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+    return added
+
+
+def conn():
+    global _conn
+    with _lock:
+        if _conn is None:
+            os.makedirs(os.path.dirname(os.path.abspath(db_path())), exist_ok=True)
+            c = sqlite3.connect(db_path(), timeout=BUSY_TIMEOUT_MS / 1000.0, isolation_level=None,
+                                check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA busy_timeout=%d" % BUSY_TIMEOUT_MS)
+            c.execute("PRAGMA journal_mode=WAL")
+            migrate(c)
+            _conn = c
+        return _conn
+
+
+@contextlib.contextmanager
+def tx():
+    """One atomic write across processes: BEGIN IMMEDIATE ... COMMIT (ROLLBACK on any error)."""
+    with _lock:
+        c = conn()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            yield c
+        except BaseException:
+            c.execute("ROLLBACK")
+            raise
+        c.execute("COMMIT")
+
+
+def query_all(sql, args=()):
+    with _lock:
+        return conn().execute(sql, args).fetchall()
+
+
+def query_one(sql, args=()):
+    with _lock:
+        return conn().execute(sql, args).fetchone()
+
+
+def iso(ts=None):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if ts is None else ts))

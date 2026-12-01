@@ -145,18 +145,18 @@ sys.exit(0)
 
 # The compose file of the last public release (the current one: unchanged since then) is the starting point.
 BASE_COMPOSE = open(os.path.join(ROOT, "docker-compose.yml")).read()
-FIRM = ("  firm:\n    image: aiwerkstatt-web:latest\n    container_name: aiwerkstatt-firm\n    environment:\n"
-        "      AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}\n    volumes:\n      - data:/data\n")
+EXTRA = ("  extra:\n    image: aiwerkstatt-web:latest\n    container_name: aiwerkstatt-extra\n    environment:\n"
+        "      AIWERKSTATT_EXTRA: ${AIWERKSTATT_EXTRA:-off}\n    volumes:\n      - data:/data\n")
 
 
-def compose_with_firm(base=BASE_COMPOSE):
+def compose_with_extra(base=BASE_COMPOSE):
     """A later release: a new service, a new variable with a default in web, a changed mount."""
-    out = base.replace("\nservices:\n", "\nservices:\n" + FIRM, 1)
+    out = base.replace("\nservices:\n", "\nservices:\n" + EXTRA, 1)
     out = out.replace("      AIWERKSTATT_DATA: /data\n",
                       "      AIWERKSTATT_DATA: /data\n      AIWERKSTATT_NEW_SETTING: ${AIWERKSTATT_NEW_SETTING:-on}\n", 1)
     out = out.replace("      - vault:/vault\n", "      - vault:/vault\n      - knowledge:/knowledge\n", 1)
     out = out.replace("\nvolumes:\n", "\nvolumes:\n  knowledge:\n    name: aiwerkstatt-knowledge\n", 1)
-    assert out != base and "firm:" in out and "AIWERKSTATT_NEW_SETTING" in out and "knowledge:/knowledge" in out and "aiwerkstatt-knowledge" in out
+    assert out != base and "extra:" in out and "AIWERKSTATT_NEW_SETTING" in out and "knowledge:/knowledge" in out and "aiwerkstatt-knowledge" in out
     return out
 
 
@@ -326,16 +326,16 @@ class ComposeChanges:
         return snapshot(self.proj) if not os.path.isdir(os.path.join(self.proj, ".git")) else git(self.proj, "rev-parse", "HEAD")
 
     def test_new_service_variable_and_mount_arrive_without_hand_work(self):
-        self.publish("1.1.0", compose=compose_with_firm())
+        self.publish("1.1.0", compose=compose_with_extra())
         r = self.upd()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         c = self.containers()
-        self.assertIn("firm", c)                                          # new container created
+        self.assertIn("extra", c)                                          # new container created
         self.assertNotEqual(c["web"], self.initial["web"])                # web recreated with the new variable/mount
         self.assertEqual(c["dockerproxy"], self.initial["dockerproxy"])   # never recreated from inside
         self.assertEqual(c["updater"], self.initial["updater"])
         up = self.up_line(self.dockerlog())
-        self.assertIn("firm", up)
+        self.assertIn("extra", up)
         self.assertNotIn("dockerproxy", up)
         self.assertNotIn("updater", up)
         self.assertNotIn("changed:", self.last_result(self.proj))
@@ -343,20 +343,20 @@ class ComposeChanges:
 
     def test_failed_build_removes_the_new_service_and_restores_the_old_stack(self):
         before = self.snap()
-        self.publish("1.1.0", compose=compose_with_firm(), broken=True)
+        self.publish("1.1.0", compose=compose_with_extra(), broken=True)
         r = self.upd()
         self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
         self.assertEqual(self.snap(), before)
-        self.assertNotIn("firm", self.containers())
+        self.assertNotIn("extra", self.containers())
         self.assertEqual(open(os.path.join(self.proj, "docker-compose.yml")).read(), BASE_COMPOSE)
         self.assert_data_kept(self.proj)
 
     def test_silent_health_url_removes_the_new_service(self):
-        self.publish("1.1.0", compose=compose_with_firm())
+        self.publish("1.1.0", compose=compose_with_extra())
         r = self.upd(health="down")
         self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
         c = self.containers()
-        self.assertNotIn("firm", c)
+        self.assertNotIn("extra", c)
         self.assertEqual(c["web"], self.initial["web"])                   # old web config back
         self.assert_data_kept(self.proj)
 
@@ -374,33 +374,33 @@ class ComposeChanges:
         ov = os.path.join(self.proj, "docker-compose.override.yml")
         text = "services:\n  web:\n    environment:\n      MY_SETTING: \"1\"\n"
         open(ov, "w").write(text)
-        self.publish("1.1.0", compose=compose_with_firm())
+        self.publish("1.1.0", compose=compose_with_extra())
         r = self.upd()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(open(ov).read(), text)
         self.assertIn("-f %s" % ov, self.dockerlog())                    # the check ran with the override
-        self.assertIn("firm", self.containers())
+        self.assertIn("extra", self.containers())
 
     def test_override_that_no_longer_fits_is_reported_and_nothing_changes(self):
-        self.publish("1.1.0", compose=compose_with_firm())
+        self.publish("1.1.0", compose=compose_with_extra())
         self.assertEqual(self.upd().returncode, 0)
         open(os.path.join(self.proj, "docker-compose.override.yml"), "w").write(
-            "services:\n  firm:\n    environment:\n      MINE: \"1\"\n")
+            "services:\n  extra:\n    environment:\n      MINE: \"1\"\n")
         before = self.snap()
-        self.publish("1.2.0")                                             # the release drops firm
+        self.publish("1.2.0")                                             # the release drops extra
         r = self.upd()
         self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
         self.assertIn("docker-compose.override.yml", r.stderr)
         self.assertEqual(self.snap(), before)
-        self.assertIn("firm", self.containers())
+        self.assertIn("extra", self.containers())
 
     def test_service_dropped_by_a_release_is_removed(self):
-        self.publish("1.1.0", compose=compose_with_firm())
+        self.publish("1.1.0", compose=compose_with_extra())
         self.assertEqual(self.upd().returncode, 0)
         self.publish("1.2.0")
         r = self.upd()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertNotIn("firm", self.containers())
+        self.assertNotIn("extra", self.containers())
         self.assertIn("web", self.containers())
         self.assert_data_kept(self.proj)
 
@@ -417,7 +417,7 @@ class ComposeChanges:
         p = os.path.join(self.proj, "docker-compose.yml")
         open(p, "a").write("# my local edit\n")
         before = self.snap()
-        self.publish("1.1.0", compose=compose_with_firm())
+        self.publish("1.1.0", compose=compose_with_extra())
         r = self.upd()
         self.assertIn(r.returncode, (2, 8), r.stdout + r.stderr)
         self.assertIn("docker-compose.override.yml", r.stderr)
@@ -534,7 +534,7 @@ class GitInstall(ComposeChanges, Harness):
         self.assertEqual(open(os.path.join(self.proj, ".git", "aiwerkstatt-update-previous")).read().strip(), old)
         log = self.dockerlog()
         self.assertIn("compose --profile build-only build", log)
-        self.assertIn("up -d --no-deps web", log)
+        self.assertEqual(self.up_line(log).split("--no-deps", 1)[1].split(), ["firm", "web"])   # app services, never proxy/updater
         self.assertNotIn("dockerproxy", self.up_line(log))   # the updater's lifeline is never recreated
         self.assert_data_kept(self.proj)
         self.assertIn("updated 1.0.0 -> 1.1.0", self.last_result(self.proj))
@@ -617,7 +617,7 @@ class ArchiveInstall(ComposeChanges, Harness):
         manifest = open(os.path.join(self.proj, ".update", "manifest")).read().split()
         self.assertIn("NEW.txt", manifest)
         self.assertFalse(os.path.exists(os.path.join(self.proj, ".update", "stage")))
-        self.assertIn("up -d --no-deps web", self.dockerlog())
+        self.assertEqual(self.up_line(self.dockerlog()).split("--no-deps", 1)[1].split(), ["firm", "web"])
         self.assertIn("updated 1.0.0 -> 1.1.0", self.last_result(self.proj))
 
     def test_branch_head_is_not_taken(self):

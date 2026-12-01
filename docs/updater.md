@@ -26,7 +26,7 @@ comes back and is rebuilt.
 
 ## Compose changes travel with the update
 
-A release may change `docker-compose.yml`: a new container (a later release adds `firm`), a new variable with a default,
+A release may change `docker-compose.yml`: a new container (such as the `firm` company worker), a new variable with a default,
 a changed mount or a new named volume. The update applies that without hand work:
 
 - **Before the swap** the new file is checked together with the install's `.env` and `docker-compose.override.yml`

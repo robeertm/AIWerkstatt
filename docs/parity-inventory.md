@@ -72,7 +72,8 @@ Legend: **mirrored** = present here · **by design** = the architecture makes it
 | UI | Agents-at-work strip, self-reload after update | mirrored | 0.15.1 |
 | Updater | Updater standard: published tag as target, checksum-verified archive path for installs without git, no update while tasks run (wait for the drain), release notes in the dialog, compose changes (new services, variables, mounts) applied with check and rollback, user `.env`/override kept | **mirrored** (Unreleased) | `scripts/self-update.sh`, `backend/update_guard.py`, see `docs/updater.md`; generic, public first |
 | UI | Mobile and desktop visual tour over every tab | **gap** (process, not code) | re-run the browser tour against the current UI before each release |
-| Registry | Service register (every service announces itself) | private | depends on a host-level service manager |
+| Registry | Service register (every service announces itself) | **mirrored generically** (Unreleased) | the private side registers host services; here an internal register in `backend/firm/register.py` with kill switch files, behind `AIWERKSTATT_FIRM` (docs/firm-core.md) |
+| Company core | Event bus with exactly-once delivery and ack, audit log as hash chain, long-lived worker container for schedulers, master and area switches | **public first** (Unreleased) | `backend/firm/` (standard library), container `firm`; plan entry K1 of firm-blueprint.md; `import app` without background threads via `AIWERKSTATT_BACKGROUND=off` |
 | Project book | Per-project status API for a site map | private | feeds one site's dashboard; see `docs/architecture.md` for the public pool API |
 | Overlap guard | At most one open task per issue / duplicate protection | gap (needs an issue watcher) | meaningless without the issue intake, which is private |
 

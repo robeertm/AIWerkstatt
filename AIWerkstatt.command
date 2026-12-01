@@ -3,6 +3,7 @@
 # Double-click this file in Finder. First run builds the images (a few minutes);
 # every run after that is quick. Needs Docker Desktop installed once.
 #   Stop later with:  docker compose down   (in this folder)
+#   Starts web, firm (company worker, idle while AIWERKSTATT_FIRM=off), dockerproxy, updater.
 set -u
 cd "$(dirname "$0")" || exit 1
 echo "── AIWerkstatt ──"

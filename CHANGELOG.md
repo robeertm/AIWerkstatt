@@ -6,6 +6,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Company core (off by default).** New package `backend/firm/` (standard library only) with an internal event bus
+  (`emit`, claim with a lease, `ack`; two readers, also in two processes, never get the same event; an acknowledged
+  event is never delivered again; 30-day retention), an internal service register (services announce name, title,
+  purpose, state, last and next run; kill switch file `data/firm/OFF-<name>`), an append-only audit log as a hash chain
+  with a verify command (`python -m firm.audit verify`) and an anchor file that also reveals removed lines, and a new
+  long-lived `firm` container (same image, `python -m firm.worker`, heartbeat health check, no Docker access) for the
+  schedulers. Everything sits behind the master switch `AIWERKSTATT_FIRM` (default `off`; then the app behaves exactly
+  as before and the new routes answer 404) plus one switch per area. Read-only API: `GET /api/firm/register`,
+  `GET /api/firm/events?since=` (admin, coordinator token) and `GET /api/firm/audit/verify` (admin). SQLite runs in WAL
+  mode with a busy timeout for the two processes; the migration is idempotent. See `docs/firm-core.md`.
+- `AIWERKSTATT_BACKGROUND=off` lets `import app` start without background threads (tests that only need the routes).
+
 ## 0.55.0 — 2026-12-01
 
 ### Fixed

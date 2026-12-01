@@ -3,6 +3,7 @@ REM -- AIWerkstatt -- one-click start for Windows ------------------------------
 REM Double-click this file. First run builds the images (a few minutes); every run
 REM after that is quick. Needs Docker Desktop installed once.
 REM   Stop later with:  docker compose down   (in this folder)
+REM   Starts web, firm (company worker, idle while AIWERKSTATT_FIRM=off), dockerproxy, updater.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 echo == AIWerkstatt ==

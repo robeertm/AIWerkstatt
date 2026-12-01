@@ -242,6 +242,8 @@ provider you chose. Pick per project which provider and model to use.
 - Each **agent run** gets its own throwaway container with the provider CLI; it works in an
   isolated **workspace volume** and streams progress back over a shared **events volume**.
 - The **app the agent builds** runs as a sibling container and is served live locally.
+- Two small helpers run next to `web`: the one-click **updater** and the **firm** worker for the upcoming company
+  features (idle while `AIWERKSTATT_FIRM=off`, the default; see [docs/firm-core.md](docs/firm-core.md)).
 
 ### 📚 Knowledge folder and memory folder
 
@@ -376,8 +378,9 @@ a download page. Gaps are waited out, healed through declared ways, and only the
 
 AIWerkstatt is growing from a workshop into a self-hosted AI company: a Chief agent, Build and Review departments,
 watchers, shared knowledge and a night report, all behind switches with safe defaults (observer first). The blueprint with
-milestones, data model, rights and decisions is in [docs/firm-blueprint.md](docs/firm-blueprint.md). Nothing described there
-is released yet.
+milestones, data model, rights and decisions is in [docs/firm-blueprint.md](docs/firm-blueprint.md). The first building
+block, the company core (event bus, service register, audit chain, `firm` worker, master switch), is in
+[docs/firm-core.md](docs/firm-core.md); it stays off until the full acceptance (`AIWERKSTATT_FIRM=off`).
 
 ## 💬 Feedback
 
