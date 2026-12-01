@@ -1,0 +1,16 @@
+# TLS sidecar of AIWerkstatt (compose profile "tls", see docs/sign-in-security.md).
+# Passkeys need a secure context; this puts https in front of the app on the LAN.
+#   AIWERKSTATT_TLS_HOST  the name you open in the browser (default localhost)
+#   AIWERKSTATT_TLS       "internal" = own local certificate authority (default),
+#                         or "/certs/cert.pem /certs/key.pem" for your own certificate in ./tls/certs
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+{$AIWERKSTATT_TLS_HOST:localhost}:8443 {
+	tls {$AIWERKSTATT_TLS:internal}
+	encode gzip
+	reverse_proxy web:8095
+}

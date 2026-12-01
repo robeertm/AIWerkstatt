@@ -45,6 +45,8 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
 import quota_source
 import issue_api
 import release_api
+import security_api
+from firm import auth as firm_auth
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -334,6 +336,11 @@ def login_required(fn):
     return wrap
 
 
+# ---------- sign-in security: role table, CSRF, fresh confirmation (docs/sign-in-security.md) ----------
+# One gate before every route (after the service-token gate above): firm/access.py decides for every endpoint.
+security_api.install(app, lambda: current_user())
+
+
 def admin_required(fn):
     @wraps(fn)
     def wrap(*a, **k):
@@ -393,7 +400,10 @@ def me():
         return jsonify(logged_in=False,
                        users=[{"name": x["name"], "emoji": x.get("emoji", "🙂")} for x in users],
                        first_run=bool(first_run))
-    return jsonify(logged_in=True, user=store.public_user(u), firm=firm_switches.state())
+    out = dict(logged_in=True, user=store.public_user(u), firm=firm_switches.state())
+    if security_api.on() and not u.get("api"):
+        out["security"] = security_api.me_security(u)
+    return jsonify(out)
 
 
 # ---- real plan-limit status (per-user, optional Claude account connect) ----
@@ -429,6 +439,8 @@ def planlimit_status():
 @app.post("/api/login")
 def login():
     d = request.get_json(force=True) or {}
+    if security_api.on():
+        return security_api.login(d)
     u = store.verify(d.get("name"), d.get("pin"))
     if not u:
         return jsonify(error="Wrong name or PIN."), 401
@@ -459,17 +471,26 @@ def change_pin():
 @app.get("/api/users")
 @admin_required
 def users_list():
-    return jsonify(users=store.list_users())
+    users = store.list_users()
+    if security_api.on():
+        for u in users:
+            u["second_factor"] = firm_auth.has_factor(u["name"])
+    return jsonify(users=users)
 
 
 @app.post("/api/users")
 @admin_required
 def users_add():
     d = request.get_json(force=True) or {}
+    if d.get("role") == "guest" and not security_api.on():
+        return jsonify(error="The guest role needs the sign-in security of the company part."), 400
     try:
-        u = store.add_user(d.get("name"), d.get("pin"), d.get("role", "member"), d.get("emoji", "🙂"))
+        u = store.add_user(d.get("name"), d.get("pin"), d.get("role", "member"), d.get("emoji", "🙂"),
+                           allow_guest=security_api.on())
     except ValueError as e:
         return jsonify(error=str(e)), 400
+    if security_api.on():
+        firm_auth.note(current_user()["name"], "users.add", firm_auth.actor(u["name"]), {"role": u["role"]})
     return jsonify(user=u), 201
 
 
@@ -482,6 +503,8 @@ def users_remove(name):
         store.remove_user(name)
     except ValueError as e:
         return jsonify(error=str(e)), 400
+    if security_api.on():
+        firm_auth.note(current_user()["name"], "users.remove", firm_auth.actor(name))
     return jsonify(ok=True)
 
 

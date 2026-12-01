@@ -186,6 +186,24 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS report_checks (
          day TEXT NOT NULL, item_id TEXT NOT NULL, checked_by TEXT NOT NULL, checked_at TEXT NOT NULL,
          PRIMARY KEY (day, item_id))""",
+    # sign-in security (entry S1, docs/sign-in-security.md); ``name`` is the lower-case user name
+    """CREATE TABLE IF NOT EXISTS user_auth (
+         name TEXT PRIMARY KEY, password_hash TEXT, totp_secret TEXT, totp_created TEXT,
+         totp_last_step INTEGER NOT NULL DEFAULT 0, recovery TEXT NOT NULL DEFAULT '[]', updated TEXT)""",
+    """CREATE TABLE IF NOT EXISTS user_passkeys (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, credential_id TEXT NOT NULL UNIQUE,
+         public_key TEXT NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, rp_id TEXT NOT NULL,
+         label TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, last_used TEXT)""",
+    "CREATE INDEX IF NOT EXISTS user_passkeys_name ON user_passkeys(name)",
+    """CREATE TABLE IF NOT EXISTS auth_challenges (
+         challenge TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, created_ts REAL NOT NULL,
+         extra TEXT NOT NULL DEFAULT '{}')""",
+    """CREATE TABLE IF NOT EXISTS auth_confirm (
+         id TEXT PRIMARY KEY, name TEXT NOT NULL, purpose TEXT NOT NULL, method TEXT NOT NULL,
+         path TEXT NOT NULL, body_sha TEXT NOT NULL, created_ts REAL NOT NULL, challenge TEXT,
+         token_sha TEXT UNIQUE, verified_ts REAL, used_ts REAL, attempts INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS firm_settings (
+         key TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT, updated_by TEXT)""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

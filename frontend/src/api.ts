@@ -4,6 +4,8 @@ import type {
   LiveFeed, Decision, BookRequest, Proposal, DecisionList, RequestList,
 } from './types'
 import { explain } from './friendly'
+import { securityHeaders, nextStep } from './security/csrf'
+import { requestConfirm } from './security/confirm'
 
 // Server reachability, shared with the offline banner (App.tsx): any network failure flips it, any answer flips it back.
 let offline = false
@@ -31,18 +33,47 @@ async function j<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>
 }
 
-const req = (url: string, method: string, body?: unknown) =>
+// Every unsafe call carries the CSRF token (cookie `aiw_csrf`). A refused token is refreshed with GET /api/me and
+// retried once; a "confirm required" answer opens the confirmation dialog and retries with its token (see
+// docs/sign-in-security.md). The body is serialised once so the retry sends exactly the bytes that were confirmed.
+const send = (url: string, method: string, body: string | undefined, confirmToken?: string) =>
   fetch(url, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...securityHeaders(method, document.cookie, confirmToken) },
+    body,
   })
+
+async function secured(url: string, method: string, body: string | undefined): Promise<Response> {
+  let token: string | undefined
+  let csrfRetried = false
+  for (;;) {
+    const r = await send(url, method, body, token)
+    if (r.status !== 403) return r
+    const data = await r.clone().json().catch(() => null)
+    const step = nextStep(r.status, data, { csrfRetried, confirmed: !!token })
+    if (step.kind === 'csrf') { csrfRetried = true; await fetch('/api/me').catch(() => null); continue }
+    if (step.kind === 'confirm') {
+      const got = await requestConfirm({ purpose: step.purpose, method, path: url.split('?')[0], body })
+      if (!got) throw new Error(explain({ cancelled: true }))
+      token = got
+      continue
+    }
+    return r
+  }
+}
+
+const req = (url: string, method: string, body?: unknown) => secured(url, method, body ? JSON.stringify(body) : undefined)
 
 export const getHealth = () => fetch('/api/health').then(j<{ ok: boolean; version: string; providers: string[] }>)
 
 // auth
 export const getMe = () => fetch('/api/me').then(j<Me>)
-export const login = (name: string, pin: string) => req('/api/login', 'POST', { name, pin }).then(j<{ user: User }>)
+export type SecondFactorStep = { methods?: string[]; passkey?: unknown }
+export type LoginAnswer = { user?: User; second_factor?: SecondFactorStep }
+export const login = (name: string, secret: { pin: string } | { password: string }) =>
+  req('/api/login', 'POST', { name, ...secret }).then(j<LoginAnswer>)
+export const loginSecond = (body: { method: 'totp' | 'recovery'; code: string } | { method: 'passkey'; credential: unknown }) =>
+  req('/api/login/second', 'POST', body).then(j<{ user: User }>)
 export const logout = () => req('/api/logout', 'POST').then(j<{ ok: boolean }>)
 export const changePin = (pin: string) => req('/api/me/pin', 'POST', { pin }).then(j<{ ok: boolean }>)
 
@@ -51,6 +82,37 @@ export const getUsers = () => fetch('/api/users').then(j<{ users: User[] }>)
 export const addUser = (name: string, pin: string, role: string, emoji: string) =>
   req('/api/users', 'POST', { name, pin, role, emoji }).then(j<{ user: User }>)
 export const removeUser = (name: string) => req(`/api/users/${encodeURIComponent(name)}`, 'DELETE').then(j<{ ok: boolean }>)
+export const setUserRole = (name: string, role: string) =>
+  req(`/api/users/${encodeURIComponent(name)}/role`, 'POST', { role }).then(j<{ user: User }>)
+export const resetUserFactors = (name: string) =>
+  req(`/api/users/${encodeURIComponent(name)}/factors`, 'DELETE').then(j<{ ok: boolean }>)
+
+// sign-in security (docs/sign-in-security.md)
+export type Factors = {
+  totp: { on: boolean; created?: string | null }
+  passkeys: { id: string; label: string; created: string | null; last_used: string | null }[]
+  recovery_left: number; password_set: boolean
+}
+export const getFactors = () => fetch('/api/me/factors').then(j<Factors>)
+export const totpBegin = () => req('/api/me/factors/totp/begin', 'POST').then(j<{ secret: string; uri: string }>)
+export const totpFinish = (code: string) => req('/api/me/factors/totp/finish', 'POST', { code }).then(j<{ ok: boolean; recovery_codes?: string[] }>)
+export const totpRemove = () => req('/api/me/factors/totp', 'DELETE').then(j<{ ok: boolean }>)
+export const passkeyBegin = () => req('/api/me/factors/passkey/begin', 'POST').then(j<unknown>)
+export const passkeyFinish = (credential: unknown, label: string) =>
+  req('/api/me/factors/passkey/finish', 'POST', { credential, label }).then(j<{ ok: boolean; id: string; recovery_codes?: string[] }>)
+export const passkeyRemove = (id: string) => req(`/api/me/factors/passkey/${encodeURIComponent(id)}`, 'DELETE').then(j<{ ok: boolean }>)
+export const newRecoveryCodes = () => req('/api/me/factors/recovery', 'POST').then(j<{ recovery_codes: string[] }>)
+export const setPassword = (password: string) => req('/api/me/password', 'POST', { password }).then(j<{ ok: boolean }>)
+export const removePassword = () => req('/api/me/password', 'DELETE').then(j<{ ok: boolean }>)
+export type ConfirmBegin = { id: string; purpose: string; expires_in: number; methods: string[]; passkey?: unknown }
+export const confirmBegin = (method: string, path: string, body: string | undefined) =>
+  req('/api/confirm/begin', 'POST', { method, path, body: body ?? '' }).then(j<ConfirmBegin>)
+export const confirmFinish = (body: Record<string, unknown>) =>
+  req('/api/confirm/finish', 'POST', body).then(j<{ token: string; expires_in: number }>)
+export type SecuritySettings = { require_admin_2fa: boolean; since?: string | number | null; grace_hours?: number }
+export const getSecuritySettings = () => fetch('/api/security/settings').then(j<SecuritySettings>)
+export const setSecuritySettings = (require_admin_2fa: boolean) =>
+  req('/api/security/settings', 'POST', { require_admin_2fa }).then(j<SecuritySettings>)
 
 // providers
 export const getProviders = () => fetch('/api/providers').then(j<{ providers: Provider[] }>)

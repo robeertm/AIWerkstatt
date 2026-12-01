@@ -388,7 +388,9 @@ published and with a proof) are in [docs/firm-book.md](docs/firm-book.md). All o
 (opt-in by label, maturity time, observe by default, before/after check with rollback) is described in
 [docs/update-watch.md](docs/update-watch.md). The core of the issue watch for your own repositories (polling with ETag,
 trusted reporters by numeric id, a ledger of every contribution, one open task per issue, every post needs a click by
-default) is described in [docs/issue-watch.md](docs/issue-watch.md).
+default) is described in [docs/issue-watch.md](docs/issue-watch.md). Sign-in security for the company part (roles
+admin/member/guest, passkeys and authenticator codes, a fresh confirmation for every critical change, CSRF, rate limits and
+an optional TLS sidecar for passkeys on the LAN) is described in [docs/sign-in-security.md](docs/sign-in-security.md).
 
 ## 💬 Feedback
 

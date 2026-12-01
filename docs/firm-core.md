@@ -23,6 +23,7 @@
 | `AIWERKSTATT_FIRM_REPORTS` | `on`, `off` | `on` | night report from every registered section ([notifications](notify.md)) |
 | `AIWERKSTATT_FIRM_ISSUES` | `on`, `off` | `on` | issue watch of the operator's own repos ([issue watch](issue-watch.md)) |
 | `AIWERKSTATT_FIRM_FLOW` | `on`, `off` | `on` | flow and capacity views ([firm-flow.md](firm-flow.md)) |
+| `AIWERKSTATT_FIRM_SECURITY` | `on`, `off` | `on` | sign-in security: guest role, second factor, fresh confirmation, CSRF, rate limits ([sign-in-security.md](sign-in-security.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -82,7 +83,7 @@ line and the reason (changed line, missing line, broken link, removed tail, miss
 chain reveals accidental or partial manipulation and anything done through SQL alone; keep an external copy of
 `audit-head.json` for stronger evidence.
 
-Recorded so far: worker start and stop, kill switch changes. Later entries (roles, settings, Chief proposals) add their
+Recorded so far: worker start and stop, kill switch changes, and the sign-in security steps (sign-ins, factors, roles, used confirmations; see sign-in-security.md). Later entries (settings, Chief proposals) add their
 own actions.
 
 ## The `firm` container

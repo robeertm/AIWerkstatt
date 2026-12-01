@@ -6,9 +6,11 @@ import { LiveLink } from '../project/Live'
 import { ActivityStrip, PublishPanel, VaultPanel } from '../project/Panels'
 import { ErrMsg, OriginBadge, Pill, relTime } from '../ui'
 import { t } from '../i18n'
+import { useGuest } from '../security/role'
 
 // ---------- Project view ----------
 export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmin: boolean; onBack: () => void; onOpenThread: (tid: number) => void }) {
+  const guest = useGuest()
   const [project, setProject] = useState<Project | null>(null)
   const [threads, setThreads] = useState<ThreadSummary[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
@@ -21,7 +23,7 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
     const tick = () => api.getProject(id).then((d) => { if (!alive) return; setProject(d.project); setThreads(d.threads); setPub(d.publish || {}); const busyP = !d.project.live_ready || d.threads.some((th) => th.status === 'working' || th.status === 'queued'); timer = setTimeout(tick, busyP ? 3500 : 10000) }).catch(() => { timer = setTimeout(tick, 10000) })
     tick(); return () => { alive = false; clearTimeout(timer) }
   }, [id])
-  useEffect(() => { api.getProviders().then((r) => setProviders(r.providers)).catch(() => {}) }, [])
+  useEffect(() => { if (!guest) api.getProviders().then((r) => setProviders(r.providers)).catch(() => {}) }, [guest])
   const submit = async () => {
     if (!title.trim() || !body.trim()) return; setBusy(true); setErr(null)
     try { const r = await api.createThread(id, title.trim(), body.trim(), isAdmin ? (taskModel || undefined) : undefined); setTitle(''); setBody(''); setTaskModel(''); setComposing(false); onOpenThread(r.id) }
@@ -52,9 +54,9 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
 
       <ActivityStrip id={id} />
 
-      <VaultPanel id={id} />
+      {!guest && <VaultPanel id={id} />}
 
-      {(isAdmin || project.mine) && (
+      {!guest && (isAdmin || project.mine) && (
         <div className="card pad stack" style={{ marginBottom: '1rem' }}>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <label className="lbl">{t('project.provider')}</label>
@@ -89,7 +91,7 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
         </div>
       )}
 
-      {!composing
+      {guest ? null : !composing
         ? <button className="btn primary" style={{ width: '100%', padding: '.9rem' }} onClick={() => setComposing(true)}>✏️ {t('project.newTask')}</button>
         : (
           <div className="card pad stack">
@@ -113,7 +115,7 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
         )}
 
       <div className="between" style={{ margin: '1.4rem 0 .6rem' }}><b className="muted">{t('project.tasks')}</b></div>
-      {threads.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>{t('project.noTasks')} 🎈</div>}
+      {threads.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>{guest ? t('project.noTasksGuest') : t('project.noTasks')} 🎈</div>}
       <div className="stack">
         {threads.map((th) => (
           <button key={th.id} className="card pad proj" onClick={() => onOpenThread(th.id)}>
@@ -126,14 +128,14 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
         ))}
       </div>
 
-      {(isAdmin || project.mine) && <PublishPanel id={id} initial={pub} isAdmin={isAdmin} />}
+      {!guest && (isAdmin || project.mine) && <PublishPanel id={id} initial={pub} isAdmin={isAdmin} />}
 
-      {(isAdmin || project.mine) && (
+      {!guest && (isAdmin || project.mine) && (
         <div style={{ textAlign: 'center', marginTop: '2.5rem' }}>
           <button className="btn danger" onClick={del}>🗑️ {t('project.deleteProject')}</button>
         </div>
       )}
-      {files && <FileBrowser id={id} name={project.name} onClose={() => setFiles(false)} />}
+      {files && !guest && <FileBrowser id={id} name={project.name} onClose={() => setFiles(false)} />}
     </div>
   )
 }

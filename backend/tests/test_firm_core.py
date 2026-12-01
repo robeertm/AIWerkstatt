@@ -83,7 +83,7 @@ class Switches(unittest.TestCase):
             self.assertTrue(switches.enabled("events"))
             self.assertFalse(switches.enabled("audit"))
             f = {x["key"]: x for x in switches.features()}
-            self.assertEqual(set(f), {"events", "register", "audit", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow"})
+            self.assertEqual(set(f), {"events", "register", "audit", "security", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow"})
             self.assertFalse(f["audit"]["enabled"])
             self.assertEqual(f["events"]["label_key"], "firm.feature.events")
             self.assertEqual(f["audit"]["env"], "AIWERKSTATT_FIRM_AUDIT")
@@ -553,7 +553,7 @@ class Api(FreshStore):
         audit.append("admin", "demo.action")
         d = self.admin.get("/api/firm/register").get_json()
         self.assertEqual([s["name"] for s in d["services"]], ["demo-job"])
-        self.assertEqual({f["key"] for f in d["features"]}, {"events", "register", "audit", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow"})
+        self.assertEqual({f["key"] for f in d["features"]}, {"events", "register", "audit", "security", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow"})
         d = self.admin.get("/api/firm/events?since=0").get_json()
         self.assertEqual([e["id"] for e in d["events"]], [a])
         self.assertEqual(d["next"], a)

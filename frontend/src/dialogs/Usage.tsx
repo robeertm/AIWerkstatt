@@ -4,6 +4,7 @@ import * as api from '../api'
 
 import { ErrMsg } from '../ui'
 import { t, fmtClock } from '../i18n'
+import { useGuest } from '../security/role'
 
 // ---------- real plan-limit status (per-user Claude account connect) ----------
 export function fmtResetTime(r: string | null | undefined): string | null {
@@ -83,6 +84,7 @@ export function PlanLimitSection() {
 
 // ---------- Usage ----------
 export function UsageModal({ onClose }: { onClose: () => void }) {
+  const guest = useGuest()
   const [u, setU] = useState<UsageSummary | null>(null)
   const [mu, setMu] = useState<import('../types').ModelUsage | null>(null)
   useEffect(() => { api.getUsage().then(setU).catch(() => {}); api.getModelUsage().then(setMu).catch(() => {}) }, [])
@@ -98,7 +100,7 @@ export function UsageModal({ onClose }: { onClose: () => void }) {
     <div className="scrim" onClick={onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>📊 {t('usage.title')}</b><button className="chip" onClick={onClose}>✕ {t('usage.close')}</button></div>
-        <PlanLimitSection />
+        {!guest && <PlanLimitSection />}
         {!u ? <div className="muted pad">{t('usage.loading')}</div> : (
           <>
             <div className="row" style={{ gap: '.6rem', alignItems: 'stretch' }}>

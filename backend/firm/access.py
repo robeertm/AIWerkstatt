@@ -1,0 +1,231 @@
+"""One table for who may call which route (company entry S1, docs/sign-in-security.md).
+
+``RULES`` maps every Flask endpoint of the web app to one line: the lowest role that may call it, the kind of call and,
+for critical writes, the purpose of the fresh confirmation it needs. ``decide()`` is the single function the web app
+asks before every request (``app._access_gate``). ``tests/test_access_matrix.py`` walks ``app.url_map`` and fails when
+an endpoint has no line, when a line names an endpoint that is gone, or when a role gets further than its line allows.
+
+Roles, lowest first: ``guest`` (read only, no file contents, knowledge or live feed), ``member``, ``admin``.
+Kinds: ``public`` (no sign-in), ``self`` (own account and session, every signed-in role), ``read``, ``write``.
+
+Service tokens are not decided here: their profile lists in ``app.API_ENDPOINTS`` already admit exactly their routes,
+and a token outside its list is no user at all. The route decorators stay as a second wall.
+"""
+import collections
+
+from . import switches
+
+RANK = {"guest": 0, "member": 1, "admin": 2}
+
+Rule = collections.namedtuple("Rule", "role kind confirm area")
+Rule.__new__.__defaults__ = (None, None)
+
+# purposes of the fresh confirmation; plan.approve and chief.mode are reserved for later entries
+PURPOSES = ("release", "settings", "users", "providers", "secrets", "update", "project.delete", "account",
+            "factors", "plan.approve", "chief.mode")
+
+
+def _r(role, kind, confirm=None, area=None):
+    if confirm is not None and confirm not in PURPOSES:
+        raise ValueError("unknown confirmation purpose %r" % confirm)
+    return Rule(role, kind, confirm, area)
+
+
+PUBLIC = _r(None, "public")
+SELF = _r("guest", "self")
+GUEST_READ = _r("guest", "read")
+MEMBER_READ = _r("member", "read")
+MEMBER_WRITE = _r("member", "write")
+ADMIN_READ = _r("admin", "read")
+ADMIN_WRITE = _r("admin", "write")
+
+RULES = {
+    # ---- public: no sign-in
+    "health": PUBLIC, "me": PUBLIC, "login": PUBLIC, "logout": PUBLIC, "index": PUBLIC, "static_proxy": PUBLIC,
+    "login_second": _r(None, "public", area="security"),
+
+    # ---- own account and session (every signed-in role, guests included)
+    "change_pin": SELF,
+    "thread_seen": SELF,                       # own read marker
+    "me_factors": _r("guest", "self", area="security"),
+    "totp_begin": _r("guest", "self", area="security"),
+    "totp_finish": _r("guest", "self", area="security"),
+    "totp_remove": _r("guest", "self", "factors", "security"),
+    "passkey_begin": _r("guest", "self", area="security"),
+    "passkey_finish": _r("guest", "self", area="security"),
+    "passkey_remove": _r("guest", "self", "factors", "security"),
+    "recovery_new": _r("guest", "self", "factors", "security"),
+    "password_set": _r("guest", "self", "account", "security"),
+    "password_clear": _r("guest", "self", "account", "security"),
+    "confirm_begin": _r("guest", "self", area="security"),
+    "confirm_finish": _r("guest", "self", area="security"),
+
+    # ---- reading, guests included (no file contents, knowledge or live feed)
+    "projects_list": GUEST_READ, "project_detail": GUEST_READ, "thread_get": GUEST_READ,
+    "project_activity": GUEST_READ,            # status strip: state + first line of the newest message
+    "providers_list": GUEST_READ, "usage": GUEST_READ, "model_usage": GUEST_READ, "limit": GUEST_READ,
+    "update_check": GUEST_READ, "github_status": GUEST_READ, "planlimit_status": GUEST_READ,
+    "app_wish_list": GUEST_READ, "app_wish_get": GUEST_READ,
+
+    # ---- reading, members and up (content guests never see)
+    "project_files": MEMBER_READ, "project_file_raw": MEMBER_READ, "publish_export": MEMBER_READ,
+    "project_vault": MEMBER_READ,              # knowledge base
+    "thread_live": MEMBER_READ,                # live feed of a run
+
+    # ---- writing, members and up
+    "planlimit_start": MEMBER_WRITE, "planlimit_finish": MEMBER_WRITE, "planlimit_disconnect": MEMBER_WRITE,
+    "projects_create": MEMBER_WRITE, "project_settings": MEMBER_WRITE,
+    "project_delete": _r("member", "write", "project.delete"),
+    "thread_create": MEMBER_WRITE, "thread_comment": MEMBER_WRITE, "thread_compact": MEMBER_WRITE,
+    "thread_stop": MEMBER_WRITE,
+    "app_wish_create": MEMBER_WRITE,
+    "publish_scan": MEMBER_WRITE,
+    "publish_go": _r("member", "write", "release"),
+    "release_go": _r("member", "write", "release"),
+
+    # ---- admins
+    "users_list": ADMIN_READ,
+    "users_add": _r("admin", "write", "users"),
+    "users_remove": _r("admin", "write", "users"),
+    "user_role_set": _r("admin", "write", "users", "security"),
+    "user_factors_reset": _r("admin", "write", "users", "security"),
+    "providers_connect": _r("admin", "write", "providers"),
+    "providers_disconnect": _r("admin", "write", "providers"),
+    "github_connect": _r("admin", "write", "secrets"),
+    "github_disconnect": _r("admin", "write", "secrets"),
+    "app_wish_pending": ADMIN_READ, "app_wish_image": ADMIN_READ,
+    "app_wish_release": ADMIN_WRITE, "app_wish_resolve": ADMIN_WRITE,
+    "thread_review": ADMIN_WRITE,
+    "thread_stop_coordinator": ADMIN_WRITE,    # the coordinator token's stop; signed in only admins
+    "thread_peer_note": ADMIN_WRITE,           # peer tokens only; the route refuses every signed-in user
+    "pool": ADMIN_READ, "pool_slots_get": ADMIN_READ, "quota_get": ADMIN_READ,
+    "queue_priority_set": ADMIN_WRITE,
+    "pool_slots_set": _r("admin", "write", "settings"),
+    "quota_set": _r("admin", "write", "settings"),
+    "update_install": _r("admin", "write", "update"),
+    "update_cancel": ADMIN_WRITE, "update_status": ADMIN_READ,
+    "review_status": ADMIN_READ, "review_flow_view": ADMIN_READ, "review_jobs_list": ADMIN_READ,
+    "review_job_get": ADMIN_READ, "review_step_log": ADMIN_READ,
+    "review_mode": _r("admin", "write", "settings"),
+    "review_handover": ADMIN_WRITE, "review_finding": ADMIN_WRITE, "review_cancel": ADMIN_WRITE,
+    "firm_register_list": _r("admin", "read", area="register"),
+    "firm_events_list": _r("admin", "read", area="events"),
+    "firm_audit_verify": _r("admin", "read", area="audit"),
+    "security_settings_get": _r("admin", "read", area="security"),
+    "security_settings_set": _r("admin", "write", "settings", "security"),
+}
+
+
+def _firm(area, reads=(), writes=(), member_reads=(), confirm=None):
+    """Lines for company routes: signed in only admins unless listed as member reads (tokens keep their own lists)."""
+    out = {}
+    for ep in member_reads:
+        out[ep] = _r("guest", "read", area=area)
+    for ep in reads:
+        out[ep] = _r("admin", "read", area=area)
+    for ep in writes:
+        out[ep] = _r("admin", "write", (confirm or {}).get(ep), area)
+    return out
+
+
+# Company routes of the later entries (docs/firm-*.md). Routes that bring their own fresh confirmation (kill switch
+# and department switch with the own PIN, release train approval with its confirm token) get no second one here.
+RULES.update(_firm("*", member_reads=("firm_view_get", "firm_related_get"), writes=("firm_related_put",),
+                   confirm={"firm_related_put": "settings"}))
+RULES.update(_firm("register", writes=("firm_service_off", "firm_service_on")))
+RULES.update(_firm("flow", member_reads=("firm_flow_get", "firm_capacity_get"),
+                   writes=("firm_department_off", "firm_department_on")))
+RULES.update(_firm("reports", reads=("firm_reports_list", "firm_report_get"),
+                   writes=("firm_report_run", "firm_report_item")))
+RULES.update(_firm("notify", reads=("firm_notify_get",),
+                   writes=("firm_notify_put", "firm_notify_secret_put", "firm_notify_secret_delete", "firm_notify_test"),
+                   confirm={"firm_notify_put": "settings", "firm_notify_secret_put": "secrets",
+                            "firm_notify_secret_delete": "secrets"}))
+RULES.update(_firm("accounts", reads=("firm_accounts_list",),
+                   writes=("firm_accounts_create", "firm_accounts_update", "firm_accounts_delete",
+                           "firm_accounts_secret_put", "firm_accounts_secret_delete", "firm_project_account",
+                           "firm_prices_put", "firm_prices_delete"),
+                   confirm={"firm_accounts_create": "providers", "firm_accounts_update": "providers",
+                            "firm_accounts_delete": "providers", "firm_accounts_secret_put": "secrets",
+                            "firm_accounts_secret_delete": "secrets", "firm_project_account": "settings",
+                            "firm_prices_put": "settings", "firm_prices_delete": "settings"}))
+RULES.update(_firm("plans", reads=("firm_plans_list", "firm_plan_get", "firm_plans_settings_get"),
+                   writes=("firm_plans_validate", "firm_plan_draft", "firm_plan_delete", "firm_plan_approve",
+                           "firm_plan_withdraw", "firm_plan_pause", "firm_plan_resume", "firm_plan_priority",
+                           "firm_plan_entry", "firm_plans_settings_set"),
+                   confirm={"firm_plan_approve": "plan.approve", "firm_plans_settings_set": "settings"}))
+RULES.update(_firm("update_watch", reads=("firm_update_watch_get",),
+                   writes=("firm_update_watch_item", "firm_update_watch_check", "firm_update_watch_project_add",
+                           "firm_update_watch_project_remove", "firm_update_watch_registry_put",
+                           "firm_update_watch_registry_delete"),
+                   confirm={"firm_update_watch_item": "settings", "firm_update_watch_project_add": "settings",
+                            "firm_update_watch_project_remove": "settings",
+                            "firm_update_watch_registry_put": "secrets",
+                            "firm_update_watch_registry_delete": "secrets"}))
+RULES.update(_firm("book", reads=("firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
+                                  "firm_proposals_list"),
+                   writes=("firm_decision_set", "firm_request_create", "firm_request_status", "firm_proposal_decide",
+                           "firm_proposal_create")))   # proposal_create: coordinator token only, the route refuses people
+RULES.update(_firm("quota", reads=("firm_quota_list",), writes=("firm_quota_set",),
+                   confirm={"firm_quota_set": "settings"}))
+RULES.update(_firm("tiers", reads=("firm_tiers_list",), writes=("firm_tiers_set", "firm_tiers_reset"),
+                   confirm={"firm_tiers_set": "settings", "firm_tiers_reset": "settings"}))
+RULES.update(_firm("trains", reads=("firm_repos_list", "firm_trains_list", "firm_train_get", "firm_train_log"),
+                   writes=("firm_repo_save", "firm_repo_delete", "firm_train_start", "firm_train_cancel",
+                           "firm_train_confirm", "firm_train_approve"),
+                   confirm={"firm_repo_save": "settings", "firm_repo_delete": "settings"}))
+RULES.update(_firm("issues", reads=("firm_issues_get", "firm_issue_case_get", "firm_issue_reporters_list",
+                                    "firm_issue_ledger_list"),
+                   writes=("firm_issue_repo_save", "firm_issue_repo_delete", "firm_issue_token_put",
+                           "firm_issue_token_delete", "firm_issue_reporter_set", "firm_issue_policy_set",
+                           "firm_issue_case_stage", "firm_issue_case_task", "firm_issue_draft_create",
+                           "firm_issue_draft_decide", "firm_issue_repo_poll"),
+                   confirm={"firm_issue_token_put": "secrets", "firm_issue_token_delete": "secrets",
+                            "firm_issue_reporter_set": "settings", "firm_issue_policy_set": "settings",
+                            "firm_issue_repo_save": "settings", "firm_issue_repo_delete": "settings"}))
+
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+Decision = collections.namedtuple("Decision", "status body confirm")
+Decision.__new__.__defaults__ = (None,)
+
+
+def rule(endpoint):
+    return RULES.get(endpoint)
+
+
+def is_write(rule_, method):
+    return rule_.kind == "write" or (rule_.kind != "self" and method.upper() not in SAFE_METHODS)
+
+
+def decide(endpoint, method, user, security_on=None, must_enroll=False):
+    """What happens with this request before its route runs.
+
+    Returns None (go on) or a Decision(status, body, confirm). ``confirm`` is the purpose when the route needs a
+    fresh confirmation (status None then: the caller checks the token). ``user`` is the signed-in user dict or None;
+    service-token users (``api``) and anonymous callers are left to the route (its own 401 / 404).
+    """
+    r = RULES.get(endpoint)
+    if endpoint is None:
+        return None                                  # unknown URL: Flask answers 404
+    if r is None:
+        # fail closed: a route without a line is for admins only
+        r = ADMIN_WRITE
+    if r.area and not switches.enabled(None if r.area == "*" else r.area):
+        return None                                  # the route itself answers 404 while its area is off ("*" = master)
+    if r.kind == "public" or not user or user.get("api"):
+        return None
+    role = user.get("role") if user.get("role") in RANK else "guest"
+    if security_on is None:
+        security_on = switches.enabled("security")
+    if role == "guest" and is_write(r, method):
+        return Decision(403, {"error": "Guests can only read.", "guest": True})
+    if RANK[role] < RANK[r.role]:
+        return Decision(403, {"error": "Admins only." if r.role == "admin" else "Not allowed for guests.",
+                              "role_required": r.role})
+    if security_on and must_enroll and r.kind != "self":
+        return Decision(403, {"error": "Add a second factor first (passkey or authenticator app).",
+                              "must_enroll": True})
+    if security_on and r.confirm and method.upper() not in SAFE_METHODS:
+        return Decision(None, None, r.confirm)
+    return None

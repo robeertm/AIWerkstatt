@@ -6,6 +6,7 @@ import { FileBrowser } from '../dialogs/FileBrowser'
 import { AgentLive, LiveLink } from '../project/Live'
 import { ErrMsg, OriginBadge, Pill, STATUS, statusLabel, Working } from '../ui'
 import { t } from '../i18n'
+import { useGuest } from '../security/role'
 
 export function ReviewCard({ tid, isAdmin, onDone }: { tid: number; isAdmin: boolean; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
@@ -34,6 +35,7 @@ export function ReviewCard({ tid, isAdmin, onDone }: { tid: number; isAdmin: boo
 
 // ---------- Thread view ----------
 export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; accent: string; isAdmin: boolean; onBack: () => void }) {
+  const guest = useGuest()
   const [thread, setThread] = useState<ThreadDetail | null>(null)
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null); const [files, setFiles] = useState(false)
@@ -89,7 +91,7 @@ export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; acce
         <ReviewCard tid={tid} isAdmin={isAdmin} onDone={() => { api.getThread(tid).then(setThread).catch(() => {}) }} />}
 
       <div className="stack" style={{ position: 'sticky', bottom: '.6rem', marginTop: '1rem' }}>
-        <AgentLive tid={tid} working={working} />
+        {!guest && <AgentLive tid={tid} working={working} />}
         {s?.alive && (
           <div className="card pad" style={{ background: '#12162a' }}>
             <div className="between" style={{ fontSize: '.78rem' }}>
@@ -97,7 +99,7 @@ export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; acce
               <span className="row">
                 <span style={{ color: s.ctx_pct >= 80 ? 'var(--bad)' : s.ctx_pct >= 50 ? 'var(--warn)' : 'var(--good)' }}>
                   {s.compacting ? t('thread.summarizing') : t('thread.context', { pct: s.ctx_pct })}</span>
-                {s.ctx_pct >= 50 && <button className="chip" disabled={busy || s.compacting} onClick={compact}>🧹 {t('thread.summarize')}</button>}
+                {!guest && s.ctx_pct >= 50 && <button className="chip" disabled={busy || s.compacting} onClick={compact}>🧹 {t('thread.summarize')}</button>}
               </span>
             </div>
             <div className="bar" style={{ marginTop: '.5rem' }}>
@@ -105,7 +107,7 @@ export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; acce
             </div>
           </div>
         )}
-        <div className="card pad stack">
+        {guest ? <div className="card pad muted" style={{ textAlign: 'center', fontSize: '.85rem' }}>👁️ {t('guest.note')}</div> : <div className="card pad stack">
           <textarea className="area" rows={2} placeholder={t('thread.followUp')} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="between">
             <button className="chip" onClick={() => setFiles(true)}>📁 {t('thread.files')}</button>
@@ -113,9 +115,9 @@ export function ThreadView({ tid, accent, isAdmin, onBack }: { tid: number; acce
               ? <button className="btn danger" disabled={busy} onClick={stop}>⏹️ {t('thread.stop')}</button>
               : <button className="btn primary" disabled={busy || !text.trim()} onClick={send}>{busy ? t('thread.sending') : t('thread.send')}</button>}
           </div>
-        </div>
+        </div>}
       </div>
-      {files && <FileBrowser id={thread.project_id} name={thread.title} onClose={() => setFiles(false)} />}
+      {files && !guest && <FileBrowser id={thread.project_id} name={thread.title} onClose={() => setFiles(false)} />}
     </div>
   )
 }

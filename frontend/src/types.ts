@@ -1,4 +1,5 @@
-export type User = { name: string; role: 'admin' | 'member'; emoji: string; must_change?: boolean }
+export type Role = 'admin' | 'member' | 'guest'
+export type User = { name: string; role: Role; emoji: string; must_change?: boolean | number; second_factor?: boolean }
 // `label_key` names the catalog entry (`firm.feature.<key>`) with the area's title.
 export type FirmFeature = { key: string; title: string; purpose: string; label_key: string; env: string; enabled: boolean }
 export type FirmState = { on: boolean; env: string; features: FirmFeature[] }
@@ -49,7 +50,7 @@ export type FirmCapacity = {
 
 export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
-  | { logged_in: true; user: User; firm?: FirmState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)
+  | { logged_in: true; user: User; firm?: FirmState; security?: import('./security/state').SecurityState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)
 
 // Decision register and request book (docs/firm-book.md)
 export type Decision = {

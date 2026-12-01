@@ -83,7 +83,7 @@ def set_pin(name, pin):
                (generate_password_hash(str(pin)), name))
 
 
-def add_user(name, pin, role="member", emoji="🙂"):
+def add_user(name, pin, role="member", emoji="🙂", allow_guest=False):
     name = (name or "").strip()
     if not name:
         raise ValueError("Name required.")
@@ -91,10 +91,25 @@ def add_user(name, pin, role="member", emoji="🙂"):
         raise ValueError("User already exists.")
     if not _pin_ok(str(pin)):
         raise ValueError("PIN must be 4–12 digits.")
-    role = "admin" if role == "admin" else "member"
+    # guest (read only) exists only with the sign-in security of the company part (docs/sign-in-security.md)
+    role = role if role == "admin" or (role == "guest" and allow_guest) else "member"
     db.execute("INSERT INTO users(name, pin_hash, role, emoji, must_change) VALUES(?,?,?,?,0)",
                (name, generate_password_hash(str(pin)), role, emoji or "🙂"))
     return {"name": name, "role": role, "emoji": emoji or "🙂"}
+
+
+def set_role(name, role):
+    """Change the role of a user; the last admin stays admin."""
+    if role not in ("admin", "member", "guest"):
+        raise ValueError("Role must be admin, member or guest.")
+    u = get_user(name)
+    if not u:
+        raise ValueError("No such user.")
+    admins = db.query_one("SELECT COUNT(*) c FROM users WHERE role='admin'")["c"]
+    if u["role"] == "admin" and role != "admin" and admins <= 1:
+        raise ValueError("Cannot demote the last admin.")
+    db.execute("UPDATE users SET role=? WHERE name=? COLLATE NOCASE", (role, name))
+    return public_user(get_user(name))
 
 
 def remove_user(name):
@@ -105,6 +120,11 @@ def remove_user(name):
     if u["role"] == "admin" and admins <= 1:
         raise ValueError("Cannot remove the last admin.")
     db.execute("DELETE FROM users WHERE name=? COLLATE NOCASE", (name,))
+    # second factors and password of the sign-in security (if those tables were ever created): a new user of the
+    # same name must never inherit them, also when the company part is switched off right now
+    for table in ("user_auth", "user_passkeys", "auth_challenges"):
+        if db.query_one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)):
+            db.execute("DELETE FROM %s WHERE name=?" % table, (name.strip().lower(),))
 
 
 # ---------- secrets (provider credentials) ----------

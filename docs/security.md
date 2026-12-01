@@ -106,6 +106,12 @@ If you want true vulnerability scanning, add it as a step (e.g. an image scan su
 Trivy, or a SAST pass) — the boundary here is deliberately *isolation-first*, not
 verification.
 
+## Sign-in security (company part)
+
+With `AIWERKSTATT_FIRM=on` the sign-in gets a read-only guest role, passkeys and authenticator codes as a second factor,
+a fresh confirmation for every critical change, CSRF protection and rate limits; one role table decides every route.
+An optional TLS sidecar makes passkeys work on the LAN. Details: [sign-in-security.md](sign-in-security.md).
+
 ## Service tokens
 
 Signing in is the normal way in. Optionally, another local service (an assistant, a script,

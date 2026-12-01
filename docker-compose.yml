@@ -10,6 +10,8 @@
 #   dockerproxy — the ONLY container that sees /var/run/docker.sock, with a
 #                 minimal allowed API surface. See docs/security.md.
 #   updater     — in-app one-click updater (idle until asked).
+#   tls         — optional (profile "tls"): https in front of web for passkeys on
+#                 the LAN. Off unless COMPOSE_PROFILES=tls. See docs/sign-in-security.md.
 #
 # Agent runs and the apps they build are launched at runtime by the orchestrator
 # as sibling containers (not baked into this file).
@@ -93,6 +95,11 @@ services:
       AIWERKSTATT_FIRM_ISSUES: ${AIWERKSTATT_FIRM_ISSUES:-on}
       AIWERKSTATT_ISSUE_ANSWER_H: ${AIWERKSTATT_ISSUE_ANSWER_H:-24}
       AIWERKSTATT_ISSUE_ANSWER_H_OTHERS: ${AIWERKSTATT_ISSUE_ANSWER_H_OTHERS:-0}
+      # Sign-in security (docs/sign-in-security.md): area switch, passkey origins/relying party, proxy trust.
+      AIWERKSTATT_FIRM_SECURITY: ${AIWERKSTATT_FIRM_SECURITY:-on}
+      AIWERKSTATT_PUBLIC_ORIGIN: ${AIWERKSTATT_PUBLIC_ORIGIN:-}
+      AIWERKSTATT_RP_ID: ${AIWERKSTATT_RP_ID:-}
+      AIWERKSTATT_TRUST_PROXY: ${AIWERKSTATT_TRUST_PROXY:-}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -146,6 +153,7 @@ services:
       AIWERKSTATT_ISSUE_POLL_S: ${AIWERKSTATT_ISSUE_POLL_S:-600}
       AIWERKSTATT_ISSUE_ANSWER_H: ${AIWERKSTATT_ISSUE_ANSWER_H:-24}
       AIWERKSTATT_ISSUE_ANSWER_H_OTHERS: ${AIWERKSTATT_ISSUE_ANSWER_H_OTHERS:-0}
+      AIWERKSTATT_FIRM_SECURITY: ${AIWERKSTATT_FIRM_SECURITY:-on}
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
       # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.
@@ -229,6 +237,29 @@ services:
     networks:
       - internal
 
+  # Optional TLS sidecar (profile "tls"): https on AIWERKSTATT_TLS_PORT in front of web, so browsers allow
+  # passkeys on the LAN. Local certificate authority by default, or your own certificate from ./tls/certs.
+  # No Docker access, no app data; its own volume keeps the certificate authority across restarts.
+  # Start with COMPOSE_PROFILES=tls in .env (the launchers and the one-click update then keep it running).
+  tls:
+    image: caddy:2-alpine
+    container_name: aiwerkstatt-tls
+    restart: unless-stopped
+    profiles: ["tls"]
+    ports:
+      - "${AIWERKSTATT_TLS_PORT:-8443}:8443"
+    environment:
+      AIWERKSTATT_TLS_HOST: ${AIWERKSTATT_TLS_HOST:-localhost}
+      AIWERKSTATT_TLS: ${AIWERKSTATT_TLS:-internal}
+    volumes:
+      - ./tls/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./tls/certs:/certs:ro
+      - tls-data:/data
+    depends_on:
+      - web
+    networks:
+      - internal
+
 networks:
   internal:
     driver: bridge
@@ -246,3 +277,5 @@ volumes:
     name: aiwerkstatt-inbox
   vault:
     name: aiwerkstatt-vault
+  tls-data:
+    name: aiwerkstatt-tls-data

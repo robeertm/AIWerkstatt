@@ -43,6 +43,7 @@ AREAS = (
      "A report at a set time from every registered source, kept as a knowledge document and shown in the app"),
     ("flow", "Flow and capacity",
      "Requests through the stations with the reason when stuck and who is on it; slots, quota and queue per department"),
+    ("security", "Sign-in security", "Guest role, passkeys and authenticator codes, fresh confirmation, CSRF, rate limits"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 
@@ -62,8 +63,16 @@ def area_env(area):
     return "%s_%s" % (MASTER, area.upper())
 
 
+# Areas that stay off unless their variable says "on". Sign-in security changes how every browser request is checked
+# (CSRF, fresh confirmation), so it is explicit: docker-compose.yml sets it "on" by default for real installs, a bare
+# process (running from source, the test suites of other areas) keeps the old sign-in until it is switched on.
+EXPLICIT = ("security",)
+
+
 def area_on(area):
-    """The area switch on its own (default on); says nothing about the master switch."""
+    """The area switch on its own (default on, ``EXPLICIT`` areas default off); says nothing about the master switch."""
+    if area in EXPLICIT:
+        return _value(area_env(area)) in _ON
     return _value(area_env(area)) not in _OFF
 
 

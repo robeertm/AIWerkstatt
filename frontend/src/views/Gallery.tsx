@@ -8,9 +8,11 @@ import { PoolStrip } from '../pool/Pool'
 
 import { ErrMsg, Working } from '../ui'
 import { t } from '../i18n'
+import { useGuest } from '../security/role'
 
 // ---------- Gallery ----------
 export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false }: { perAccountQuota?: boolean; onOpen: (id: string) => void; onOpenThread: (tid: number) => void; isAdmin: boolean }) {
+  const guest = useGuest()
   const [projects, setProjects] = useState<Project[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
   const [creating, setCreating] = useState(false)
@@ -18,8 +20,8 @@ export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false
   const [provider, setProvider] = useState('demo'); const [model, setModel] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   const load = useCallback(() => {
     api.getProjects().then((r) => setProjects(r.projects)).catch(() => {})
-    api.getProviders().then((r) => setProviders(r.providers)).catch(() => {})
-  }, [])
+    if (!guest) api.getProviders().then((r) => setProviders(r.providers)).catch(() => {})
+  }, [guest])
   useEffect(() => {
     load(); const timer = setInterval(load, 6000); return () => clearInterval(timer)
   }, [load])
@@ -53,8 +55,8 @@ export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false
           </div>
         : <QuotaCard />)}
       {isAdmin && <FlowCard names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} onOpenThread={onOpenThread} />}
-      <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ {t('gallery.newProject')}</button>
-      {creating && (
+      {!guest && <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ {t('gallery.newProject')}</button>}
+      {creating && !guest && (
         <div className="card pad stack" style={{ marginBottom: '1.2rem' }}>
           <div className="row">
             <input className="input" style={{ width: '4rem', textAlign: 'center' }} value={emoji} maxLength={2} onChange={(e) => setEmoji(e.target.value)} />
@@ -87,7 +89,7 @@ export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false
             <button className="btn ghost" onClick={() => setCreating(false)}>{t('gallery.cancel')}</button></div>
         </div>
       )}
-      {projects.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>🎈 <ErrMsg text={emptyProjectsText()} /></div>}
+      {projects.length === 0 && <div className="card pad muted" style={{ textAlign: 'center' }}>🎈 <ErrMsg text={emptyProjectsText(guest)} /></div>}
       <div className="grid">
         {projects.map((p) => (
           <button key={p.id} className="card pad proj" style={{ borderColor: `${p.accent}44` }} onClick={() => onOpen(p.id)}>

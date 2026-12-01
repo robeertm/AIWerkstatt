@@ -687,3 +687,20 @@ button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .capacc .chip, .capdept .chip { cursor: default; }
 .capacc .qstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 720px) { .capacc .qstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* sign-in security: dialogs, recovery codes, QR code, guest chip */
+.sec .btn, .sec .chip, .sec .input, .sec select.input { min-height: 44px; }
+.sec .chip { padding-top: .45rem; padding-bottom: .45rem; justify-content: center; }
+.sec .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.secrow { gap: .6rem; }
+.secsel { width: auto; min-width: 7.5rem; padding-top: .4rem; padding-bottom: .4rem; }
+.seccheck { width: 1.4rem; height: 1.4rem; margin: .1rem 0 0; flex: none; accent-color: var(--accent); }
+.seccodes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.seccodes code, .seckey { background: var(--tint-3); padding: .45rem .6rem; border-radius: 8px; text-align: center;
+  font-family: ui-monospace, monospace; font-size: .92rem; overflow-wrap: anywhere; user-select: all; }
+.seckey { letter-spacing: .06em; }
+.secqr { display: flex; justify-content: center; }
+.guestchip { color: var(--ink-accent); border-color: var(--accent); white-space: nowrap; }
+.guestchip .gc-short { display: none; }
+@media (max-width: 560px) { .guestchip .gc-long { display: none; } .guestchip .gc-short { display: inline; } }
+.banner.warn .chip { min-height: 44px; }
+@media (max-width: 560px) { .sec .secsel { flex: 1; } }

@@ -6,6 +6,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Sign-in security for the company part (off by default, area `security` of `AIWERKSTATT_FIRM`).** One role table
+  for every route (`backend/firm/access.py`, a matrix test walks `app.url_map` and fails on a route without a line or a
+  role that gets further than its line); a new read-only role `guest` (projects and tasks, no file contents, knowledge
+  or live feed, never writes). Second factor per user: passkeys (WebAuthn, ES256 and Ed25519, verified by a slim
+  standard-library check in `backend/firm/webauthn.py`, tested against the RFC 8032 vectors and a virtual
+  authenticator; https or localhost) and authenticator-app codes (RFC 6238) with ten single-use recovery codes; an
+  optional password next to the PIN; "second factor required for admins" with a 48-hour grace period, never a lockout.
+  Critical writes (publish, release, settings, users, providers, the forge token, update install, project delete, own
+  password and factors, plan approval, credentials and settings of the company areas) need a fresh confirmation: single use, at most 120 seconds, bound to user, route and the SHA-256
+  of the body (`POST /api/confirm/begin|finish`, header `X-Confirm`). CSRF double submit (cookie `aiw_csrf` + header,
+  bound to the session), `SameSite=Strict` session cookie, `Secure` over https, a new session at sign-in, rate limits per
+  address and per user (429 with `Retry-After`), every step in the audit chain. The page brings the second sign-in step,
+  a security dialog (QR code, keys, passkeys, recovery codes, password), one confirmation dialog for every critical
+  change, guest mode without write controls, and role and factor management for admins, in English and German.
+  Optional compose profile `tls` (TLS sidecar with a local certificate authority or your own certificate) so passkeys
+  work on the LAN. The area must say `on` (`AIWERKSTATT_FIRM_SECURITY`, set by default in `docker-compose.yml`); with it off
+  the app signs in and behaves as before, the role table still applies. See `docs/sign-in-security.md`.
+
 ## 0.60.0 — 2026-12-02
 
 ### Added

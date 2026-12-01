@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Me, User } from './types'
 import * as api from './api'
 import { offlineText } from './friendly'
-import { t, useLang } from './i18n'
+import { t, useLang, fmtDateTime } from './i18n'
 import { ErrMsg, LangSwitch, OfflineBanner } from './ui'
 import { HeaderMenu } from './HeaderMenu'
 import { go, useRoute } from './useRoute'
@@ -24,6 +24,10 @@ import { flowTabFromSub } from './flow'
 import { ProvidersModal } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
 import { AdminUsersModal, ChangePin } from './dialogs/Account'
+import { SecurityModal } from './dialogs/Security'
+import { ConfirmDialog } from './security/ConfirmDialog'
+import { GuestContext } from './security/role'
+import { deadlineMs, enrollDue } from './security/state'
 import { Onboarding } from './dialogs/Onboarding'
 import { UpdateBanner } from './update/Update'
 import { AutoReload } from './update/AutoReload'
@@ -37,6 +41,7 @@ export default function App() {
   const [showUsage, setShowUsage] = useState(false)
   const [showUsers, setShowUsers] = useState(false)
   const [showAccount, setShowAccount] = useState(false)
+  const [showSecurity, setShowSecurity] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [onboard, setOnboard] = useState(() => !localStorage.getItem('aiw_onboarded'))
   const [version, setVersion] = useState('')
@@ -66,6 +71,9 @@ export default function App() {
   // flow and capacity: every signed-in person, only while the company switch and the area switch are on
   const flowTab = firm && me.firm?.features.some((f) => f.key === 'flow' && f.enabled) && route.page === 'firm' && route.area === 'company' ? flowTabFromSub(route.sub) : null
   const flowOn = firm && !!me.firm?.features.some((f) => f.key === 'flow' && f.enabled)
+  const guest = user.role === 'guest'
+  const sec = me.security?.on ? me.security : undefined
+  const deadline = sec ? deadlineMs(sec.enroll_deadline) : null
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
   const toGallery = () => go({ page: 'gallery' })
   const openThread = (tid: number) => go({ page: 'thread', tid })
@@ -84,26 +92,34 @@ export default function App() {
     </>
   )
   return (
-    <>
+    <GuestContext.Provider value={guest}>
       <div className="hdr">
         <span className="emoji" style={{ fontSize: '1.4rem', cursor: 'pointer' }} onClick={toGallery}>🛠️</span>
         <div className="brand" style={{ cursor: 'pointer' }} onClick={toGallery}>AIWerkstatt<small>{t('app.tagline')}</small></div>
         <div className="spacer" />
+        {guest && <span className="chip guestchip" title={t('guest.chipTitle')} style={{ cursor: 'default' }}>👁️ <span className="gc-long">{t('guest.chip')}</span><span className="gc-short">{t('guest.chipShort')}</span></span>}
         <div className="hdrwide">
-          <button className="chip" onClick={() => setShowProviders(true)}>⚙️ {t('app.providers')}</button>
+          {!guest && <button className="chip" onClick={() => setShowProviders(true)}>⚙️ {t('app.providers')}</button>}
           <button className="chip" onClick={() => setShowUsage(true)}>📊 {t('app.usage')}</button>
           {isAdmin && <button className="chip" onClick={() => setShowUsers(true)}>👥 {t('app.users')}</button>}
-          <button className="chip" title={t('app.help')} aria-label={t('app.help')} onClick={() => setShowHelp(true)}>❔</button>
+          {!guest && <button className="chip" title={t('app.help')} aria-label={t('app.help')} onClick={() => setShowHelp(true)}>❔</button>}
           <button className="chip" title={t('app.account')} onClick={() => setShowAccount(true)}>{user.emoji} {user.name}</button>
           <LangSwitch />
           {version && <span className="chip muted" title={t('app.runningVersion')}>v{version}</span>}
           <button className="chip" onClick={() => api.logout().then(refreshMe)}>{t('app.signOut')}</button>
         </div>
-        <HeaderMenu user={user} version={version} isAdmin={isAdmin}
+        <HeaderMenu user={user} version={version} isAdmin={isAdmin} guest={guest}
           onProviders={() => setShowProviders(true)} onUsage={() => setShowUsage(true)} onUsers={() => setShowUsers(true)}
           onAccount={() => setShowAccount(true)} onHelp={() => setShowHelp(true)} onSignOut={() => api.logout().then(refreshMe)} />
       </div>
       {isAdmin && <UpdateBanner firm={firm} />}
+      {sec && enrollDue(sec) && (
+        <div className="banner warn" role="alert">
+          <span>🔐</span>
+          <span style={{ flex: 1, minWidth: 0 }}>{deadline !== null ? t('security.enrollDeadline', { when: fmtDateTime(deadline) }) : t('security.enrollMust')}</span>
+          <button className="chip" onClick={() => setShowSecurity(true)}>{t('security.enrollNow')}</button>
+        </div>
+      )}
       <OfflineBanner />
       <AutoReload />
       <LimitBanner />
@@ -114,12 +130,15 @@ export default function App() {
           <BottomNav route={route} admin={isAdmin} />
         </div>
       ) : view}
-      {showProviders && <ProvidersModal onClose={() => setShowProviders(false)} isAdmin={isAdmin} />}
+      {showProviders && !guest && <ProvidersModal onClose={() => setShowProviders(false)} isAdmin={isAdmin} />}
       {showUsage && <UsageModal onClose={() => setShowUsage(false)} />}
-      {showUsers && isAdmin && <AdminUsersModal meName={user.name} onClose={() => setShowUsers(false)} />}
-      {showAccount && <ChangePin forced={false} onDone={() => { setShowAccount(false); refreshMe() }} onClose={() => setShowAccount(false)} />}
-      {(onboard || showHelp) && !user.must_change && <Onboarding onClose={closeOnboard} />}
+      {showUsers && isAdmin && <AdminUsersModal meName={user.name} security={!!sec} onClose={() => setShowUsers(false)} />}
+      {showAccount && <ChangePin forced={false} onDone={() => { setShowAccount(false); refreshMe() }} onClose={() => setShowAccount(false)}
+        onSecurity={sec ? () => { setShowAccount(false); setShowSecurity(true) } : undefined} />}
+      {showSecurity && sec && <SecurityModal security={sec} onClose={() => setShowSecurity(false)} onChanged={refreshMe} />}
+      {!guest && (onboard || showHelp) && !user.must_change && <Onboarding onClose={closeOnboard} />}
       {user.must_change && <ChangePin forced onDone={refreshMe} />}
-    </>
+      <ConfirmDialog />
+    </GuestContext.Provider>
   )
 }
