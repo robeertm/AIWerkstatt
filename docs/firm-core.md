@@ -15,6 +15,7 @@
 | `AIWERKSTATT_FIRM_ACCOUNTS` | `on`, `off` | `on` | provider accounts and token metering ([provider accounts](provider-accounts.md)) |
 | `AIWERKSTATT_FIRM_UPDATE_WATCH` | `on`, `off` | `on` | update watch of opted-in containers ([update watch](update-watch.md)) |
 | `AIWERKSTATT_FIRM_TRAINS` | `on`, `off` | `on` | release train per repo ([release train](release-train.md)) |
+| `AIWERKSTATT_FIRM_BOOK` | `on`, `off` | `on` | decision register and request book ([firm-book.md](firm-book.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -82,7 +83,8 @@ Same image as `web`, own entry point, defined in `docker-compose.yml`:
   update watch alone and only while its area is on ([update watch](update-watch.md));
 - health check `python -m firm.worker --health` (heartbeat file `<data>/firm/worker.alive` younger than three ticks);
 - jobs today: `firm-worker` (heartbeat in the register, every tick), `firm-events-retention` (every hour) and
-  `update-watch` (every minute, [update watch](update-watch.md)). Each job
+  `update-watch` (every minute, [update watch](update-watch.md)) and `firm-book-deadlines` (every 15 minutes,
+  [firm-book.md](firm-book.md)). Each job
   is skipped while its area switch is off or its kill switch file exists; a failing job is reported as `error` with the
   first line of the message and never stops the worker;
 - SIGTERM stops it cleanly (`docker compose stop firm`).

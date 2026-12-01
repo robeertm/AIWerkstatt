@@ -21,6 +21,24 @@ export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
   | { logged_in: true; user: User; firm?: FirmState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)
 
+// Decision register and request book (docs/firm-book.md)
+export type Decision = {
+  id: number; topic: string; key: string; state: string; text: string; source: string; author: string
+  revision: number; created: string; updated: string; next: string[]
+}
+export type BookRequest = {
+  id: number; quote: string; project: string; state: string; refs: { tasks: number[]; plans: string[] }
+  waiting_for: string; acceptance_proof: string; release: string; note: string; source: string; author: string
+  created: string; updated: string; state_since: string; published_at: string | null; accepted_at: string | null
+  accepted_by: string | null; next: string[]; open: boolean
+}
+export type Proposal = {
+  id: number; kind: string; payload: Record<string, unknown>; state: string; proposed_by: string; created: string
+  decided_by: string | null; decided_at: string | null; result: string
+}
+export type DecisionList = { decisions: Decision[]; total: number; topics: string[]; states: string[] }
+export type RequestList = { requests: BookRequest[]; total: number; counts: Record<string, number>; projects: string[]; states: string[] }
+
 export type ProviderModel = { id: string; label: string; context_window: number }
 export type Provider = {
   id: string; label: string; models: ProviderModel[]; default_model: string

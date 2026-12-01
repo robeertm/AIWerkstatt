@@ -1,7 +1,7 @@
 import type {
   Me, User, Provider, Project, ThreadSummary, ThreadDetail, FileListing,
   UsageSummary, LimitStatus, UpdateInfo, GithubStatus, ActivityItem, ScanResult, PublishStatus,
-  LiveFeed,
+  LiveFeed, Decision, BookRequest, Proposal, DecisionList, RequestList,
 } from './types'
 import { explain } from './friendly'
 
@@ -145,3 +145,23 @@ export const exportUrl = (id: string) => `/api/projects/${id}/publish/export`
 // live URL from the current host + the project's port (never a hard-coded host).
 export const liveUrl = (port: number | null | undefined): string | null =>
   port ? `${location.protocol}//${location.hostname}:${port}` : null
+
+// decision register and request book (admins; docs/firm-book.md)
+const qs = (o: Record<string, string | number | boolean | undefined>) => {
+  const p = new URLSearchParams()
+  Object.entries(o).forEach(([k, v]) => { if (v !== undefined && v !== '' && v !== false) p.set(k, String(v)) })
+  const t = p.toString(); return t ? `?${t}` : ''
+}
+export const getDecisions = (f: { state?: string; topic?: string; q?: string }) =>
+  fetch('/api/firm/decisions' + qs({ ...f, limit: 200 })).then(j<DecisionList>)
+export const saveDecision = (d: { topic: string; key: string; state: string; text: string }) =>
+  req('/api/firm/decisions', 'POST', d).then(j<{ decision: Decision; created: boolean }>)
+export const getBookRequests = (f: { state?: string; project?: string; q?: string; open?: boolean }) =>
+  fetch('/api/firm/requests' + qs({ ...f, open: f.open ? 1 : undefined, limit: 200 })).then(j<RequestList>)
+export const createBookRequest = (r: { quote: string; project: string }) =>
+  req('/api/firm/requests', 'POST', r).then(j<{ request: BookRequest }>)
+export const setRequestState = (id: number, b: { state: string; proof?: string; waiting_for?: string }) =>
+  req(`/api/firm/requests/${id}/status`, 'POST', b).then(j<{ request: BookRequest }>)
+export const getProposals = () => fetch('/api/firm/proposals?state=pending').then(j<{ proposals: Proposal[] }>)
+export const decideProposal = (id: number, approve: boolean) =>
+  req(`/api/firm/proposals/${id}/decide`, 'POST', { approve }).then(j<{ proposal: Proposal }>)

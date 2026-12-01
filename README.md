@@ -381,7 +381,9 @@ AIWerkstatt is growing from a workshop into a self-hosted AI company: a Chief ag
 watchers, shared knowledge and a night report, all behind switches with safe defaults (observer first). The blueprint with
 milestones, data model, rights and decisions is in [docs/firm-blueprint.md](docs/firm-blueprint.md). The first building
 block, the company core (event bus, service register, audit chain, `firm` worker, master switch), is in
-[docs/firm-core.md](docs/firm-core.md); it stays off until the full acceptance (`AIWERKSTATT_FIRM=off`). The page side is in too: a hash router, a navigation shell behind the same switch (see
+[docs/firm-core.md](docs/firm-core.md); the decision register and request book (a request is accepted only after it was
+published and with a proof) are in [docs/firm-book.md](docs/firm-book.md). All of it stays off until the full acceptance
+(`AIWERKSTATT_FIRM=off`). The page side is in too: a hash router, a navigation shell behind the same switch (see
 [docs/navigation.md](docs/navigation.md)) and the language catalogs. The engine of the update watch for your own containers
 (opt-in by label, maturity time, observe by default, before/after check with rollback) is described in
 [docs/update-watch.md](docs/update-watch.md).

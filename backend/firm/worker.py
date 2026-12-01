@@ -6,6 +6,7 @@ docker-compose.yml), so background work no longer has to live inside ``import ap
   firm-worker            heartbeat of the worker itself in the service register (every tick)
   firm-events-retention  deletes events older than 30 days (every hour)
   update-watch           update watch of opted-in containers (every minute, docs/update-watch.md)
+  firm-book-deadlines    deadline watch of the request book, one bundled event per round (every 15 minutes)
 
 Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
 switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
@@ -25,7 +26,7 @@ import sys
 import threading
 import time
 
-from . import audit, events, register, store, switches
+from . import audit, book, events, register, store, switches
 
 NAME = "firm-worker"
 
@@ -63,6 +64,10 @@ def _update_watch():
     return _watch.run_once()
 
 
+def _deadlines():
+    return book.check_deadlines()
+
+
 def default_jobs():
     return [
         Job(NAME, "Company worker", "Runs the company schedulers and reports its heartbeat here",
@@ -72,6 +77,9 @@ def default_jobs():
         Job("update-watch", "Update watch",
             "Checks opted-in containers for new images; observe by default, apply with before/after check and "
             "rollback", 60, "update_watch", lambda: _update_watch()),
+        Job("firm-book-deadlines", "Deadline watch",
+            "Bundles overdue requests into one event per round, never one message per request", 900, "book",
+            _deadlines),
     ]
 
 
