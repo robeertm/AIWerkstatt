@@ -32,6 +32,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `AIWERKSTATT_FIRM_UPDATE_WATCH`, API under `/api/firm/update-watch`, real probe run `scripts/update_watch_probe.py`.
   The Docker proxy surface is unchanged; the `firm` worker now reaches Docker through it (no socket). See
   `docs/update-watch.md`.
+- **Release train per repo as a service (company core, behind `AIWERKSTATT_FIRM`).** A repo register (forge remote, release
+  kind `none` / `tag` / `release` / `image`, default branch, version files, changelog, delivery forms, approval `manual` or
+  `auto`) and a gate definition per repo (branch check, version check, leak scan, review-runner check commands, a security-gate
+  preset). One train per repo at a time (refused by the database as well): it pins the branch tip, assigns the version at merge
+  (Unreleased entries become the next version and its changelog section in a version commit pushed fast-forward only), runs the
+  gate on exactly that commit, waits for an admin's approval with a fresh single-use confirmation, tags exactly the gated commit
+  through the forge API (an existing tag is never moved), creates a pre-release, downloads and verifies the published archive
+  (checksum, version inside, leak scan of the unpacked files, every delivery form) and only then sets the latest marker. A red
+  gate never tags and raises an event with a proposed fix task; a finding in the archive keeps the release a pre-release; a train
+  stuck for more than two hours raises an event. The forge token is sent only as an HTTPS header and to git only through the
+  child's environment. Routes: `GET /api/firm/repos`, `GET /api/firm/trains[/<id>]` (admin, coordinator token),
+  `PUT` / `DELETE /api/firm/repos/<id>`, `POST /api/firm/repos/<id>/train`, `POST /api/firm/trains/<id>/cancel|confirm|approve`,
+  `GET /api/firm/trains/<id>/log/<step>` (admins only); new area switch `AIWERKSTATT_FIRM_TRAINS`. See `docs/release-train.md`.
 - **Provider accounts and token metering (company core, behind `AIWERKSTATT_FIRM`).** Every credential source is an account
   (`subscription`, `api_key`, `local`) with a budget window (day, week, month; UTC calendar windows). Existing connections
   migrate into accounts on first read without any change of behaviour (the migrated account keeps the provider-wide

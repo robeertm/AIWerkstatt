@@ -39,6 +39,7 @@ import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, events as firm_events, register as firm_register,
                   switches as firm_switches, update_watch as firm_watch, view as firm_view)
 import quota_source
+import release_api
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -1796,6 +1797,10 @@ def firm_project_account(pid):
     return jsonify(ok=True, project=pid, account=acct or None)
 
 
+# ---- release train per repo (docs/release-train.md): admin writes, admin or coordinator token reads ----
+API_ENDPOINTS["coordinator"] |= set(release_api.install(app, admin_required, _firm_reader, current_user))
+
+
 @app.put("/api/firm/prices")
 @_firm_gate("accounts")
 @admin_required
@@ -2109,6 +2114,7 @@ ORCH = orch.Orchestrator(provider_creds)
 ORCH.account_fn = _account_hook   # a no-op while the company core is off (docs/provider-accounts.md)
 # AI-free review runner: containers through the same socket proxy; idles while there is no job (docs/review-runner.md)
 REVIEW = review_runner.ReviewRunner(review_runner.DockerExecutor(ORCH._client))
+TRAINS = release_api.build_service(ORCH._client)   # inert while AIWERKSTATT_FIRM or its area switch is off
 
 
 def _deploy_now(project_id, thread_id=None):
@@ -2261,6 +2267,8 @@ def _start_background():
     threading.Thread(target=ORCH.run_loop, daemon=True, name="orchestrator").start()
     threading.Thread(target=_ingest_loop, daemon=True, name="ingest").start()
     threading.Thread(target=_quota_loop, daemon=True, name="quota-controller").start()
+    if firm_switches.master_on():   # read at start like every container switch; switched off, no thread at all
+        threading.Thread(target=release_api.loop, args=(TRAINS, _log_loop_error), daemon=True, name="release-train").start()
     if ORCH._client is not None:
         threading.Thread(target=_review_loop, daemon=True, name="review-runner").start()
 

@@ -28,6 +28,8 @@ AREAS = (
      "One account per credential (plan, API key, local) with token metering and budget windows"),
     ("update_watch", "Update watch",
      "Watches opted-in containers for new images: maturity time, observe or apply, before/after check, rollback"),
+    ("trains", "Release trains",
+     "One release train per repo: gate on a pinned commit, tag, pre-release, verified archive, then latest"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

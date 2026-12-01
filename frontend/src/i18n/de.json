@@ -154,6 +154,7 @@
   "firm.feature.audit": "Audit-Kette",
   "firm.feature.events": "Ereignisbus",
   "firm.feature.register": "Dienst-Register",
+  "firm.feature.trains": "Release-Züge",
   "firm.feature.update_watch": "Update-Wache",
   "firm.placeholder": "Dieser Bereich wird gerade gebaut und ist noch nicht verfügbar. Er erscheint hier, sobald er fertig ist.",
   "flow.builderFixing": "Bau-Agent behebt",

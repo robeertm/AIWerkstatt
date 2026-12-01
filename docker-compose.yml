@@ -80,6 +80,8 @@ services:
       AIWERKSTATT_FIRM_AUDIT: ${AIWERKSTATT_FIRM_AUDIT:-on}
       AIWERKSTATT_FIRM_ACCOUNTS: ${AIWERKSTATT_FIRM_ACCOUNTS:-on}
       AIWERKSTATT_FIRM_UPDATE_WATCH: ${AIWERKSTATT_FIRM_UPDATE_WATCH:-on}
+      AIWERKSTATT_FIRM_TRAINS: ${AIWERKSTATT_FIRM_TRAINS:-on}
+      AIWERKSTATT_TRAIN_IDENTITY: ${AIWERKSTATT_TRAIN_IDENTITY:-}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
