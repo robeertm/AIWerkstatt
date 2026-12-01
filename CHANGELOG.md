@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.56.0 — 2026-12-01
+
 ### Added
 - **Provider accounts and token metering (company core, behind `AIWERKSTATT_FIRM`).** Every credential source is an account
   (`subscription`, `api_key`, `local`) with a budget window (day, week, month; UTC calendar windows). Existing connections
