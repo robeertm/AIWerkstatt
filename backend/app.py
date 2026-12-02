@@ -37,8 +37,9 @@ import review_jobs
 import review_runner
 import update_guard
 import orchestrator as orch
-from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events,
-                  night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
+from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, capacity as firm_capacity, events as firm_events,
+                  flow as firm_flow, night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
+                  store as firm_store,
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
                   view as firm_view)
 import quota_source
@@ -97,6 +98,8 @@ API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_job
                                  "review_step_log", "review_finding", "review_cancel", "review_flow_view"}
 # company core (docs/firm-core.md): a coordinator reads the service register and the event feed; nothing else
 API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list", "firm_view_get"}
+# flow and capacity views (docs/firm-flow.md): a coordinator reads both, the department switch is sign-in only
+API_ENDPOINTS["coordinator"] |= {"firm_flow_get", "firm_capacity_get"}
 # update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
 API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get", "firm_related_get"}
 # night report (docs/notify.md): a coordinator reads the reports; ticking, running and the notifier settings are sign-in only
@@ -1744,6 +1747,140 @@ def firm_service_off(name):
 def firm_service_on(name):
     """Kill switch off again. Admin + fresh confirmation."""
     return _firm_kill(name, False)
+
+
+# ---------- flow and capacity (docs/firm-flow.md) ----------
+
+def _firm_viewer():
+    """(user, role, error response): admin, member or a coordinator token (read as member); guests get the skeleton."""
+    u = current_user()
+    if not u:
+        return None, None, (jsonify(error="Please sign in.", need_login=True), 401)
+    api_user = bool(u.get("api"))
+    if api_user and not _coordinator():
+        return None, None, (jsonify(error="Not allowed for this token."), 403)
+    return u, ("member" if api_user else u.get("role")), None
+
+
+def _flow_inputs(requests):
+    """What the flow needs besides the requests: linked tasks (title, newest task status), the review flow items by
+    task, and the state of the linked plans."""
+    tids = sorted({t for r in requests for t in (r.get("refs") or {}).get("tasks") or [] if isinstance(t, int)})
+    tasks = {}
+    for tid in tids:
+        th = db.query_one("SELECT title FROM threads WHERE id=?", (tid,))
+        if not th:
+            continue
+        row = db.query_one("SELECT status FROM tasks WHERE thread_id=? ORDER BY id DESC LIMIT 1", (tid,))
+        tasks[tid] = {"title": th["title"], "status": row["status"] if row else None}
+    review = {}
+    try:
+        for it in _flow_snapshot().get("items") or []:
+            review[int(it["thread_id"])] = it
+    except Exception:    # a hiccup in the review flow must not hide the requests
+        review = {}
+    plans = {}
+    if firm_switches.enabled("plans"):
+        try:
+            plans = {r["name"]: r["state"] for r in firm_store.query_all("SELECT name, state FROM plans")}
+        except Exception:
+            plans = {}
+    return tasks, review, plans
+
+
+@app.get("/api/firm/flow")
+@_firm_gate("flow")
+def firm_flow_get():
+    """Every request of the book on its way through the stations, red with the reason and who is on it."""
+    u, role, err = _firm_viewer()
+    if err:
+        return err
+    requests = []
+    if firm_book.enabled() and role in firm_flow.CONTENT_ROLES:
+        requests = firm_book.list_requests(limit=firm_book.LIST_MAX)["requests"]
+    tasks, review, plans = _flow_inputs(requests) if requests else ({}, {}, {})
+    out = firm_flow.build(requests, tasks, review, plans, role=role, project_name=_firm_project_name)
+    out["book"] = firm_book.enabled()
+    return jsonify(out)
+
+
+@app.get("/api/firm/capacity")
+@_firm_gate("flow")
+def firm_capacity_get():
+    """Slots per department, quota state per account (admins), the queue and the remaining time."""
+    u, role, err = _firm_viewer()
+    if err:
+        return err
+    quota = None
+    if role == "admin" and not u.get("api") and firm_switches.enabled("quota") and quota_accounts.enabled():
+        firm_accounts.migrate_legacy(_connected_providers())
+        quota = quota_accounts.view_all(labels=_provider_labels())
+    out = firm_capacity.build(ORCH.pool_snapshot(), review_jobs.load_mode().get("mode"), quota, role=role,
+                              project_name=_firm_project_name, can_control=not u.get("api") and role == "admin")
+    out["quota_on"] = quota is not None
+    return jsonify(out)
+
+
+def _department_switch(dept, on):
+    u = current_user()
+    if not u:
+        return jsonify(error="Please sign in.", need_login=True), 401
+    if u.get("api") or u["role"] != "admin":
+        return jsonify(error="Admins only."), 403
+    if dept not in firm_capacity.DEPARTMENTS:
+        return jsonify(error="Not found."), 404
+    d = request.get_json(silent=True) or {}
+    ok = _kill_confirmed(u, str(d.get("pin") or ""))
+    if ok is None:
+        return jsonify(error="Too many wrong entries. Try again in a few minutes.", code="confirm_locked"), 429
+    if not ok:
+        return jsonify(error="Wrong PIN.", code="confirm_failed"), 403
+    by = u["name"]
+    if dept == "build":
+        mx = max(orch.MAX_PARALLEL_RUNS, 0)
+        if not mx:
+            return jsonify(error="The pool has no fixed number of slots; there is nothing to switch.", code="unlimited"), 409
+        now_active = pool_slots.limit(mx)
+        if on:
+            before = firm_capacity.recall("build", mx)
+            target = before if isinstance(before, int) and before > 0 else mx
+        else:
+            if now_active and now_active > 0:
+                firm_capacity.remember("build", now_active)
+            target = 0
+        change = pool_slots.set_active(target, mx, by)
+        detail = "%s -> %s" % (change["before"], change["after"])
+    else:
+        cur = review_jobs.load_mode().get("mode")
+        if on:
+            target = firm_capacity.recall("review", "on")
+            target = target if target in ("probe", "on") else "on"
+        else:
+            if cur != "off":
+                firm_capacity.remember("review", cur)
+            target = "off"
+        res, e = review_jobs.set_mode(target, by, None, "department switch")
+        if e:
+            return jsonify(error=e), 400
+        detail = "%s -> %s" % (cur, target)
+    firm_audit.append(by, "capacity.department.%s" % ("on" if on else "off"), dept, detail)
+    snap = firm_capacity.build(ORCH.pool_snapshot(), review_jobs.load_mode().get("mode"), None, role="admin",
+                               project_name=_firm_project_name, can_control=True)
+    return jsonify(ok=True, department=next(x for x in snap["departments"] if x["id"] == dept))
+
+
+@app.post("/api/firm/capacity/departments/<dept>/off")
+@_firm_gate("flow")
+def firm_department_off(dept):
+    """Switch a department down (build: no new work starts, review: the review runner is off). Admin + own PIN."""
+    return _department_switch(dept, False)
+
+
+@app.post("/api/firm/capacity/departments/<dept>/on")
+@_firm_gate("flow")
+def firm_department_on(dept):
+    """Switch a department back to what it was. Admin + own PIN."""
+    return _department_switch(dept, True)
 
 
 @app.get("/api/firm/register")

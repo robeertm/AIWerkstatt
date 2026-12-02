@@ -640,3 +640,50 @@ button.orgtile:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .rp-split.has-sel .rp-list { display: none; }
   .rp-split:not(.has-sel) .rp-detail { display: none; }
 }
+
+/* ---- flow (#/company/flow) and capacity (#/company/capacity), docs/firm-flow.md ---- */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.flowtabs .btn { min-height: 44px; }
+.flowfilters { display: flex; flex-wrap: wrap; gap: .5rem; }
+.flowfilter { min-height: 44px; cursor: pointer; gap: .4rem; }
+.flowfilter.on { border-color: var(--accent); color: var(--ink-accent); }
+.flowgrid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+@media (min-width: 980px) {
+  .flowgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flowgrid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.flowcard { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+.flowcard[data-blocked="1"] { border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+.flowhead { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.flowhead .chip { cursor: default; min-height: 0; padding: .15rem .6rem; font-size: .75rem; }
+.flowref { font-size: .8rem; }
+.flowquote { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.flowtrack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .15rem; }
+.flowstep { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3rem; min-width: 0; text-align: center; }
+.flowstep::before { content: ""; position: absolute; top: .7rem; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
+.flowstep:first-child::before { display: none; }
+.flowstep[data-state="done"]::before { background: var(--good); }
+.flowdot {
+  position: relative; z-index: 1; width: 1.4rem; height: 1.4rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: .75rem; font-weight: 800; color: var(--on-status); background: var(--dot, var(--muted)); border: 2px solid var(--dot, var(--muted));
+}
+.flowstep[data-state="todo"] .flowdot { background: var(--surface); }
+.flowstep[data-state="current"] .flowdot { background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.flowlabel { font-size: .7rem; color: var(--muted); white-space: nowrap; }
+.flowstep[data-state="current"] .flowlabel, .flowstep[data-state="blocked"] .flowlabel { color: var(--text); font-weight: 700; }
+/* phone: seven columns are too narrow for words; the line "Now at ..." below names the station, the labels stay for assistive technology */
+@media (max-width: 560px) { .flowlabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+.flowwhere { margin: 0; font-size: .88rem; font-weight: 700; }
+.flowwhere.red { color: var(--ink-bad); }
+.flowreason { margin: 0; font-size: .85rem; color: var(--ink-bad); overflow-wrap: anywhere; }
+.flowlinks { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: auto; padding-top: .2rem; }
+.flowlinks .btn { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.flowmore { font-size: .8rem; }
+.capdepts { margin-top: 0; }
+.capdept .orgtiles { align-items: stretch; }
+.capeta { font-weight: 700; }
+.caphold { margin: 0; }
+.capacc .orgrun { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.capacc .chip, .capdept .chip { cursor: default; }
+.capacc .qstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 720px) { .capacc .qstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

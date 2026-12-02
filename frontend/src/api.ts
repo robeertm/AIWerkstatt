@@ -157,6 +157,12 @@ export const getFirm = () => fetch('/api/firm').then(j<import('./types').FirmVie
 export const setServiceOff = (name: string, off: boolean, pin: string) =>
   req(`/api/firm/services/${encodeURIComponent(name)}/${off ? 'off' : 'on'}`, 'POST', { pin }).then(j<{ ok: boolean; changed: boolean; service: import('./types').FirmService }>)
 
+export const getFirmFlow = () => fetch('/api/firm/flow').then(j<import('./types').FirmFlow>)
+export const getFirmCapacity = () => fetch('/api/firm/capacity').then(j<import('./types').FirmCapacity>)
+/** Switch a department down or up again; needs the admin's own PIN again (fresh confirmation). */
+export const setDepartmentOn = (dept: string, on: boolean, pin: string) =>
+  req(`/api/firm/capacity/departments/${encodeURIComponent(dept)}/${on ? 'on' : 'off'}`, 'POST', { pin }).then(j<{ ok: boolean; department: import('./types').CapacityDept }>)
+
 // github account (for publishing)
 export const getGithub = () => fetch('/api/github').then(j<GithubStatus>)
 export const connectGithub = (token: string) => req('/api/github', 'POST', { token }).then(j<{ ok: boolean; login: string }>)

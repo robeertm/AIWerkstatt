@@ -6,6 +6,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Flow and capacity pages (behind the company switch).** `#/company/flow` follows every request of the request book through
+  request, plan, build, review, release, live and accepted: red with the reason in plain words (waiting for a person, nobody
+  picked it up, stalled, review out of rounds, failed task, draft or paused plan, acceptance overdue) and a chip for who is on it
+  (a person, the Chief, a slot, a watcher), with jumps to the tasks, plans and releases and a filter. The time limits are the
+  ones of the book's deadline watch. `#/company/capacity` shows the slots per department with the remaining time of every
+  running task, the queue with the existing priority buttons (read-only for members), the quota state per provider account
+  (admins) and a **department switch** (admin, own PIN again, audit line): Build off stops new work from starting and "on"
+  returns to the earlier number of slots; Review off switches the review runner off and "on" returns to its earlier mode.
+  New area switch `AIWERKSTATT_FIRM_FLOW` (default on while the company switch is on); routes `GET /api/firm/flow`,
+  `GET /api/firm/capacity`, `POST /api/firm/capacity/departments/<build|review>/off|on`; coordinator tokens may read both, nothing
+  else changes for them. English and German. See `docs/firm-flow.md`.
 ## 0.59.0 — 2026-12-02
 
 ### Added

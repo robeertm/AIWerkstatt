@@ -18,6 +18,9 @@ import Book from './Book'
 import { tabFromSub } from './book'
 import { QuotaAccounts } from './views/QuotaAccounts'
 import { Reports } from './views/Reports'
+import { FirmFlowView } from './views/FirmFlow'
+import { FirmCapacityView } from './views/FirmCapacity'
+import { flowTabFromSub } from './flow'
 import { ProvidersModal } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
 import { AdminUsersModal, ChangePin } from './dialogs/Account'
@@ -60,6 +63,9 @@ export default function App() {
   // decision register and request book: admins only, only while the company switch and its area are on
   const bookOn = isAdmin && !!me.firm?.on && !!me.firm.features.find((f) => f.key === 'book')?.enabled
   const bookTab = route.page === 'firm' && route.area === 'company' ? tabFromSub(route.sub) : null
+  // flow and capacity: every signed-in person, only while the company switch and the area switch are on
+  const flowTab = firm && me.firm?.features.some((f) => f.key === 'flow' && f.enabled) && route.page === 'firm' && route.area === 'company' ? flowTabFromSub(route.sub) : null
+  const flowOn = firm && !!me.firm?.features.some((f) => f.key === 'flow' && f.enabled)
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
   const toGallery = () => go({ page: 'gallery' })
   const openThread = (tid: number) => go({ page: 'thread', tid })
@@ -68,11 +74,13 @@ export default function App() {
       {route.page === 'gallery' && <Gallery isAdmin={isAdmin} perAccountQuota={firm && !!me.firm?.features.some((f) => f.key === 'quota' && f.enabled)} onOpen={(id) => go({ page: 'project', id })} onOpenThread={openThread} />}
       {route.page === 'project' && <ProjectView id={route.id} isAdmin={isAdmin} onBack={toGallery} onOpenThread={openThread} />}
       {route.page === 'thread' && <ThreadView tid={route.tid} accent={THREAD_ACCENT} isAdmin={isAdmin} onBack={toGallery} />}
-      {route.page === 'firm' && route.area === 'company' && route.sub.length === 0 && <Company book={bookOn} />}
+      {route.page === 'firm' && route.area === 'company' && route.sub.length === 0 && <Company book={bookOn} flow={flowOn} />}
       {route.page === 'firm' && bookOn && bookTab && <Book tab={bookTab} />}
       {route.page === 'firm' && route.area === 'company' && route.sub.length === 1 && route.sub[0] === 'quota' && <QuotaAccounts isAdmin={isAdmin} />}
       {route.page === 'firm' && route.area === 'reports' && <Reports isAdmin={isAdmin} sub={route.sub} />}
-      {route.page === 'firm' && route.area !== 'reports' && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
+      {flowTab === 'flow' && <FirmFlowView />}
+      {flowTab === 'capacity' && <FirmCapacityView />}
+      {route.page === 'firm' && route.area !== 'reports' && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (

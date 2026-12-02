@@ -22,6 +22,7 @@
 | `AIWERKSTATT_FIRM_NOTIFY` | `on`, `off` | `on` | notifier with levels A to D, quiet hours and a webhook, push or mail channel ([notifications](notify.md)) |
 | `AIWERKSTATT_FIRM_REPORTS` | `on`, `off` | `on` | night report from every registered section ([notifications](notify.md)) |
 | `AIWERKSTATT_FIRM_ISSUES` | `on`, `off` | `on` | issue watch of the operator's own repos ([issue watch](issue-watch.md)) |
+| `AIWERKSTATT_FIRM_FLOW` | `on`, `off` | `on` | flow and capacity views ([firm-flow.md](firm-flow.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 

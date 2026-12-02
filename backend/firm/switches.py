@@ -41,6 +41,8 @@ AREAS = (
      "Notifier with levels A to D, quiet hours and a webhook, push service or mail channel; credentials only through the mask"),
     ("reports", "Night report",
      "A report at a set time from every registered source, kept as a knowledge document and shown in the app"),
+    ("flow", "Flow and capacity",
+     "Requests through the stations with the reason when stuck and who is on it; slots, quota and queue per department"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

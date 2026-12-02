@@ -17,6 +17,36 @@ export type FirmView = {
   departments: FirmDepartment[]; services: FirmService[]; pool: { max: number | null; active: number | null; waiting: number }
 }
 
+// Flow and capacity (GET /api/firm/flow, GET /api/firm/capacity, docs/firm-flow.md)
+export type FlowStationId = 'request' | 'plan' | 'build' | 'review' | 'release' | 'live' | 'accepted'
+export type FlowWho = 'human' | 'chief' | 'slot' | 'watch'
+export type FirmFlowItem = {
+  id: number; ref: string; quote: string; project: string; state: string; since: string | null; waiting_for: string
+  current: FlowStationId; stations: { id: FlowStationId; state: 'done' | 'current' | 'blocked' | 'todo' }[]
+  who: FlowWho | null; blocked: { reason: string; since: string | null; hours: number } | null; waiting: 'slot' | 'queue' | null
+  links: { tasks: { id: number; title: string | null }[]; tasks_more: number; plans: string[]; releases: boolean }
+}
+export type FirmFlow = {
+  format: string; content: boolean; book: boolean; stations: FlowStationId[]; items: FirmFlowItem[]
+  counts: { total: number; blocked: number; human: number; chief: number; slot: number; watch: number }
+}
+export type CapacityRun = { thread_id: number | null; title: string | null; project: string | null; model: string | null; started_at: string | null; eta_text: string | null }
+export type CapacityDept = {
+  id: 'build' | 'review'; total: number | null; busy: number; idle: number | null; on: boolean; switchable: boolean
+  reason: string | null; runs: CapacityRun[]; more: number
+}
+export type CapacityAccount = {
+  id: string; name: string; provider_label: string; kind: string; mode: AccountMode; state: string; stale: boolean
+  actual_pct: number | null; target_pct: number | null; gap_pct: number | null
+  slots: { cap: number | null; target: number | null; max: number | null; busy: number; waiting: number; reserve: number; hand_cap: number | null; max_concurrent: number | null; enforced: boolean }
+}
+export type FirmCapacity = {
+  format: string; content: boolean; can_control: boolean; quota_on?: boolean; departments: CapacityDept[]
+  pool: { max: number | null; active: number | null; waiting: number; waiting_reason: string | null; review_slots: number
+          queue: (QueueRow & { project_name: string | null })[]; waiting_list: WaitingStart[] }
+  accounts: CapacityAccount[] | null
+}
+
 export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
   | { logged_in: true; user: User; firm?: FirmState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)

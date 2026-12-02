@@ -229,7 +229,7 @@ function RelatedDialog({ items, onDone, onClose }: { items: RelatedItem[]; onDon
 }
 
 /** `#/company`: the org chart. Desktop: a tree (Chief, then the two departments, then the watchers); phone: the same cards stacked. */
-export function Company({ book = false }: { book?: boolean }) {
+export function Company({ book = false, flow = false }: { book?: boolean; flow?: boolean }) {
   const [v, setV] = useState<FirmView | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [sel, setSel] = useState<Selected | null>(null)
@@ -260,6 +260,12 @@ export function Company({ book = false }: { book?: boolean }) {
               <nav className="bk-actions" aria-label={t('book.title')}>
                 <a className="btn linkbtn" href="#/company/decisions">{t('book.tab.decisions')}</a>
                 <a className="btn linkbtn" href="#/company/requests">{t('book.tab.requests')}</a>
+              </nav>
+            )}
+            {flow && (
+              <nav className="bk-actions" aria-label={t('reqflow.tabs')}>
+                <a className="btn linkbtn" href="#/company/flow" data-link="flow">🔀 {t('reqflow.tab.flow')}</a>
+                <a className="btn linkbtn" href="#/company/capacity" data-link="capacity">📊 {t('reqflow.tab.capacity')}</a>
               </nav>
             )}
             {v?.can_control && <a className="btn linkbtn" href="#/company/quota" data-link="quota">📈 {t('quotaAcc.link')}</a>}
