@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.58.0 — 2026-12-02
+
 ### Added
 - **Plans in the app (behind the company switch).** The `projectplan/2` engine now also runs inside the app: plans live in the
   database (`plans`, `plan_entry_state`), a draft comes from a file in `data/firm/plans/drafts` or from `POST /api/firm/plans`,
