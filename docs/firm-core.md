@@ -21,6 +21,7 @@
 | `AIWERKSTATT_FIRM_PLANS` | `on`, `off` | `on` | plans in the app ([firm-plans.md](firm-plans.md)) |
 | `AIWERKSTATT_FIRM_NOTIFY` | `on`, `off` | `on` | notifier with levels A to D, quiet hours and a webhook, push or mail channel ([notifications](notify.md)) |
 | `AIWERKSTATT_FIRM_REPORTS` | `on`, `off` | `on` | night report from every registered section ([notifications](notify.md)) |
+| `AIWERKSTATT_FIRM_ISSUES` | `on`, `off` | `on` | issue watch of the operator's own repos ([issue watch](issue-watch.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -44,6 +45,7 @@ Standard library only (the worker imports it without Flask or Docker).
 | `tiers.py` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
 | `plans.py` | plans in the app: the `projectplan/2` engine on the database ([firm-plans.md](firm-plans.md)) |
 | `notify.py`, `night_report.py`, `report_sources.py`, `wash.py` | notifier, night report with its section register, built-in sections, washing of outgoing text ([notifications](notify.md)) |
+| `issue_watch.py` | issue watch: cases, reporters by numeric id, ledger, duplicate guard, stages, deadlines ([issue watch](issue-watch.md)); forge calls in `forge.py` |
 | `worker.py` | the `firm` worker (`python -m firm.worker`, `--once`, `--health`) |
 
 ### Event bus (table `firm_events`)
@@ -92,7 +94,8 @@ Same image as `web`, own entry point, defined in `docker-compose.yml`:
 - health check `python -m firm.worker --health` (heartbeat file `<data>/firm/worker.alive` younger than three ticks);
 - jobs today: `firm-worker` (heartbeat in the register, every tick), `firm-events-retention` (every hour), `update-watch`
   (every minute, [update watch](update-watch.md)), `firm-book-deadlines` (every 15 minutes, [firm-book.md](firm-book.md)) and
-  `firm-plans` (project plans, every minute, [firm-plans.md](firm-plans.md)). Each job
+  `firm-plans` (project plans, every minute, [firm-plans.md](firm-plans.md)) and `issue-watch` (every minute, each repo at
+  its poll period, [issue watch](issue-watch.md)). Each job
   is skipped while its area switch is off or its kill switch file exists; a failing job is reported as `error` with the
   first line of the message and never stops the worker;
 - SIGTERM stops it cleanly (`docker compose stop firm`).

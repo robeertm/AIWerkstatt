@@ -7,6 +7,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Issue watch core (company core, behind `AIWERKSTATT_FIRM`).** New area switch `AIWERKSTATT_FIRM_ISSUES`. The `firm`
+  worker polls the issues, pull requests and comments of watched repos through the forge adapter (GitHub-compatible API):
+  every list call sends `If-None-Match`, a 304 costs nothing against the rate limit and still counts as a confirmed poll,
+  and the repo pauses until the forge's reset time when the limit runs low or the forge says "wait". The cursor moves only
+  after a whole listing went through, so an outage loses nothing. One case per `repo#number` with stage, forge state,
+  reporter and answer deadline; reporters are identified by their numeric forge id (`trusted` and `alone` are off by
+  default and set by an admin only); a ledger books every contribution once (opened, edited, closed, reopened, comment,
+  comment edited) and a daily reconcile fills gaps. At most one open task per issue: a second attempt becomes a follow-up
+  note. Stages analysis → task → build → release → reply → close with an approval level per stage (default: every post
+  needs a click). First-answer deadline (24 h for trusted reporters) with one escalation, then one overdue event. Issue
+  text is fenced as untrusted data; credentials, money, legal, security reports, prompt injection, an odd tone and every
+  pull request always go to a person. The forge token is write-only (fingerprint only). New night report section
+  "Issues"; admin API under `/api/firm/issues`, coordinator token reads. See [docs/issue-watch.md](docs/issue-watch.md).
 - **Night report and notifier (company core, behind `AIWERKSTATT_FIRM`).** New area switches `AIWERKSTATT_FIRM_NOTIFY` and
   `AIWERKSTATT_FIRM_REPORTS`. At a set time (default 05:30, in the configured time zone) the `firm` worker builds one report
   from every registered section: tasks, releases, updates, quota, heals and stalls, open questions, decisions due and other

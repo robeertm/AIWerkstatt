@@ -42,6 +42,7 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
                   view as firm_view)
 import quota_source
+import issue_api
 import release_api
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
@@ -1954,6 +1955,9 @@ def firm_project_account(pid):
 
 # ---- release train per repo (docs/release-train.md): admin writes, admin or coordinator token reads ----
 API_ENDPOINTS["coordinator"] |= set(release_api.install(app, admin_required, _firm_reader, current_user))
+
+# ---- issue watch (docs/issue-watch.md): admin writes, admin or coordinator token reads; nothing posts without a click ----
+API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm_reader, current_user))
 
 
 @app.put("/api/firm/prices")

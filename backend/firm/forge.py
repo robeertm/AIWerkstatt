@@ -1,4 +1,8 @@
-"""Forge adapter of the release train (docs/release-train.md): tags, releases, assets, latest marker.
+"""Forge adapter of the release train (docs/release-train.md) and the issue watch (docs/issue-watch.md).
+
+Release train: tags, releases, assets, latest marker. Issue watch: issues, pull requests and comments of
+watched repos read by polling with ``If-None-Match`` (a 304 costs nothing against the rate limit), the
+rate-limit headers read on every answer, one comment or a close posted only when a human approved it.
 
 The train only talks to a forge through the small interface below, so a test can hand in a stand-in
 and another forge can get its own adapter later. ``HttpForge`` speaks the GitHub-compatible REST API
@@ -16,6 +20,7 @@ Standard library only (``urllib``), so the module imports without the web depend
 """
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,6 +39,15 @@ class ForgeError(Exception):
     def __init__(self, message, status=0):
         super().__init__(message)
         self.status = status
+
+
+class RateLimited(ForgeError):
+    """The forge asked us to wait: primary limit used up (remaining 0) or a secondary limit
+    (``Retry-After``). ``reset_at`` is the epoch second after which polling may resume."""
+
+    def __init__(self, message, reset_at, status=403):
+        super().__init__(message, status)
+        self.reset_at = float(reset_at)
 
 
 class Forge:
@@ -76,6 +90,84 @@ def _release(d):
                        for a in (d.get("assets") or [])]}
 
 
+# ---------------------------------------------------------------- issue watch (docs/issue-watch.md)
+
+PAGE_MAX = 100
+COMMENT_MAX = 60000
+_LINK_NEXT = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
+_BROAD_SCOPES = ("repo", "admin:org", "admin:repo_hook", "delete_repo", "workflow", "write:packages",
+                 "admin:public_key", "user")
+
+
+def rate_info(headers, now=None):
+    """The rate-limit part of an answer: remaining, limit, reset (epoch), retry_after (seconds or None),
+    the token scopes a classic token announces and which of them are broader than the watch needs."""
+    def num(name):
+        try:
+            return int(str(headers.get(name, "")).strip())
+        except (TypeError, ValueError):
+            return None
+    scopes = [x.strip() for x in str(headers.get("X-OAuth-Scopes", "") or "").split(",") if x.strip()]
+    return {"remaining": num("X-RateLimit-Remaining"), "limit": num("X-RateLimit-Limit"),
+            "reset": num("X-RateLimit-Reset"), "retry_after": num("Retry-After"),
+            "scopes": scopes, "broad_scopes": [x for x in scopes if x in _BROAD_SCOPES]}
+
+
+def _user(u):
+    u = u or {}
+    try:
+        uid = int(u.get("id"))
+    except (TypeError, ValueError):
+        uid = None
+    return {"id": uid, "login": str(u.get("login") or "")[:100], "type": str(u.get("type") or "")[:20]}
+
+
+def issue_item(d):
+    """The part of a forge issue (or pull request, which the issues list also returns) the watch uses."""
+    return {"id": d.get("id"), "number": d.get("number"), "kind": "pr" if d.get("pull_request") else "issue",
+            "title": str(d.get("title") or "")[:300], "body": str(d.get("body") or ""),
+            "state": "closed" if d.get("state") == "closed" else "open", "user": _user(d.get("user")),
+            "author_association": str(d.get("author_association") or "NONE"),
+            "created_at": d.get("created_at") or "", "updated_at": d.get("updated_at") or "",
+            "closed_at": d.get("closed_at") or "", "comments": int(d.get("comments") or 0),
+            "url": d.get("html_url") or ""}
+
+
+def comment_item(d):
+    """The part of a forge issue comment the watch uses. ``issue_number`` comes from the issue address."""
+    n = None
+    m = re.search(r"/issues/(\d+)$", str(d.get("issue_url") or ""))
+    if m:
+        n = int(m.group(1))
+    return {"id": d.get("id"), "issue_number": n, "body": str(d.get("body") or ""),
+            "user": _user(d.get("user")), "author_association": str(d.get("author_association") or "NONE"),
+            "created_at": d.get("created_at") or "", "updated_at": d.get("updated_at") or "",
+            "url": d.get("html_url") or ""}
+
+
+class IssueForge:
+    """Interface of the issue watch. ``list_*`` return a page dict:
+    ``{"status": 200|304, "items": [...], "etag": str, "rate": rate_info, "next": url-or-None}``.
+    A 304 has no items and means "nothing changed since the ETag you sent"."""
+
+    def whoami(self):                                         # -> {"id": int, "login": str} of the token
+        raise NotImplementedError
+
+    def list_issues(self, remote, since=None, etag=None, url=None):
+        raise NotImplementedError
+
+    def list_comments(self, remote, since=None, etag=None, url=None):
+        raise NotImplementedError
+
+    def post_comment(self, remote, number, body):             # -> comment item
+        raise NotImplementedError
+
+    def close_issue(self, remote, number):
+        raise NotImplementedError
+
+
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Downloads follow a redirect by hand: the storage host behind an asset must never see the token."""
 
@@ -83,8 +175,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-class HttpForge(Forge):
-    """GitHub-compatible REST API. ``api`` is the API base (``https://api.github.com`` or a self-hosted base)."""
+class HttpForge(Forge, IssueForge):
+    """GitHub-compatible REST API (release train and issue watch). ``api`` is the API base (``https://api.github.com`` or a self-hosted base)."""
 
     def __init__(self, api, token_fn, opener=None):
         api = str(api or "").rstrip("/")
@@ -223,6 +315,78 @@ class HttpForge(Forge):
     def download_source(self, remote, ref, dest):
         return self._download("%s/repos/%s/tarball/%s" % (self.api, self._r(remote), self._q(ref)), dest,
                               "application/vnd.github+json")
+
+    # ---- issue watch
+    def _get_page(self, url, etag=None):
+        if not url.startswith(self.api + "/"):
+            raise ForgeError("page address outside the forge API refused")
+        h = self._headers()
+        if etag:
+            h["If-None-Match"] = etag
+        req = urllib.request.Request(url, headers=h)
+        try:
+            with self._open(req, timeout=TIMEOUT_S) as r:
+                raw = r.read()
+                status = getattr(r, "status", 200)
+                headers = r.headers
+        except urllib.error.HTTPError as e:
+            headers = e.headers or {}
+            rate = rate_info(headers)
+            if e.code == 304:
+                return {"status": 304, "items": [], "etag": etag or "", "rate": rate, "next": None}
+            if e.code in (403, 429) and (rate["retry_after"] is not None or rate["remaining"] == 0):
+                wait_until = (time.time() + rate["retry_after"]) if rate["retry_after"] is not None \
+                    else float(rate["reset"] or time.time() + 60)
+                raise RateLimited("rate limit reached (HTTP %s)" % e.code, wait_until, e.code)
+            raise ForgeError(self._scrub("GET %s: HTTP %s" % (url[len(self.api):], e.code)), e.code)
+        except (urllib.error.URLError, OSError) as e:
+            raise ForgeError(self._scrub("GET %s: %s" % (url[len(self.api):], e)), 0)
+        if status == 304:
+            return {"status": 304, "items": [], "etag": etag or "", "rate": rate_info(headers), "next": None}
+        try:
+            data = json.loads(raw.decode("utf-8")) if raw else []
+        except ValueError:
+            raise ForgeError("GET %s: answer is not JSON" % url[len(self.api):], status)
+        if not isinstance(data, list):
+            raise ForgeError("GET %s: expected a list" % url[len(self.api):], status)
+        m = _LINK_NEXT.search(str(headers.get("Link", "") or ""))
+        nxt = m.group(1) if m and m.group(1).startswith(self.api + "/") else None
+        return {"status": status, "items": data, "etag": str(headers.get("ETag", "") or ""),
+                "rate": rate_info(headers), "next": nxt}
+
+    def _list_url(self, remote, what, since):
+        q = {"sort": "updated", "direction": "asc", "per_page": str(PAGE_MAX)}
+        if what == "issues":
+            q["state"] = "all"
+        if since:
+            q["since"] = since
+        return "%s/repos/%s/%s?%s" % (self.api, self._r(remote),
+                                      "issues" if what == "issues" else "issues/comments",
+                                      urllib.parse.urlencode(sorted(q.items())))
+
+    def whoami(self):
+        d = self._call("GET", "/user")
+        return {"id": int(d.get("id") or 0), "login": str(d.get("login") or "")}
+
+    def list_issues(self, remote, since=None, etag=None, url=None):
+        page = self._get_page(url or self._list_url(remote, "issues", since), etag)
+        page["items"] = [issue_item(x) for x in page["items"] if isinstance(x, dict)]
+        return page
+
+    def list_comments(self, remote, since=None, etag=None, url=None):
+        page = self._get_page(url or self._list_url(remote, "comments", since), etag)
+        page["items"] = [comment_item(x) for x in page["items"] if isinstance(x, dict)]
+        return page
+
+    def post_comment(self, remote, number, body):
+        body = str(body or "")
+        if not body.strip() or len(body) > COMMENT_MAX:
+            raise ForgeError("comment is empty or too long")
+        d = self._call("POST", "/repos/%s/issues/%d/comments" % (self._r(remote), int(number)), {"body": body})
+        return comment_item(d)
+
+    def close_issue(self, remote, number):
+        self._call("PATCH", "/repos/%s/issues/%d" % (self._r(remote), int(number)), {"state": "closed"})
 
 
 def api_for(forge_url):

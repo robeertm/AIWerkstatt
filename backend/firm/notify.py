@@ -553,6 +553,8 @@ EVENT_LEVELS = {
     "release.train.green": "C", "release.train.tagged": "C", "release.train.approved": "C",
     "update_watch.rolling_back": "A", "update_watch.applying": "B", "update_watch.candidate": "C",
     "update_watch.newer_tag": "C", "book.deadlines": "B", "firm.worker.started": "D",
+    "issue.deadline.overdue": "A", "issue.deadline.escalated": "B", "issue.case.odd": "B", "issue.case.new": "C",
+    "issue.rate_limited": "C", "issue.ledger.healed": "C", "issue.draft.posted": "C", "issue.task.filed": "C",
 }
 
 _TITLES = {
@@ -561,13 +563,21 @@ _TITLES = {
            "release.train.tagged": "Release tagged", "release.train.approved": "Release approved",
            "update_watch.rolling_back": "Update rolled back", "update_watch.applying": "Update is being applied",
            "update_watch.candidate": "New image found", "update_watch.newer_tag": "Newer version tag found",
-           "book.deadlines": "Requests are overdue", "_failed": "Something failed", "_other": "Event"},
+           "book.deadlines": "Requests are overdue", "issue.deadline.overdue": "Issue answer is overdue",
+           "issue.deadline.escalated": "Issue answer is due soon", "issue.case.odd": "Issue needs a person",
+           "issue.case.new": "New issue", "issue.rate_limited": "Forge rate limit: issue watch pauses",
+           "issue.ledger.healed": "Issue ledger completed", "issue.draft.posted": "Issue reply posted",
+           "issue.task.filed": "Task filed for an issue", "_failed": "Something failed", "_other": "Event"},
     "de": {"release.train.red": "Freigabe-Prüfung ist rot", "release.train.stalled": "Release-Zug hängt",
            "release.train.published": "Release veröffentlicht", "release.train.green": "Freigabe-Prüfung ist grün",
            "release.train.tagged": "Release getaggt", "release.train.approved": "Release freigegeben",
            "update_watch.rolling_back": "Update zurückgerollt", "update_watch.applying": "Update wird eingespielt",
            "update_watch.candidate": "Neues Image gefunden", "update_watch.newer_tag": "Neuere Version gefunden",
-           "book.deadlines": "Anfragen sind überfällig", "_failed": "Etwas ist fehlgeschlagen", "_other": "Ereignis"},
+           "book.deadlines": "Anfragen sind überfällig", "issue.deadline.overdue": "Antwort auf ein Issue ist überfällig",
+           "issue.deadline.escalated": "Antwort auf ein Issue ist bald fällig", "issue.case.odd": "Issue braucht einen Menschen",
+           "issue.case.new": "Neues Issue", "issue.rate_limited": "Forge-Limit: Issue-Wache pausiert",
+           "issue.ledger.healed": "Issue-Kassenbuch ergänzt", "issue.draft.posted": "Antwort auf ein Issue gepostet",
+           "issue.task.filed": "Auftrag zu einem Issue angelegt", "_failed": "Etwas ist fehlgeschlagen", "_other": "Ereignis"},
 }
 _DETAIL_KEYS = ("repo", "project", "version", "tag", "key", "image", "count", "state", "error")
 
