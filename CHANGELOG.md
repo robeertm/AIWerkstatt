@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.59.0 — 2026-12-02
+
 ### Added
 - **Night report and notifier (company core, behind `AIWERKSTATT_FIRM`).** New area switches `AIWERKSTATT_FIRM_NOTIFY` and
   `AIWERKSTATT_FIRM_REPORTS`. At a set time (default 05:30, in the configured time zone) the `firm` worker builds one report
