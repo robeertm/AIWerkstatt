@@ -504,6 +504,16 @@ def _due_reason(r, now):
     return None
 
 
+def due_requests(now=None):
+    """Read-only list of the open requests that are overdue right now: [(request, reason code)] (night report)."""
+    if not enabled():
+        return []
+    t = time.time() if now is None else now
+    rows = store.query_all("SELECT * FROM requests WHERE state IN (%s) ORDER BY id" %
+                           ",".join("?" * len(OPEN_REQUEST_STATES)), OPEN_REQUEST_STATES)
+    return [(_request(r), reason) for r in rows for reason in [_due_reason(r, t)] if reason]
+
+
 def check_deadlines(now=None):
     """One round of the watch. Collects every overdue request that was not mentioned within the reminder
     pause and emits ONE bundled event ``book.deadlines`` (at most ``BUNDLE_MAX`` entries listed, the rest only

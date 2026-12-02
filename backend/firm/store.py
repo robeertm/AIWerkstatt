@@ -119,6 +119,24 @@ SCHEMA = (
          updated_at TEXT, PRIMARY KEY (plan, entry_key))""",
     # plan engine state that belongs to no single plan: filing log, pace measurements, runway warning, idle minutes, settings
     "CREATE TABLE IF NOT EXISTS plan_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '{}')",
+    # small key/value store of the company core (notifier settings, cursors)
+    "CREATE TABLE IF NOT EXISTS firm_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+    # notifier (notify.py): one row per message; state pending (waits for delivery), sent, failed, report (never delivered:
+    # level C, or no channel configured). Level D is only counted (notify_counts).
+    """CREATE TABLE IF NOT EXISTS notify_queue (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, level TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+         source TEXT NOT NULL DEFAULT '', created_ts REAL NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
+         attempts INTEGER NOT NULL DEFAULT 0, next_try REAL NOT NULL DEFAULT 0, sent_ts REAL, error TEXT NOT NULL DEFAULT '')""",
+    "CREATE INDEX IF NOT EXISTS notify_queue_state ON notify_queue(state, level, id)",
+    """CREATE TABLE IF NOT EXISTS notify_counts (
+         day TEXT NOT NULL, source TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, source))""",
+    # night report (night_report.py): one row per local day; body = sections as JSON; checks = ticked items
+    """CREATE TABLE IF NOT EXISTS night_reports (
+         day TEXT PRIMARY KEY, created_ts REAL NOT NULL, window_from REAL NOT NULL, window_to REAL NOT NULL,
+         body TEXT NOT NULL, path TEXT NOT NULL DEFAULT '', delivered INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS report_checks (
+         day TEXT NOT NULL, item_id TEXT NOT NULL, checked_by TEXT NOT NULL, checked_at TEXT NOT NULL,
+         PRIMARY KEY (day, item_id))""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

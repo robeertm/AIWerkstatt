@@ -263,6 +263,7 @@ export function Company({ book = false }: { book?: boolean }) {
               </nav>
             )}
             {v?.can_control && <a className="btn linkbtn" href="#/company/quota" data-link="quota">📈 {t('quotaAcc.link')}</a>}
+            {v?.can_control && <a className="btn linkbtn" href="#/reports" data-link="reports">🌙 {t('reports.link')}</a>}
             {pool && pool.max != null && pool.active != null && (
               <span className="chip nowrap tnum">{t('company.pool', { active: pool.active, max: pool.max, waiting: pool.waiting })}</span>
             )}

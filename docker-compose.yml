@@ -86,6 +86,8 @@ services:
       AIWERKSTATT_FIRM_TIERS: ${AIWERKSTATT_FIRM_TIERS:-on}
       AIWERKSTATT_FIRM_PLANS: ${AIWERKSTATT_FIRM_PLANS:-on}
       AIWERKSTATT_CHAIN_PLAN_EXCLUDED: ${AIWERKSTATT_CHAIN_PLAN_EXCLUDED:-}
+      AIWERKSTATT_FIRM_NOTIFY: ${AIWERKSTATT_FIRM_NOTIFY:-on}
+      AIWERKSTATT_FIRM_REPORTS: ${AIWERKSTATT_FIRM_REPORTS:-on}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -131,6 +133,8 @@ services:
       # Plans: worker slots (for the runway) and projects no plan may touch (comma separated).
       AIWERKSTATT_MAX_PARALLEL_RUNS: ${AIWERKSTATT_MAX_PARALLEL_RUNS:-5}
       AIWERKSTATT_CHAIN_PLAN_EXCLUDED: ${AIWERKSTATT_CHAIN_PLAN_EXCLUDED:-}
+      AIWERKSTATT_FIRM_NOTIFY: ${AIWERKSTATT_FIRM_NOTIFY:-on}
+      AIWERKSTATT_FIRM_REPORTS: ${AIWERKSTATT_FIRM_REPORTS:-on}
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
       # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.

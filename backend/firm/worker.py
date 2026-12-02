@@ -8,6 +8,8 @@ docker-compose.yml), so background work no longer has to live inside ``import ap
   update-watch           update watch of opted-in containers (every minute, docs/update-watch.md)
   firm-book-deadlines    deadline watch of the request book, one bundled event per round (every 15 minutes)
   firm-plans             project plans: read finished entries, file ready ones (every minute, docs/firm-plans.md)
+  firm-notify            events to messages by level, delivery with quiet hours and bundling (every 30 seconds)
+  firm-night-report      builds the night report once its time has come (every minute, docs/notify.md)
 
 Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
 switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
@@ -27,7 +29,7 @@ import sys
 import threading
 import time
 
-from . import audit, book, events, register, store, switches
+from . import audit, book, events, night_report, notify, register, store, switches
 
 NAME = "firm-worker"
 
@@ -48,7 +50,9 @@ class Job:
 
 def _retention():
     n = events.prune()
-    return "removed %d old events" % n if n else "nothing to remove"
+    if switches.enabled("notify"):
+        n += notify.prune()
+    return "removed %d old events and messages" % n if n else "nothing to remove"
 
 
 _watch = None
@@ -88,6 +92,12 @@ def default_jobs():
             _deadlines),
         Job("firm-plans", "Project plans",
             "Reads finished plan entries and files every ready entry of an approved plan as a task", 60, "plans", _plans),
+        Job("firm-notify", "Notifier",
+            "Turns events into messages by level (A now, B bundled, C report only, D counted) and delivers them "
+            "outside quiet hours", 30, "notify", notify.run),
+        Job("firm-night-report", "Night report",
+            "Builds the report from every registered section at the set time and announces it", 60, "reports",
+            night_report.run_due),
     ]
 
 

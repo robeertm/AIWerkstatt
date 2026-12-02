@@ -6,6 +6,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Night report and notifier (company core, behind `AIWERKSTATT_FIRM`).** New area switches `AIWERKSTATT_FIRM_NOTIFY` and
+  `AIWERKSTATT_FIRM_REPORTS`. At a set time (default 05:30, in the configured time zone) the `firm` worker builds one report
+  from every registered section: tasks, releases, updates, quota, heals and stalls, open questions, decisions due and other
+  notices (overdue items first). Each source announces its own section (`night_report.register_section`); a source that is
+  missing, switched off or failing leaves its section out without a trace, nothing depends on any source. The report is kept as
+  a knowledge document `knowledge/notes/reports/<date>.md` (front matter in the common memory format, items as checkboxes)
+  and shown at `#/reports` (list, report, tickable items, "build report now"). The notifier (`firm/notify.py`) has the channels
+  webhook, push service (topic address), mail (SMTP, STARTTLS or TLS) and none, the levels A (immediately), B (bundled in the
+  daytime), C (only in the report) and D (only counted), quiet hours with a time zone (level A optionally breaks them), retry
+  with back-off, and bundles a flood of messages into one. Every outgoing text is washed (credentials, tokens, long hex strings,
+  credentials inside addresses); credentials are write-only (entry mask, stored once, never shown or logged, also removed from
+  error texts). The old command hooks `AIWERKSTATT_PLAN_NOTIFY` and `AIWERKSTATT_REVIEW_NOTIFY` keep working: with a channel set
+  their text goes through the notifier (level A), otherwise the command runs exactly as before. New admin routes
+  `GET|PUT /api/firm/notify`, `PUT|DELETE /api/firm/notify/secret/<name>`, `POST /api/firm/notify/test`,
+  `GET /api/firm/reports[/<date>]` (also for a coordinator token), `POST /api/firm/reports/run` and
+  `POST /api/firm/reports/<date>/items/<id>`; all 404 while the switch is off. Texts in English and German; walk-through
+  `scripts/reports_rundgang.py`. See `docs/notify.md`.
+
 ## 0.58.0 — 2026-12-02
 
 ### Added
@@ -27,7 +46,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   above 1.5 x the horizon. The scripts keep their fixed 6 h unless the horizon is passed.
 - Area switch `AIWERKSTATT_FIRM_PLANS` (default on while the master switch is on), service `firm-plans` in the register (every
   minute, kill switch file `data/firm/OFF-firm-plans`).
-
 ## 0.57.0 — 2026-12-01
 
 ### Added

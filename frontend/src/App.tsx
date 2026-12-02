@@ -17,6 +17,7 @@ import { Company } from './views/Company'
 import Book from './Book'
 import { tabFromSub } from './book'
 import { QuotaAccounts } from './views/QuotaAccounts'
+import { Reports } from './views/Reports'
 import { ProvidersModal } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
 import { AdminUsersModal, ChangePin } from './dialogs/Account'
@@ -70,7 +71,8 @@ export default function App() {
       {route.page === 'firm' && route.area === 'company' && route.sub.length === 0 && <Company book={bookOn} />}
       {route.page === 'firm' && bookOn && bookTab && <Book tab={bookTab} />}
       {route.page === 'firm' && route.area === 'company' && route.sub.length === 1 && route.sub[0] === 'quota' && <QuotaAccounts isAdmin={isAdmin} />}
-      {route.page === 'firm' && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area === 'reports' && <Reports isAdmin={isAdmin} sub={route.sub} />}
+      {route.page === 'firm' && route.area !== 'reports' && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (
@@ -99,9 +101,9 @@ export default function App() {
       <LimitBanner />
       {firm ? (
         <div className="shell withnav" data-firm="on">
-          <SideNav route={route} firm={firm} />
+          <SideNav route={route} firm={firm} admin={isAdmin} />
           <main>{view}</main>
-          <BottomNav route={route} />
+          <BottomNav route={route} admin={isAdmin} />
         </div>
       ) : view}
       {showProviders && <ProvidersModal onClose={() => setShowProviders(false)} isAdmin={isAdmin} />}

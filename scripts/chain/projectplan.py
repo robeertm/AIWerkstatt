@@ -184,10 +184,21 @@ def pace_table(samples):
 
 
 def notify_command(text):
-    """Deliver an early-warning text to the operator's own channel: env AIWERKSTATT_PLAN_NOTIFY = JSON list (the command,
-    the text goes through stdin, never through the command line). Not set -> True (the warning stays in the log and the
-    status only); a command that fails or times out -> False (tried again at the next check)."""
+    """Deliver an early-warning text to the operator's own channel. With the company notifier on (env AIWERKSTATT_FIRM)
+    and a channel set, the text goes through it (level A, washed, queued, retried). Otherwise the old hook: env
+    AIWERKSTATT_PLAN_NOTIFY = JSON list (the command, the text goes through stdin, never through the command line).
+    Not set -> True (the warning stays in the log and the status only); a command that fails or times out -> False
+    (tried again at the next check)."""
     raw = os.environ.get("AIWERKSTATT_PLAN_NOTIFY")
+    if os.environ.get("AIWERKSTATT_FIRM", "").strip().lower() in ("on", "1", "true", "yes", "enabled"):
+        try:
+            backend = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "backend")
+            if os.path.isdir(backend) and backend not in sys.path:
+                sys.path.insert(0, backend)
+            from firm import notify as firm_notify
+            return firm_notify.deliver(text, "AIWERKSTATT_PLAN_NOTIFY", source="plan", raw=raw or "")
+        except Exception:   # no backend next to the script, no database: the old hook below still works
+            pass
     if not raw:
         return True
     import subprocess

@@ -108,6 +108,26 @@ export const setTier = (body: { provider: string; class: string; model: string; 
   req('/api/firm/tiers', 'PUT', body).then(j<import('./types').Tiers>)
 export const resetTier = (body: { provider: string; class: string }) =>
   req('/api/firm/tiers', 'DELETE', body).then(j<import('./types').Tiers>)
+// night report and notifier (admin; 404 = area switched off)
+export const getReports = () => fetch('/api/firm/reports').then(j<import('./types').ReportList>)
+export const getReport = (day: string) => fetch(`/api/firm/reports/${encodeURIComponent(day)}`).then(j<import('./types').Report>)
+export const checkReportItem = (day: string, id: string, checked: boolean) =>
+  req(`/api/firm/reports/${encodeURIComponent(day)}/items/${encodeURIComponent(id)}`, 'POST', { checked })
+    .then(j<{ ok: boolean; checked: boolean; open: number; done: number }>)
+export const runReport = () => req('/api/firm/reports/run', 'POST').then(j<{ ok: boolean; date: string | null; items: number }>)
+export const getNotify = () => fetch('/api/firm/notify').then(j<import('./types').NotifyView>)
+export const putNotify = (body: Record<string, unknown>) => req('/api/firm/notify', 'PUT', body).then(j<import('./types').NotifyView>)
+// The value goes in the body only, never in a URL, and is not kept anywhere by this file.
+export const putNotifySecret = (name: import('./types').NotifySecretName, value: string) =>
+  req(`/api/firm/notify/secret/${name}`, 'PUT', { value }).then(j<{ ok: boolean; secrets: import('./types').NotifyView['secrets'] }>)
+export const deleteNotifySecret = (name: import('./types').NotifySecretName) =>
+  req(`/api/firm/notify/secret/${name}`, 'DELETE').then(j<{ ok: boolean; secrets: import('./types').NotifyView['secrets'] }>)
+/** 502 is an answer here ("the test failed", with the reason), not a broken server. */
+export const testNotify = () => req('/api/firm/notify/test', 'POST').then(async (r) => {
+  const d = await r.json().catch(() => ({})) as { ok?: boolean; message?: string }
+  if (r.status !== 502 && !r.ok) throw new Error(explain({ status: r.status, raw: String((d as { error?: string }).error || '') }))
+  return { ok: r.ok && d.ok !== false, message: String(d.message || '') }
+})
 export const setQuotaMode = (mode: 'off' | 'observe' | 'on') => req('/api/quota', 'POST', { mode }).then(j<import('./types').QuotaView>)
 export const getPool = () => fetch('/api/pool').then(j<import('./types').PoolSnapshot>)
 export const getReviewFlow = () => fetch('/api/review/flow').then(j<import('./types').ReviewFlow>)

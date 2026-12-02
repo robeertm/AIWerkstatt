@@ -37,7 +37,8 @@ import review_jobs
 import review_runner
 import update_guard
 import orchestrator as orch
-from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events, plans as firm_plans, register as firm_register,
+from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, events as firm_events,
+                  night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
                   view as firm_view)
 import quota_source
@@ -97,6 +98,8 @@ API_ENDPOINTS["coordinator"] |= {"review_status", "review_handover", "review_job
 API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list", "firm_view_get"}
 # update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
 API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get", "firm_related_get"}
+# night report (docs/notify.md): a coordinator reads the reports; ticking, running and the notifier settings are sign-in only
+API_ENDPOINTS["coordinator"] |= {"firm_reports_list", "firm_report_get"}
 # decision register and request book (docs/firm-book.md): a coordinator reads and PROPOSES, an admin decides
 API_ENDPOINTS["coordinator"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                                  "firm_proposals_list", "firm_proposal_create"}
@@ -1579,6 +1582,110 @@ def firm_related_put():
     if firm_switches.enabled("audit"):
         firm_audit.append(current_user()["name"], "related.set", "related_apps", "%d apps" % len(items))
     return jsonify(ok=True, items=items, apps=firm_related.view())
+
+
+@app.get("/api/firm/reports")
+@_firm_gate("reports")
+@_firm_reader
+def firm_reports_list():
+    """The night reports, newest first (docs/notify.md). Admin or a coordinator token; a member does not see them."""
+    s = firm_notify.settings()
+    return jsonify(reports=firm_report.list_reports(_int_arg("limit", 60, 1, 200) or 60), report_time=s["report_time"],
+                   report_enabled=s["report_enabled"], tz=s["tz"],
+                   can_edit=not current_user().get("api") and current_user().get("role") == "admin")
+
+
+@app.get("/api/firm/reports/<day>")
+@_firm_gate("reports")
+@_firm_reader
+def firm_report_get(day):
+    rep = firm_report.get_report(day)
+    if not rep:
+        return jsonify(error="No such report."), 404
+    return jsonify(rep)
+
+
+@app.post("/api/firm/reports/run")
+@_firm_gate("reports")
+@admin_required
+def firm_report_run():
+    """Build today's report now (replaces today's, keeps the ticks). Nothing is sent."""
+    rep = firm_report.generate(force=True, deliver=False)
+    if firm_switches.enabled("audit"):
+        firm_audit.append(current_user()["name"], "report.run", rep["date"] if rep else "", "")
+    return jsonify(ok=True, date=rep["date"] if rep else None, items=rep["items"] if rep else 0)
+
+
+@app.post("/api/firm/reports/<day>/items/<item_id>")
+@_firm_gate("reports")
+@admin_required
+def firm_report_item(day, item_id):
+    """Tick or untick one item: ``{checked: true|false}``."""
+    d = request.get_json(silent=True) or {}
+    if not isinstance(d.get("checked"), bool):
+        return jsonify(error="checked must be true or false."), 400
+    try:
+        return jsonify(ok=True, **firm_report.set_checked(day, item_id, d["checked"], current_user()["name"]))
+    except LookupError:
+        return jsonify(error="No such report item."), 404
+
+
+@app.get("/api/firm/notify")
+@_firm_gate("notify")
+@admin_required
+def firm_notify_get():
+    """Notifier settings and the queue numbers. Credentials appear only as yes or no."""
+    return jsonify(firm_notify.public_view())
+
+
+@app.put("/api/firm/notify")
+@_firm_gate("notify")
+@admin_required
+def firm_notify_put():
+    d = request.get_json(silent=True)
+    try:
+        firm_notify.save_settings(d)
+    except firm_notify.Invalid as e:
+        return jsonify(error=str(e)), 400
+    if firm_switches.enabled("audit"):
+        firm_audit.append(current_user()["name"], "notify.settings", "notify", ",".join(sorted(d)) if isinstance(d, dict) else "")
+    return jsonify(firm_notify.public_view())
+
+
+@app.put("/api/firm/notify/secret/<name>")
+@_firm_gate("notify")
+@admin_required
+def firm_notify_secret_put(name):
+    """The entry mask: the value is stored and never returned or logged."""
+    d = request.get_json(silent=True) or {}
+    try:
+        firm_notify.set_secret(name, d.get("value"))
+    except firm_notify.Invalid as e:
+        return jsonify(error=str(e)), 400
+    if firm_switches.enabled("audit"):
+        firm_audit.append(current_user()["name"], "notify.secret", name, "set")   # the value is never logged
+    return jsonify(ok=True, secrets=firm_notify.public_view()["secrets"])
+
+
+@app.delete("/api/firm/notify/secret/<name>")
+@_firm_gate("notify")
+@admin_required
+def firm_notify_secret_delete(name):
+    try:
+        firm_notify.delete_secret(name)
+    except firm_notify.Invalid as e:
+        return jsonify(error=str(e)), 400
+    if firm_switches.enabled("audit"):
+        firm_audit.append(current_user()["name"], "notify.secret", name, "removed")
+    return jsonify(ok=True, secrets=firm_notify.public_view()["secrets"])
+
+
+@app.post("/api/firm/notify/test")
+@_firm_gate("notify")
+@admin_required
+def firm_notify_test():
+    ok, text = firm_notify.test_message()
+    return jsonify(ok=ok, message=text), (200 if ok else 502)
 
 
 _KILL_FAILS = {}          # user -> [timestamps of wrong confirmations]

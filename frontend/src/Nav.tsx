@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { t } from './i18n'
-import { NAV, activeNavId, navItems, type NavItem, type Route } from './router'
+import { activeNavId, navItems, type NavItem, type Route } from './router'
 
 const label = (n: NavItem) => t(`nav.${n.id}`)
 
 /** Desktop: the side bar. Hidden by CSS below 900 px (the bottom bar takes over), so there is one navigation per width. */
-export function SideNav({ route, firm }: { route: Route; firm: boolean }) {
+export function SideNav({ route, firm, admin }: { route: Route; firm: boolean; admin: boolean }) {
   const here = activeNavId(route)
   return (
     <nav className="sidenav" aria-label={t('nav.main')} data-nav="side">
-      {navItems(firm).map((n) => (
+      {navItems(firm, admin).map((n) => (
         <a key={n.id} href={n.hash} className={`navitem${here === n.id ? ' here' : ''}`} aria-current={here === n.id ? 'page' : undefined}>
           <span className="navicon" aria-hidden>{n.icon}</span><span>{label(n)}</span>
         </a>
@@ -19,11 +19,12 @@ export function SideNav({ route, firm }: { route: Route; firm: boolean }) {
 }
 
 /** Phone: bottom bar with the first entries and "More" for the rest (a sheet with the same list). */
-export function BottomNav({ route }: { route: Route }) {
+export function BottomNav({ route, admin }: { route: Route; admin: boolean }) {
   const [more, setMore] = useState(false)
   const here = activeNavId(route)
-  const bar = NAV.filter((n) => n.phone === 'bar')
-  const rest = NAV.filter((n) => n.phone === 'more')
+  const items = navItems(true, admin)
+  const bar = items.filter((n) => n.phone === 'bar')
+  const rest = items.filter((n) => n.phone === 'more')
   const restHere = rest.some((n) => n.id === here)
   useEffect(() => { setMore(false) }, [route])
   useEffect(() => {

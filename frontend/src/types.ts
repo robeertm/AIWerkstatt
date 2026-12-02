@@ -217,3 +217,33 @@ export type FirmQuota = { format: string; kill: boolean; modes: AccountMode[]; a
 export type TierRow = { class: string; model: string; effort: string; source: 'default' | 'policy'; default_model: string; default_effort: string }
 export type TierProvider = { id: string; label: string; efforts: string[]; models: { id: string; label: string }[]; rows: TierRow[] }
 export type Tiers = { classes: string[]; providers: TierProvider[] }
+// ---------- night report and notifier (firm features "reports" / "notify") ----------
+export type ReportLevel = 'overdue' | 'attention' | 'info'
+export type ReportMsg = { code: string; params: Record<string, string | number | boolean | null | undefined>; text: string }
+export type ReportItem = ReportMsg & { id: string; level: ReportLevel | string; checked: boolean }
+export type ReportSection = { key: string; title: string; summary: ReportMsg | null; items: ReportItem[]; more: number }
+export type Report = {
+  date: string; created: string; window_from: string; window_to: string; delivered: boolean
+  items: number; done: number; open: number; sections: ReportSection[]
+}
+export type ReportListEntry = {
+  date: string; created: string; items: number; done: number; open: number
+  sections: { key: string; title: string; items: number; attention: number }[]
+}
+export type ReportList = { reports: ReportListEntry[]; report_time: string; report_enabled: boolean; tz: string; can_edit: boolean }
+
+export type NotifyChannel = 'none' | 'webhook' | 'push' | 'smtp'
+export type NotifySettings = {
+  channel: NotifyChannel | string; lang: string; tz: string
+  quiet_enabled: boolean; quiet_start: string; quiet_end: string; a_breaks_quiet: boolean
+  bundle_hours: number; report_enabled: boolean; report_time: string; base_url: string
+  smtp_host: string; smtp_port: number; smtp_security: string; smtp_user: string; smtp_from: string; smtp_to: string
+  levels: Record<string, string>
+}
+export type NotifySecretName = 'webhook_url' | 'push_url' | 'smtp_password'
+export type NotifyView = {
+  settings: NotifySettings
+  secrets: Record<NotifySecretName, boolean>
+  channels: string[]; levels: string[]; missing: string | null
+  queue: { pending: number; sent: number; failed: number; report: number; last_sent: string | null; last_error: string }
+}

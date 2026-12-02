@@ -19,7 +19,8 @@ PIN = "482916"
 COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
                      "firm_repos_list", "firm_trains_list", "firm_train_get",
                      "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
-                     "firm_proposals_list", "firm_related_get", "firm_plans_list", "firm_plan_get"}
+                     "firm_proposals_list", "firm_related_get", "firm_plans_list", "firm_plan_get",
+                     "firm_reports_list", "firm_report_get"}
 # Plans (docs/firm-plans.md): the Chief token reads the same lists and WRITES drafts (and may validate a plan); nothing else.
 CHIEF_READS = {"firm_register_list", "firm_events_list", "firm_plans_list", "firm_plan_get"}
 CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400}   # an empty body: checked / refused, nothing stored
@@ -29,7 +30,7 @@ COORDINATOR_PROPOSES = {"firm_proposal_create"}
 MEMBER_READS = {"firm_view_get", "firm_related_get"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
 # an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
-OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get"}
+OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get", "firm_report_get"}
 
 
 class Matrix(FreshStore):

@@ -19,6 +19,8 @@
 | `AIWERKSTATT_FIRM_QUOTA` | `on`, `off` | `on` | one quota controller per provider account ([quota per account](quota-accounts.md)) |
 | `AIWERKSTATT_FIRM_TIERS` | `on`, `off` | `on` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
 | `AIWERKSTATT_FIRM_PLANS` | `on`, `off` | `on` | plans in the app ([firm-plans.md](firm-plans.md)) |
+| `AIWERKSTATT_FIRM_NOTIFY` | `on`, `off` | `on` | notifier with levels A to D, quiet hours and a webhook, push or mail channel ([notifications](notify.md)) |
+| `AIWERKSTATT_FIRM_REPORTS` | `on`, `off` | `on` | night report from every registered section ([notifications](notify.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
 
@@ -41,6 +43,7 @@ Standard library only (the worker imports it without Flask or Docker).
 | `release_train.py`, `forge.py`, `mirror.py` | repo register, gate, release trains, forge and git adapters ([release train](release-train.md)) |
 | `tiers.py` | tier policy: task class to model and effort per provider ([quota per account](quota-accounts.md)) |
 | `plans.py` | plans in the app: the `projectplan/2` engine on the database ([firm-plans.md](firm-plans.md)) |
+| `notify.py`, `night_report.py`, `report_sources.py`, `wash.py` | notifier, night report with its section register, built-in sections, washing of outgoing text ([notifications](notify.md)) |
 | `worker.py` | the `firm` worker (`python -m firm.worker`, `--once`, `--health`) |
 
 ### Event bus (table `firm_events`)

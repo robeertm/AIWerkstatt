@@ -35,6 +35,10 @@ AREAS = (
      "A target-curve controller per provider account: build slots per account, reserve, emergency brake, hand limit"),
     ("tiers", "Tier policy", "Task class to model and effort per provider, used by auto mode"),
     ("plans", "Plans", "Project plans in the app: draft, approval, pause, priority, waves, options, runway"),
+    ("notify", "Notifications",
+     "Notifier with levels A to D, quiet hours and a webhook, push service or mail channel; credentials only through the mask"),
+    ("reports", "Night report",
+     "A report at a set time from every registered source, kept as a knowledge document and shown in the app"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

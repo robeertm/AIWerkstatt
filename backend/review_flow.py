@@ -249,18 +249,11 @@ def escalation_text(job, finding, rounds_max):
 
 
 def notify(text, raw=None):
-    """Optional operator channel: ``AIWERKSTATT_REVIEW_NOTIFY`` = JSON list (a command); the text goes through stdin,
-    never through the command line. Not set -> True (the event in the task and the flow view remain)."""
-    raw = os.environ.get("AIWERKSTATT_REVIEW_NOTIFY", "") if raw is None else raw
-    if not raw:
-        return True
-    try:
-        cmd = json.loads(raw)
-        if not (isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd)):
-            return False
-        return subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=60).returncode == 0
-    except (ValueError, OSError, subprocess.SubprocessError):
-        return False
+    """Optional operator channel. With the company notifier on and a channel set, the text goes through it (level A,
+    washed, retried); otherwise the old hook: ``AIWERKSTATT_REVIEW_NOTIFY`` = JSON list (a command), the text goes
+    through stdin, never through the command line. Not set -> True (the event in the task and the flow view remain)."""
+    from firm import notify as firm_notify
+    return firm_notify.deliver(text, "AIWERKSTATT_REVIEW_NOTIFY", source="review", raw=raw)
 
 
 # ---------------------------------------------------------------- the flow (side effects injected)
