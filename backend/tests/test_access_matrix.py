@@ -19,14 +19,17 @@ PIN = "482916"
 COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
                      "firm_repos_list", "firm_trains_list", "firm_train_get",
                      "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
-                     "firm_proposals_list", "firm_related_get"}
+                     "firm_proposals_list", "firm_related_get", "firm_plans_list", "firm_plan_get"}
+# Plans (docs/firm-plans.md): the Chief token reads the same lists and WRITES drafts (and may validate a plan); nothing else.
+CHIEF_READS = {"firm_register_list", "firm_events_list", "firm_plans_list", "firm_plan_get"}
+CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400}   # an empty body: checked / refused, nothing stored
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
 MEMBER_READS = {"firm_view_get", "firm_related_get"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
 # an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
-OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get"}
+OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get"}
 
 
 class Matrix(FreshStore):
@@ -108,6 +111,10 @@ class Matrix(FreshStore):
                     self.assertEqual(code, 404 if ep in OBJECT_READS else 200, (profile, method, url))
                 elif profile == "coordinator" and method == "POST" and ep in COORDINATOR_PROPOSES:
                     self.assertEqual(code, 400, (profile, method, url, code))   # an empty body is refused, nothing is stored
+                elif profile == "chief" and method == "GET" and ep in CHIEF_READS:
+                    self.assertEqual(code, 404 if ep in OBJECT_READS else 200, (profile, method, url))
+                elif profile == "chief" and method == "POST" and ep in CHIEF_WRITES:
+                    self.assertEqual(code, CHIEF_WRITES[ep], (profile, method, url, code))
                 else:
                     self.assertIn(code, (401, 403), (profile, method, url, code))
 
@@ -122,8 +129,11 @@ class Matrix(FreshStore):
         listed = {e for e in wk.API_ENDPOINTS["coordinator"] if e.startswith("firm_")}
         self.assertEqual(listed, COORDINATOR_READS | COORDINATOR_PROPOSES)
         self.assertEqual({e for e in wk.API_WRITES["coordinator"] if e.startswith("firm_")}, COORDINATOR_PROPOSES)
+        self.assertEqual({e for e in wk.API_ENDPOINTS["chief"] if e.startswith("firm_")},
+                         CHIEF_READS | set(CHIEF_WRITES))
+        self.assertEqual({e for e in wk.API_WRITES["chief"] if e.startswith("firm_")}, set(CHIEF_WRITES) - {"firm_plans_validate"})
         for profile, eps in wk.API_ENDPOINTS.items():
-            if profile != "coordinator":
+            if profile not in ("coordinator", "chief"):
                 self.assertFalse({e for e in eps if e.startswith("firm_")}, profile)
 
 

@@ -1505,13 +1505,13 @@ def _firm_gate(area):
 
 
 def _firm_reader(fn):
-    """A signed-in admin or a coordinator token (read only)."""
+    """A signed-in admin, a coordinator token or the Chief token (read only)."""
     @wraps(fn)
     def wrap(*a, **k):
         u = current_user()
         if not u:
             return jsonify(error="Please sign in.", need_login=True), 401
-        if not (_coordinator() or (not u.get("api") and u["role"] == "admin")):
+        if not (_coordinator() or _is_chief() or (not u.get("api") and u["role"] == "admin")):
             return jsonify(error="Admins only."), 403
         return fn(*a, **k)
     return wrap

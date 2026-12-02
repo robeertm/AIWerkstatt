@@ -6,6 +6,26 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Plans in the app (behind the company switch).** The `projectplan/2` engine now also runs inside the app: plans live in the
+  database (`plans`, `plan_entry_state`), a draft comes from a file in `data/firm/plans/drafts` or from `POST /api/firm/plans`,
+  and the `firm` worker files every ready entry through the internal task function (no chain token needed; plan tasks run
+  like coordinator tasks). **Approval is a human act:** an admin session, a fresh confirmation (the admin's own PIN, five wrong
+  tries lock it for ten minutes) and the SHA-256 of the draft that was looked at; the hash, who and when are frozen, and a draft
+  rewritten in between is refused (409). Without the confirmation the answer is 403. Pause and resume, withdraw (running entries
+  go on, nothing new starts, re-approval possible), plan priority 1-9, switching an option on, done and retry by hand, and waves
+  (`<plan>:<project>/<ID>`, the view lists the plans a plan waits for and whether they exist). Every step lands in the audit
+  chain and on the event bus (`plans.*`). New token profile **`chief`**: reads projects, tasks, plans, register and events and
+  writes plan drafts (own hourly limit, `AIWERKSTATT_CHIEF_RATE`), nothing else; it can never approve, pause, withdraw,
+  re-prioritise, change settings or release. The command line tool and its tests are unchanged; the image ships the engine in
+  `chainlib/`. See `docs/firm-plans.md`.
+- **Runway warning with a configurable horizon.** In the app the plans' runway warns below a horizon you set (1-240 h, default
+  24 h, `GET/POST /api/firm/plans-settings`); a running entry counts only with the time it still needs; the pace per model
+  family comes from the real start of the slot (as in the scripts). The warning is one event `plans.runway`, armed again only
+  above 1.5 x the horizon. The scripts keep their fixed 6 h unless the horizon is passed.
+- Area switch `AIWERKSTATT_FIRM_PLANS` (default on while the master switch is on), service `firm-plans` in the register (every
+  minute, kill switch file `data/firm/OFF-firm-plans`).
+
 ## 0.57.0 — 2026-12-01
 
 ### Added
@@ -115,24 +135,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The new `firm-book-deadlines` job of the `firm` worker bundles overdue requests into **one** event per round and never
   repeats one inside the reminder pause. API under `/api/firm/decisions`, `/api/firm/requests`, `/api/firm/proposals`;
   views `#/company/decisions` and `#/company/requests` in English and German. See `docs/firm-book.md`.
-- **Plans in the app (behind the company switch).** The `projectplan/2` engine now also runs inside the app: plans live in the
-  database (`plans`, `plan_entry_state`), a draft comes from a file in `data/firm/plans/drafts` or from `POST /api/firm/plans`,
-  and the `firm` worker files every ready entry through the internal task function (no chain token needed; plan tasks run
-  like coordinator tasks). **Approval is a human act:** an admin session, a fresh confirmation (the admin's own PIN, five wrong
-  tries lock it for ten minutes) and the SHA-256 of the draft that was looked at; the hash, who and when are frozen, and a draft
-  rewritten in between is refused (409). Without the confirmation the answer is 403. Pause and resume, withdraw (running entries
-  go on, nothing new starts, re-approval possible), plan priority 1-9, switching an option on, done and retry by hand, and waves
-  (`<plan>:<project>/<ID>`, the view lists the plans a plan waits for and whether they exist). Every step lands in the audit
-  chain and on the event bus (`plans.*`). New token profile **`chief`**: reads projects, tasks, plans, register and events and
-  writes plan drafts (own hourly limit, `AIWERKSTATT_CHIEF_RATE`), nothing else; it can never approve, pause, withdraw,
-  re-prioritise, change settings or release. The command line tool and its tests are unchanged; the image ships the engine in
-  `chainlib/`. See `docs/firm-plans.md`.
-- **Runway warning with a configurable horizon.** In the app the plans' runway warns below a horizon you set (1-240 h, default
-  24 h, `GET/POST /api/firm/plans-settings`); a running entry counts only with the time it still needs; the pace per model
-  family comes from the real start of the slot (as in the scripts). The warning is one event `plans.runway`, armed again only
-  above 1.5 x the horizon. The scripts keep their fixed 6 h unless the horizon is passed.
-- Area switch `AIWERKSTATT_FIRM_PLANS` (default on while the master switch is on), service `firm-plans` in the register (every
-  minute, kill switch file `data/firm/OFF-firm-plans`).
 - `AIWERKSTATT_BACKGROUND=off` lets `import app` start without background threads (tests that only need the routes).
 - **The interface speaks English and German.** Every user-facing text moved from the code into catalogs
   (`frontend/src/i18n/en.json`, `de.json`) with placeholders, plural forms and `Intl` numbers, dates and "ago" times. The

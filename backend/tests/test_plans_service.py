@@ -490,6 +490,7 @@ class WorkerJob(Fresh):
         import db
         import engine
         pid = engine.create_project("Plans Real Alpha", "x", "d", "admin", provider="demo")["id"]
+        self.addCleanup(engine.delete_project, pid)      # a leftover project would hold one of the test ports
         p = plan("real", projects=[{"id": pid, "name": "Real", "release": {"kind": "none"}, "tasks": [
             {"id": "R1", "track": "x", "title": "real one", "hours": 1, "prompt": "Do the real thing."}]}])
         try:
