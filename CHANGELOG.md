@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.61.0 — 2026-12-02
+
 ### Added
 - **Sign-in security for the company part (off by default, area `security` of `AIWERKSTATT_FIRM`).** One role table
   for every route (`backend/firm/access.py`, a matrix test walks `app.url_map` and fails on a route without a line or a
