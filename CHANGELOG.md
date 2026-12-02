@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.60.0 — 2026-12-02
+
 ### Added
 - **Flow and capacity pages (behind the company switch).** `#/company/flow` follows every request of the request book through
   request, plan, build, review, release, live and accepted: red with the reason in plain words (waiting for a person, nobody
@@ -18,6 +20,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   New area switch `AIWERKSTATT_FIRM_FLOW` (default on while the company switch is on); routes `GET /api/firm/flow`,
   `GET /api/firm/capacity`, `POST /api/firm/capacity/departments/<build|review>/off|on`; coordinator tokens may read both, nothing
   else changes for them. English and German. See `docs/firm-flow.md`.
+
 ## 0.59.0 — 2026-12-02
 
 ### Added
