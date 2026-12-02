@@ -146,6 +146,8 @@
   "company.svc.firm-book-deadlines.title": "Deadline watch",
   "company.svc.firm-events-retention.purpose": "Deletes internal events after 30 days.",
   "company.svc.firm-events-retention.title": "Event clean-up",
+  "company.svc.firm-plans.purpose": "Reads finished plan entries and files every ready entry of an approved plan as a task.",
+  "company.svc.firm-plans.title": "Project plans",
   "company.svc.firm-worker.purpose": "Runs the background jobs of the company and shows that it is alive.",
   "company.svc.firm-worker.title": "Company worker",
   "company.svc.last": "Last run {ago}",
