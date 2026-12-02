@@ -3,7 +3,7 @@ whose module or table is missing, or that has nothing to look at simply returns 
 Later plan entries (issue watch, chief questions, plans) register their own section with
 ``night_report.register_section``; nothing here depends on them.
 
-Sections, in report order: tasks, releases, updates, quota, health (heals and stalls), questions (open questions),
+Sections, in report order: tasks, releases, issues, updates, quota, health (heals and stalls), questions (open questions),
 decisions (decisions due), notices (level C messages and the level D counters).
 """
 
@@ -149,6 +149,26 @@ def questions(ctx):
                             id=r["id"], what=(r["waiting_for"] or r["quote"])[:100])} for r in rows]}
 
 
+def issues(ctx):
+    """Issue watch: overdue answers first, then cases that need a person and drafts waiting for a click."""
+    from . import issue_watch
+    if not issue_watch.enabled():
+        return None
+    o = issue_watch.overview()
+    if not o["repos"]:
+        return None
+    items = [{"level": "overdue", "ref": "issue:%s" % k, **_m("issues.overdue", "Answer overdue: %s" % k, key=k)}
+             for k in o["overdue_keys"]]
+    if o["human_required"]:
+        items.append({"level": "attention", "ref": "issues:human",
+                      **_m("issues.human", "%d open cases need a person." % o["human_required"], n=o["human_required"])})
+    if o["drafts_pending"]:
+        items.append({"level": "attention", "ref": "issues:drafts",
+                      **_m("issues.drafts", "%d replies wait for a click." % o["drafts_pending"], n=o["drafts_pending"])})
+    return {"summary": _m("issues.summary", "%d open, %d overdue, %d tasks open." % (o["open"], o["overdue"], o["tasks_open"]),
+                          open=o["open"], overdue=o["overdue"], tasks=o["tasks_open"]), "items": items}
+
+
 def decisions(ctx):
     from . import book
     if not book.enabled():
@@ -178,7 +198,8 @@ def notices(ctx):
 
 
 SECTIONS = (
-    ("tasks", "Tasks", 10, tasks), ("releases", "Releases", 20, releases), ("updates", "Updates", 40, updates),
+    ("tasks", "Tasks", 10, tasks), ("releases", "Releases", 20, releases),
+    ("issues", "Issues", 30, issues), ("updates", "Updates", 40, updates),
     ("quota", "Quota", 50, quota), ("health", "Heals and stalls", 60, health),
     ("questions", "Open questions", 70, questions), ("decisions", "Decisions due", 80, decisions),
     ("notices", "Other notices", 90, notices),

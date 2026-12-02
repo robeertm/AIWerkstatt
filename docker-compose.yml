@@ -88,6 +88,10 @@ services:
       AIWERKSTATT_CHAIN_PLAN_EXCLUDED: ${AIWERKSTATT_CHAIN_PLAN_EXCLUDED:-}
       AIWERKSTATT_FIRM_NOTIFY: ${AIWERKSTATT_FIRM_NOTIFY:-on}
       AIWERKSTATT_FIRM_REPORTS: ${AIWERKSTATT_FIRM_REPORTS:-on}
+      # Issue watch (docs/issue-watch.md): answer window for trusted reporters (h), for others (0 = none).
+      AIWERKSTATT_FIRM_ISSUES: ${AIWERKSTATT_FIRM_ISSUES:-on}
+      AIWERKSTATT_ISSUE_ANSWER_H: ${AIWERKSTATT_ISSUE_ANSWER_H:-24}
+      AIWERKSTATT_ISSUE_ANSWER_H_OTHERS: ${AIWERKSTATT_ISSUE_ANSWER_H_OTHERS:-0}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -135,6 +139,11 @@ services:
       AIWERKSTATT_CHAIN_PLAN_EXCLUDED: ${AIWERKSTATT_CHAIN_PLAN_EXCLUDED:-}
       AIWERKSTATT_FIRM_NOTIFY: ${AIWERKSTATT_FIRM_NOTIFY:-on}
       AIWERKSTATT_FIRM_REPORTS: ${AIWERKSTATT_FIRM_REPORTS:-on}
+      # Issue watch (docs/issue-watch.md): poll period per repo (s), answer windows (h; others 0 = no deadline).
+      AIWERKSTATT_FIRM_ISSUES: ${AIWERKSTATT_FIRM_ISSUES:-on}
+      AIWERKSTATT_ISSUE_POLL_S: ${AIWERKSTATT_ISSUE_POLL_S:-600}
+      AIWERKSTATT_ISSUE_ANSWER_H: ${AIWERKSTATT_ISSUE_ANSWER_H:-24}
+      AIWERKSTATT_ISSUE_ANSWER_H_OTHERS: ${AIWERKSTATT_ISSUE_ANSWER_H_OTHERS:-0}
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
       # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.

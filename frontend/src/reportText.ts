@@ -15,7 +15,7 @@ import type { Report, ReportItem, ReportList, ReportListEntry, ReportMsg } from 
 /** Catalog prefix of the messages (`reports.msg.<code>`). */
 const MSG = 'reports.msg'
 
-export const SECTION_KEYS = ['tasks', 'releases', 'updates', 'quota', 'health', 'questions', 'decisions', 'notices'] as const
+export const SECTION_KEYS = ['tasks', 'releases', 'issues', 'updates', 'quota', 'health', 'questions', 'decisions', 'notices'] as const
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export type ReportsTab = 'reports' | 'notifier'

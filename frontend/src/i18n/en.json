@@ -897,5 +897,13 @@
   "company.svc.firm-notify.title": "Notifier",
   "company.svc.firm-notify.purpose": "Turns events into messages by level and delivers them outside quiet hours.",
   "company.svc.firm-night-report.title": "Night report",
-  "company.svc.firm-night-report.purpose": "Builds the report from every source at the set time."
+  "company.svc.firm-night-report.purpose": "Builds the report from every source at the set time.",
+  "firm.feature.issues": "Issue watch",
+  "company.svc.issue-watch.title": "Issue watch",
+  "company.svc.issue-watch.purpose": "Reads issues and comments of your watched repos, keeps the reporter ledger and watches answer deadlines. Posts nothing without your click.",
+  "reports.section.issues": "Issues",
+  "reports.msg.issues.summary": "{open} open, {overdue} overdue, {tasks} tasks open.",
+  "reports.msg.issues.overdue": "Answer overdue: {key}",
+  "reports.msg.issues.human": "{n} open cases need a person.",
+  "reports.msg.issues.drafts": "{n} replies wait for a click."
 }

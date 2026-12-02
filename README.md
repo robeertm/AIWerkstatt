@@ -386,7 +386,9 @@ published and with a proof) are in [docs/firm-book.md](docs/firm-book.md). All o
 (`AIWERKSTATT_FIRM=off`). The page side is in too: a hash router, a navigation shell behind the same switch (see
 [docs/navigation.md](docs/navigation.md)) and the language catalogs. The engine of the update watch for your own containers
 (opt-in by label, maturity time, observe by default, before/after check with rollback) is described in
-[docs/update-watch.md](docs/update-watch.md).
+[docs/update-watch.md](docs/update-watch.md). The core of the issue watch for your own repositories (polling with ETag,
+trusted reporters by numeric id, a ledger of every contribution, one open task per issue, every post needs a click by
+default) is described in [docs/issue-watch.md](docs/issue-watch.md).
 
 ## 💬 Feedback
 

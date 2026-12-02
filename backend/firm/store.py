@@ -119,6 +119,55 @@ SCHEMA = (
          updated_at TEXT, PRIMARY KEY (plan, entry_key))""",
     # plan engine state that belongs to no single plan: filing log, pace measurements, runway warning, idle minutes, settings
     "CREATE TABLE IF NOT EXISTS plan_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '{}')",
+    # issue watch (issue_watch.py, docs/issue-watch.md): watched repos with poll cursors (ETag per listing),
+    # one case per repo#number, reporters by numeric forge id, a ledger row per contribution (unique source key),
+    # at most ONE open task per repo#number (partial unique index), drafts waiting for a click, approval level per stage
+    """CREATE TABLE IF NOT EXISTS issue_repos (
+         id TEXT PRIMARY KEY, remote TEXT NOT NULL UNIQUE, forge_url TEXT NOT NULL, forge TEXT NOT NULL,
+         project TEXT NOT NULL DEFAULT '', poll_s INTEGER, enabled INTEGER NOT NULL DEFAULT 1,
+         added_by TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL,
+         issues_since TEXT, issues_etag TEXT, comments_since TEXT, comments_etag TEXT,
+         last_poll REAL, last_ok REAL, last_change REAL, last_status TEXT, last_error TEXT, token_warning TEXT,
+         paused_until REAL, force_poll INTEGER NOT NULL DEFAULT 0, polls INTEGER NOT NULL DEFAULT 0,
+         not_modified INTEGER NOT NULL DEFAULT 0, last_reconcile REAL)""",
+    """CREATE TABLE IF NOT EXISTS issue_cases (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, repo_id TEXT NOT NULL, remote TEXT NOT NULL, number INTEGER NOT NULL,
+         kind TEXT NOT NULL CHECK (kind IN ('issue','pr')), forge_id INTEGER, title TEXT NOT NULL DEFAULT '',
+         url TEXT NOT NULL DEFAULT '', forge_state TEXT NOT NULL DEFAULT 'open', reporter_forge TEXT, reporter_id INTEGER,
+         reporter_login TEXT NOT NULL DEFAULT '', author_association TEXT NOT NULL DEFAULT '',
+         own_issue INTEGER NOT NULL DEFAULT 0, stage TEXT NOT NULL DEFAULT 'analysis', odd TEXT NOT NULL DEFAULT '[]',
+         human_required INTEGER NOT NULL DEFAULT 0, body_sha TEXT, comments INTEGER NOT NULL DEFAULT 0,
+         opened_at TEXT, opened_ts REAL, forge_updated_at TEXT, closed_at TEXT, answer_due REAL, answer_window_h REAL,
+         answered_at REAL, escalated_at REAL, overdue_at REAL, created REAL NOT NULL, updated REAL NOT NULL,
+         UNIQUE (repo_id, number))""",
+    "CREATE INDEX IF NOT EXISTS issue_cases_due ON issue_cases(forge_state, answered_at, answer_due)",
+    """CREATE TABLE IF NOT EXISTS reporters (
+         forge TEXT NOT NULL, user_id INTEGER NOT NULL, login TEXT NOT NULL DEFAULT '',
+         trusted INTEGER NOT NULL DEFAULT 0, alone INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '',
+         first_seen REAL, last_seen REAL, updated_by TEXT, updated REAL, PRIMARY KEY (forge, user_id))""",
+    """CREATE TABLE IF NOT EXISTS reporter_ledger (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, forge TEXT NOT NULL, user_id INTEGER NOT NULL, repo_id TEXT NOT NULL,
+         number INTEGER NOT NULL, kind TEXT NOT NULL, source_key TEXT NOT NULL UNIQUE, at TEXT NOT NULL DEFAULT '',
+         recorded REAL NOT NULL, via TEXT NOT NULL DEFAULT 'poll')""",
+    "CREATE INDEX IF NOT EXISTS reporter_ledger_user ON reporter_ledger(forge, user_id, at)",
+    "CREATE INDEX IF NOT EXISTS reporter_ledger_case ON reporter_ledger(repo_id, number)",
+    """CREATE TABLE IF NOT EXISTS issue_tasks (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL, repo_id TEXT NOT NULL, number INTEGER NOT NULL,
+         thread_id INTEGER, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','closed')),
+         created REAL NOT NULL, created_by TEXT NOT NULL DEFAULT '', closed REAL, notes INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS issue_tasks_one_open ON issue_tasks(repo_id, number) WHERE state='open'",
+    """CREATE TABLE IF NOT EXISTS issue_task_notes (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL DEFAULT '',
+         created REAL NOT NULL, delivered REAL)""",
+    """CREATE TABLE IF NOT EXISTS issue_drafts (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL, stage TEXT NOT NULL,
+         action TEXT NOT NULL DEFAULT 'comment', body TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'pending',
+         created_by TEXT NOT NULL DEFAULT '', created REAL NOT NULL, decided_by TEXT, decided REAL, posted REAL,
+         forge_comment_id INTEGER, error TEXT)""",
+    "CREATE INDEX IF NOT EXISTS issue_drafts_case ON issue_drafts(case_id, state)",
+    """CREATE TABLE IF NOT EXISTS issue_policy (
+         stage TEXT PRIMARY KEY, level TEXT NOT NULL CHECK (level IN ('draft','trusted_alone')),
+         updated_by TEXT NOT NULL DEFAULT '', updated REAL NOT NULL)""",
     # small key/value store of the company core (notifier settings, cursors)
     "CREATE TABLE IF NOT EXISTS firm_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
     # notifier (notify.py): one row per message; state pending (waits for delivery), sent, failed, report (never delivered:

@@ -7,6 +7,7 @@ docker-compose.yml), so background work no longer has to live inside ``import ap
   firm-events-retention  deletes events older than 30 days (every hour)
   update-watch           update watch of opted-in containers (every minute, docs/update-watch.md)
   firm-book-deadlines    deadline watch of the request book, one bundled event per round (every 15 minutes)
+  issue-watch            issue watch of the watched repos (every minute; each repo at its poll period, docs/issue-watch.md)
   firm-plans             project plans: read finished entries, file ready ones (every minute, docs/firm-plans.md)
   firm-notify            events to messages by level, delivery with quiet hours and bundling (every 30 seconds)
   firm-night-report      builds the night report once its time has come (every minute, docs/notify.md)
@@ -69,6 +70,19 @@ def _update_watch():
     return _watch.run_once()
 
 
+_issues = None
+
+
+def _issue_watch():
+    """One round of the issue watch (docs/issue-watch.md): poll due repos (ETag), reconcile daily, deadlines,
+    close finished tasks. Tasks are filed by the web app, which owns the thread table writes."""
+    global _issues
+    if _issues is None:
+        from . import issue_watch
+        _issues = issue_watch.IssueWatch(issue_watch.http_forge_for, thread_status=issue_watch.thread_status)
+    return _issues.run_once()
+
+
 def _deadlines():
     return book.check_deadlines()
 
@@ -90,6 +104,9 @@ def default_jobs():
         Job("firm-book-deadlines", "Deadline watch",
             "Bundles overdue requests into one event per round, never one message per request", 900, "book",
             _deadlines),
+        Job("issue-watch", "Issue watch",
+            "Reads issues and comments of watched repos (ETag, rate limit), keeps the reporter ledger, watches answer "
+            "deadlines; posts nothing without a click", 60, "issues", lambda: _issue_watch()),
         Job("firm-plans", "Project plans",
             "Reads finished plan entries and files every ready entry of an approved plan as a task", 60, "plans", _plans),
         Job("firm-notify", "Notifier",
