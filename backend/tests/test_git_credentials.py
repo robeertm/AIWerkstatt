@@ -5,6 +5,7 @@ host's process list. Publishing must therefore hand the token to git through the
 that one git process (http.extraheader via GIT_CONFIG_*), never in argv or in a remote URL.
 
 Run: cd backend && python3 -m unittest discover -s tests"""
+import ast
 import base64
 import os
 import re
@@ -134,6 +135,148 @@ class NoCredentialsOnCommandLines(unittest.TestCase):
         self.assertTrue(any(rx.search(bait) for _, rx in self.RULES))
         bait2 = 'curl -H "' + 'Authorization: Bearer $TOKEN" https://api.github.com'
         self.assertTrue(any(rx.search(bait2) for _, rx in self.RULES))
+
+
+class NoCredentialsInArgv(unittest.TestCase):
+    """Static guard on the syntax tree (entry S2): what is handed to a program as its argument list never carries a
+    credential. Looks at every call that starts a program (subprocess, os.system and friends) in ``backend/firm``,
+    the rest of ``backend`` and ``agent-runner``, and at what ``build_argv`` returns. An argument list that is a
+    variable is followed through the assignments and ``append``/``extend`` calls of its function. A name that says
+    token, secret, password, credential, api key, bearer, authorization or oauth, or a text with an Authorization
+    header, a ``--token``-style option or credentials in front of a host, is a finding. Secrets go in through the
+    environment of the one process or through a file, never through argv (``/proc/<pid>/cmdline`` is world readable)."""
+    DIRS = ("backend/firm", "backend", "agent-runner")
+    SPAWN = {"subprocess": {"run", "Popen", "call", "check_call", "check_output"},
+             "os": {"system", "popen", "execv", "execve", "execvp", "execvpe", "execl", "execle", "execlp",
+                    "execlpe", "spawnv", "spawnve", "spawnvp", "spawnl", "spawnle", "spawnlp"}}
+    BAD_NAME = re.compile(r"(?i)token|secret|passw|credential|api_?key|bearer|authorization|oauth")
+    BAD_TEXT = re.compile(r"(?i)authorization\s*:|\bbearer\s|extraheader|--?(?:password|passwd|token|api-?key|secret)\b"
+                          r"|://[^/\s]*:[^/\s]*@")
+
+    @staticmethod
+    def _files():
+        seen = set()
+        for rel in NoCredentialsInArgv.DIRS:
+            base = os.path.join(REPO_ROOT, rel)
+            for d, sub, files in os.walk(base):
+                sub[:] = [x for x in sub if x not in ("tests", "__pycache__", "node_modules", "fixtures")]
+                if rel == "backend" and d != base and not d.startswith(os.path.join(base, "firm")) \
+                        and not d.startswith(os.path.join(base, "providers")):
+                    continue
+                for fn in files:
+                    p = os.path.join(d, fn)
+                    if fn.endswith(".py") and p not in seen:
+                        seen.add(p)
+                        yield p
+
+    @classmethod
+    def _is_spawn(cls, call):
+        f = call.func
+        return isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) \
+            and f.attr in cls.SPAWN.get(f.value.id, ())
+
+    @staticmethod
+    def _assigned(fn_node, name):
+        """Expressions put into the variable ``name`` inside one function (assignments, +=, append/extend/insert)."""
+        out = []
+        for n in ast.walk(fn_node):
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+                out.append(n.value)
+            elif isinstance(n, (ast.AugAssign, ast.AnnAssign)) and isinstance(n.target, ast.Name) \
+                    and n.target.id == name and n.value is not None:
+                out.append(n.value)
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("append", "extend", "insert") \
+                    and isinstance(n.func.value, ast.Name) and n.func.value.id == name:
+                out.extend(n.args)
+        return out
+
+    @classmethod
+    def _bad(cls, expr):
+        for n in ast.walk(expr):
+            ident = n.id if isinstance(n, ast.Name) else n.attr if isinstance(n, ast.Attribute) else None
+            if ident and cls.BAD_NAME.search(ident):
+                return "name %r" % ident
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and cls.BAD_TEXT.search(n.value):
+                return "text %r" % n.value[:40]
+            if isinstance(n, ast.JoinedStr):       # an f-string is checked with its holes marked, so a split URL shows
+                text = "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values)
+                if cls.BAD_TEXT.search(text):
+                    return "text %r" % text[:40]
+        return None
+
+    @classmethod
+    def findings(cls, source, label="<src>"):
+        tree = ast.parse(source)
+        out = []
+        funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+
+        def owner(node):
+            best = tree
+            for f in funcs:
+                if f.lineno <= node.lineno <= getattr(f, "end_lineno", f.lineno) and \
+                        (best is tree or f.lineno >= best.lineno):
+                    best = f
+            return best
+
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call) and cls._is_spawn(n):
+                args = [n.args[0]] if n.args else [k.value for k in n.keywords if k.arg == "args"]
+                exprs = []
+                for a in args:
+                    exprs.append(a)
+                    for sub in ast.walk(a):
+                        if isinstance(sub, ast.Name):
+                            exprs.extend(cls._assigned(owner(n), sub.id))
+                for e in exprs:
+                    why = cls._bad(e)
+                    if why:
+                        out.append("%s:%d %s in an argument list" % (label, n.lineno, why))
+                        break
+        for f in funcs:
+            if f.name == "build_argv":
+                for r in ast.walk(f):
+                    if isinstance(r, ast.Return) and r.value is not None:
+                        exprs = [r.value] + [e for sub in ast.walk(r.value) if isinstance(sub, ast.Name)
+                                             for e in cls._assigned(f, sub.id)]
+                        for e in exprs:
+                            why = cls._bad(e)
+                            if why:
+                                out.append("%s:%d %s in build_argv" % (label, r.lineno, why))
+                                break
+        return out
+
+    def test_shipped_code_never_puts_a_credential_in_argv(self):
+        files = list(self._files())
+        self.assertTrue(any(p.endswith(os.path.join("firm", "mirror.py")) for p in files))
+        self.assertTrue(any(p.endswith("session.py") for p in files))
+        hits = []
+        for p in files:
+            with open(p, encoding="utf-8") as f:
+                hits += self.findings(f.read(), os.path.relpath(p, REPO_ROOT))
+        self.assertEqual(hits, [])
+
+    def test_guard_catches_baits(self):
+        baits = [
+            'import subprocess\nsubprocess.run(["curl", "-H", "Authorization: Bearer " + tok])',
+            'import subprocess\nsubprocess.run(["git", "clone", f"https://u:{pw}@h.example/r.git"])',
+            'import subprocess\ndef f(t):\n    argv = ["tool"]\n    argv += ["--run", t]\n    argv.append(api_key)\n'
+            '    subprocess.Popen(argv)',
+            'import os\nos.system("curl --token abc https://h.example")',
+            'import subprocess\nsubprocess.check_output(["x", self.secret_value])',
+            'class A:\n    def build_argv(self, ctx):\n        argv = ["x"]\n        argv += ["--api-key", ctx.key]\n'
+            '        return argv',
+        ]
+        for b in baits:
+            self.assertTrue(self.findings(b), b)
+
+    def test_guard_lets_clean_calls_pass(self):
+        clean = [
+            'import subprocess\nsubprocess.run(["git", "-C", path, "status"], env=env)',
+            'import subprocess\ndef f(a):\n    argv = ["git"]\n    argv += list(a)\n    subprocess.run(argv, env=e)',
+            'class A:\n    def build_argv(self, ctx):\n        return ["claude", "--model", ctx.model]',
+        ]
+        for c in clean:
+            self.assertEqual(self.findings(c), [], c)
 
 
 if __name__ == "__main__":

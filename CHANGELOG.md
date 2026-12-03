@@ -6,6 +6,23 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Secret washing and a write-only credential mask for the company part (area `secrets` of `AIWERKSTATT_FIRM`, default on
+  while the master switch is on).** Chat (title, request and follow-ups, also what the agent is handed), the task timeline,
+  the live feed, the knowledge notes and event payloads are washed before they are stored or shown: a finding becomes
+  `[redacted:<rule>]` with the name of the rule, the value is never logged. There is one net of patterns: the leak scanner
+  rule file `backend/scrub/rules.default.toml` now also carries the text-only rules (`scope`, `strict`, `keep` fields) and
+  `backend/firm/wash.py` reads it instead of keeping its own list; commit hashes stay readable in text between people while
+  notifications and reports stay strict. `looks_secret(text)` is there for the chat protection. Provider keys, forge tokens,
+  notifier credentials and registry read tokens are written with `PUT` only and answer `{ok, fingerprint}`: an HMAC with a
+  per-instance pepper, four plus four hex characters; the overview lists show the same fingerprint instead of a plain
+  hash. A static guard over the syntax tree (`backend/firm`, `backend`, `agent-runner`) fails the tests when a credential
+  would reach a program through its argument list. See `docs/secret-mask.md`.
+
+### Changed
+- Washed text now says `[redacted:<rule>]` instead of `[removed]`; the answer of the notifier credential route is
+  `{ok, fingerprint}` (the yes/no list is read from the settings view).
+
 ## 0.61.0 — 2026-12-02
 
 ### Added

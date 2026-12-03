@@ -47,7 +47,7 @@ import secrets
 import time
 import urllib.parse
 
-from . import audit, events, forge as forge_mod, store, switches, wash
+from . import audit, events, forge as forge_mod, secret_mask, store, switches, wash
 
 AREA = "issues"
 SECRET_PREFIX = "issue-watch:forge-token:"
@@ -380,7 +380,7 @@ def token_view():
     except Exception:
         return []
     return [{"forge": r["key"][len(SECRET_PREFIX):],
-             "fingerprint": hashlib.sha256(str(r["value"]).encode("utf-8")).hexdigest()[:8]} for r in rows]
+             "fingerprint": secret_mask.fingerprint(r["value"])} for r in rows]
 
 
 def check_token(tok):

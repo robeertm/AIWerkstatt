@@ -180,8 +180,12 @@ export const runReport = () => req('/api/firm/reports/run', 'POST').then(j<{ ok:
 export const getNotify = () => fetch('/api/firm/notify').then(j<import('./types').NotifyView>)
 export const putNotify = (body: Record<string, unknown>) => req('/api/firm/notify', 'PUT', body).then(j<import('./types').NotifyView>)
 // The value goes in the body only, never in a URL, and is not kept anywhere by this file.
-export const putNotifySecret = (name: import('./types').NotifySecretName, value: string) =>
-  req(`/api/firm/notify/secret/${name}`, 'PUT', { value }).then(j<{ ok: boolean; secrets: import('./types').NotifyView['secrets'] }>)
+// The answer is {ok, fingerprint} only; the yes/no list is read again from the settings view.
+export const putNotifySecret = async (name: import('./types').NotifySecretName, value: string) => {
+  const r = await req(`/api/firm/notify/secret/${name}`, 'PUT', { value }).then(j<{ ok: boolean; fingerprint: string }>)
+  const v = await getNotify()
+  return { ...r, secrets: v.secrets }
+}
 export const deleteNotifySecret = (name: import('./types').NotifySecretName) =>
   req(`/api/firm/notify/secret/${name}`, 'DELETE').then(j<{ ok: boolean; secrets: import('./types').NotifyView['secrets'] }>)
 /** 502 is an answer here ("the test failed", with the reason), not a broken server. */

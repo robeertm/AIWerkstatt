@@ -236,7 +236,7 @@ class Wash(Base):
             self.assertNotIn("abcdefghijklmnop1234", out)
             self.assertNotIn("hunter22xyz", out)
         self.assertNotIn("\n", title)
-        self.assertIn(wash.REMOVED, text)
+        self.assertIn("[redacted:", text)
 
     def test_wash_patterns(self):
         for raw in (fake_token("ghp_"), fake_token("sk-ant-"), "https://user:pw12345@host.example/x",
@@ -481,8 +481,10 @@ class Api(Base):
         self.assertEqual(r.status_code, 400)
         r = a.put("/api/firm/notify/secret/webhook_url", json={"value": url})
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.get_json()["secrets"]["webhook_url"], True)
+        self.assertEqual(set(r.get_json()), {"ok", "fingerprint"})
+        self.assertRegex(r.get_json()["fingerprint"], r"^[0-9a-f]{4}…[0-9a-f]{4}$")
         self.assertNotIn("TOPSECRETPART", r.get_data(as_text=True))
+        self.assertEqual(a.get("/api/firm/notify").get_json()["secrets"]["webhook_url"], True)
         r = a.put("/api/firm/notify", json={"channel": "webhook", "quiet_start": "21:00"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.get_json()["settings"]["quiet_start"], "21:00")

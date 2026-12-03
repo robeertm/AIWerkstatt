@@ -249,7 +249,9 @@ def set_secret(name, value):
     """The entry mask: store once, never read back (``has_secret`` says yes or no)."""
     if name not in SECRETS:
         raise Invalid("unknown credential")
-    _secret_store().set_secret(SECRET_PREFIX + name, check_secret_value(name, value))
+    v = check_secret_value(name, value)
+    _secret_store().set_secret(SECRET_PREFIX + name, v)
+    return v
 
 
 def delete_secret(name):

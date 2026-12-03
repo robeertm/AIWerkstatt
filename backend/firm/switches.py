@@ -43,6 +43,9 @@ AREAS = (
      "A report at a set time from every registered source, kept as a knowledge document and shown in the app"),
     ("flow", "Flow and capacity",
      "Requests through the stations with the reason when stuck and who is on it; slots, quota and queue per department"),
+    ("secrets", "Secret washing",
+     "Credentials in chat, live feed, knowledge, events and reports are replaced before they are stored or shown; "
+     "credentials are entered through a write-only mask that answers with a fingerprint"),
     ("security", "Sign-in security", "Guest role, passkeys and authenticator codes, fresh confirmation, CSRF, rate limits"),
 )
 _KEYS = tuple(a[0] for a in AREAS)

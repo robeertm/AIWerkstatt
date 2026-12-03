@@ -52,12 +52,28 @@ def load_rules(overlay: str | None = None) -> dict:
         ov = _read(overlay)
         rules += list(ov.get("rule", []))
         risky += list(ov.get("risky_file", []))
+    # scope "wash" rules belong to the washing of text (backend/firm/wash.py), not to the file scan
     compiled = [(r["name"], r.get("severity", "review"),
                  re.compile(r["pattern"]))
-                for r in rules if r.get("pattern")]
+                for r in rules if r.get("pattern") and r.get("scope", "both") != "wash"]
     risky_c = [(r.get("severity", "review"), re.compile(r["pattern"], re.I))
                for r in risky if r.get("pattern")]
     return {"rules": compiled, "risky": risky_c}
+
+
+def wash_rules() -> list[dict]:
+    """The rules for washing text: ``[{name, rx, strict, keep}]`` in file order, from the shipped default file only
+    (a maintainer's private overlay is a release-time deny-list and has no place in everyday text). The one place
+    that turns the rule data into a net for text; ``backend/firm/wash.py`` is its only caller."""
+    with open(_DEFAULT_RULES, "rb") as f:
+        data = tomllib.load(f)
+    out = []
+    for r in data.get("rule", []):
+        if not r.get("pattern") or r.get("scope", "both") == "scan" or r.get("severity", "review") != "block":
+            continue
+        out.append({"name": r["name"], "rx": re.compile(r["pattern"]), "strict": bool(r.get("strict")),
+                    "keep": int(r.get("keep", 0))})
+    return out
 
 
 def scan_tree(root: str, overlay: str | None = None) -> dict:

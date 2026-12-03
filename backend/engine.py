@@ -17,6 +17,7 @@ import db
 import store
 import providers
 import automode   # 🤖 auto mode: pick model + intensity per task
+from firm import switches as _firm_switches, wash as _firm_wash
 
 TASK_QUEUE = os.path.join(config.DATA, "task-queue")
 EVENTS_DIR = os.environ.get("AIWERKSTATT_EVENTS_DIR", "/events")
@@ -133,7 +134,22 @@ def mark_live_ready(pid):
 
 # ---------- threads / tasks / events ----------
 
+def _washing():
+    """Secret washing of text people read (company part, area ``secrets``); off = the text stays as it is."""
+    return _firm_switches.enabled("secrets")
+
+
+def _wash_text(text, where):
+    """Chat and timeline text without credentials; commit hashes and other long hex strings stay."""
+    if not _washing() or not isinstance(text, str):
+        return text
+    out, found = _firm_wash.redact(text, strict=False)
+    _firm_wash.note(where, found)
+    return out
+
+
 def _add_event(thread_id, task_id, etype, text, author):
+    text = _wash_text(text, "chat")
     db.execute("INSERT INTO events(thread_id,task_id,type,text,author,created_at) VALUES(?,?,?,?,?,?)",
                (thread_id, task_id, etype, text, author, store.now()))
 
@@ -218,6 +234,7 @@ def create_thread(project, title, body, author, model=None, effort=None, origin=
     task: it starts in review state ``running`` and never deploys by itself. A coordinator
     task carries the origin but runs like a task from a signed-in user (no review)."""
     req_m, req_e = _clean_override(project["provider"], model, effort)
+    title, body = _wash_text(title, "chat"), _wash_text(body, "chat")   # also what the agent is handed
     restricted = bool(origin) and profile != COORDINATOR
     cur = db.execute("INSERT INTO threads(project_id,title,state,created_at,origin,review,"
                      "origin_profile) VALUES(?,?, 'open', ?, ?, ?, ?)",
@@ -241,6 +258,7 @@ def create_comment(project, thread_id, text, author, model=None, effort=None, or
     thread's parked session (``session_id``). ``urgent`` puts it before normal orders in the queue
     (rework from the review). Returns the task id."""
     req_m, req_e = _clean_override(project["provider"], model, effort)
+    text = _wash_text(text, "chat")
     th = db.query_one("SELECT * FROM threads WHERE id=?", (thread_id,))
     if not th:
         raise ValueError("No such thread.")
@@ -449,7 +467,7 @@ def vault_read(project_id):
         try:
             with open(fp, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read(200_000)
-            files.append({"name": n, "content": content, "size": os.path.getsize(fp)})
+            files.append({"name": n, "content": _wash_text(content, "knowledge"), "size": os.path.getsize(fp)})
         except OSError:
             continue
     return {"available": True, "files": files}
@@ -511,6 +529,8 @@ def read_live(thread_id, offset=0):
             entries.append(json.loads(line))
         except ValueError:
             continue
+    if _washing():      # what the agents wrote into the run file never reaches the screen with a credential in it
+        entries = [_firm_wash.clean_data(e, where=None) if isinstance(e, (dict, list)) else e for e in entries]
     # High cap — the detail/full-text view wants to scroll far back through a run.
     if len(entries) > 1500:
         entries = entries[-1500:]

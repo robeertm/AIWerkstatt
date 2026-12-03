@@ -379,7 +379,7 @@ class Api(FreshStore):
         r = self.admin.put("/api/firm/accounts/%s/secret" % aid, json={"mode": "api_key", "value": "too short"})
         self.assertEqual(r.status_code, 400)
         r = self.admin.put("/api/firm/accounts/%s/secret" % aid, json={"mode": "api_key", "value": FAKE_KEY})
-        self.assertEqual(r.get_json(), {"ok": True, "has_secret": True})
+        self.assertEqual(set(r.get_json()), {"ok", "fingerprint"})
         self.assertNotIn(FAKE_KEY, r.get_data(as_text=True))
         listing = self.admin.get("/api/firm/accounts").get_data(as_text=True)
         self.assertNotIn(FAKE_KEY, listing)

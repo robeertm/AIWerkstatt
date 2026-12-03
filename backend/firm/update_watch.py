@@ -43,7 +43,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import audit, events, register, registry, store, switches
+from . import audit, events, register, registry, secret_mask, store, switches
 
 NAME = "update-watch"
 AREA = "update_watch"
@@ -520,7 +520,7 @@ def credentials():
 
 def registries_view():
     """Host, user name and a short fingerprint per stored read credential; the token itself never leaves."""
-    return [{"host": h, "username": u, "fingerprint": hashlib.sha256(t.encode("utf-8")).hexdigest()[:8]}
+    return [{"host": h, "username": u, "fingerprint": secret_mask.fingerprint(t)}
             for h, (u, t) in sorted(credentials().items())]
 
 

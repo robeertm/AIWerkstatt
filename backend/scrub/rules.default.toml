@@ -4,6 +4,36 @@
 #
 # severity = "block"  -> fails the scan (release/push refused)
 # severity = "review" -> counted & shown, never blocks (false-positive-prone)
+#
+# This file is the ONE net of secret patterns. The washing of outgoing text (backend/firm/wash.py: chat, live feed,
+# knowledge, notifications, reports, event payloads) reads the same rules, so a pattern added here protects both.
+# Optional fields per rule:
+#   scope  = "both" (default) | "scan" (files only) | "wash" (text only; too noisy for a file scan)
+#   strict = true   washed only in the strict profile (notifications, reports). Text for people (chat, live feed,
+#                   knowledge) keeps commit hashes and other long hex strings.
+#   keep   = 1      replace only what follows capture group 1 (keeps "https://" or "?token=" readable)
+
+
+# ---- Text-only rules (scope "wash"): shapes that show up in messages, not in files ----
+[[rule]]
+name = "private_key_full"
+scope = "wash"
+severity = "block"
+pattern = "(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"
+
+[[rule]]
+name = "url_credentials"
+scope = "wash"
+severity = "block"
+keep = 1
+pattern = "(?i)(\\b[a-z][a-z0-9+.-]*://)[^/\\s:@]+:[^/\\s@]+(?=@)"
+
+[[rule]]
+name = "url_query_secret"
+scope = "wash"
+severity = "block"
+keep = 1
+pattern = "(?i)([?&](?:token|key|secret|password|sig|signature|auth)=)[^&\\s]+"
 
 # ---- Tokens / API keys (block) ----
 [[rule]]
@@ -51,14 +81,81 @@ name = "claude_oauth_token_env"
 severity = "block"
 pattern = "CLAUDE_CODE_OAUTH_TOKEN\\s*=\\s*['\"]?[A-Za-z0-9._-]{20,}"
 
+
+# ---- Text-only rules, after the specific ones so that a specific name wins ----
+[[rule]]
+name = "bearer_header"
+scope = "wash"
+severity = "block"
+pattern = "(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]{12,}"
+
+[[rule]]
+name = "basic_header"
+scope = "wash"
+severity = "block"
+pattern = "(?i)\\bbasic\\s+[A-Za-z0-9+/=]{16,}"
+
+[[rule]]
+name = "github_token_loose"
+scope = "wash"
+severity = "block"
+pattern = "\\bgh[pousr]_[A-Za-z0-9]{16,}"
+
+[[rule]]
+name = "github_pat_loose"
+scope = "wash"
+severity = "block"
+pattern = "\\bgithub_pat_[A-Za-z0-9_]{16,}"
+
+[[rule]]
+name = "sk_key_loose"
+scope = "wash"
+severity = "block"
+pattern = "\\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}"
+
+[[rule]]
+name = "jwt"
+scope = "wash"
+severity = "block"
+pattern = "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"
+
+[[rule]]
+name = "secret_assignment"
+scope = "wash"
+severity = "block"
+pattern = "(?i)\\b(?:password|passwd|secret|api[_-]?key|token|authorization)\\b\\s*[:=]\\s*[\"']?(?!\\[redacted:)(?!(?:none|null|true|false|undefined)\\b)(?=[A-Za-z0-9+/_~-]*\\d|[A-Za-z0-9+/_~-]{16})[A-Za-z0-9+/_~-]{8,}"
+
+[[rule]]
+name = "secret_assignment_broad"
+scope = "wash"
+strict = true
+severity = "block"
+pattern = "(?i)\\b(?:password|passwd|secret|api[_-]?key|token|authorization)\\b\\s*[:=]\\s*(?!\\[redacted:)\\S{4,}"
+
+[[rule]]
+name = "long_hex"
+scope = "wash"
+strict = true
+severity = "block"
+pattern = "\\b[0-9a-fA-F]{32,}\\b"
+
+[[rule]]
+name = "long_mixed_token"
+scope = "wash"
+strict = true
+severity = "block"
+pattern = "\\b(?=[A-Za-z0-9_-]*\\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{40,}\\b"
+
 # ---- Weaker signals (review) ----
 [[rule]]
 name = "generic_secret_assignment"
+scope = "scan"
 severity = "review"
 pattern = "(?i)(password|secret|api[_-]?key|token)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]"
 
 [[rule]]
 name = "private_ipv4"
+scope = "scan"
 severity = "review"
 pattern = "\\b(10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|192\\.168\\.\\d{1,3}\\.\\d{1,3})\\b"
 

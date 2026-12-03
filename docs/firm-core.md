@@ -23,6 +23,7 @@
 | `AIWERKSTATT_FIRM_REPORTS` | `on`, `off` | `on` | night report from every registered section ([notifications](notify.md)) |
 | `AIWERKSTATT_FIRM_ISSUES` | `on`, `off` | `on` | issue watch of the operator's own repos ([issue watch](issue-watch.md)) |
 | `AIWERKSTATT_FIRM_FLOW` | `on`, `off` | `on` | flow and capacity views ([firm-flow.md](firm-flow.md)) |
+| `AIWERKSTATT_FIRM_SECRETS` | `on`, `off` | `on` | secret washing of chat, live feed, knowledge and events; write-only credential mask ([secret-mask.md](secret-mask.md)) |
 | `AIWERKSTATT_FIRM_SECURITY` | `on`, `off` | `on` | sign-in security: guest role, second factor, fresh confirmation, CSRF, rate limits ([sign-in-security.md](sign-in-security.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |

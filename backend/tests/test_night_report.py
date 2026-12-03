@@ -82,7 +82,7 @@ class Register(Base):
                                                          {"code": "x", "params": {"k": tok}, "text": "p"}))
         out = json.dumps(nr.build(NOON))
         self.assertNotIn(tok, out)
-        self.assertIn("[removed]", out)
+        self.assertIn("[redacted:", out)
 
     def test_bad_section_key(self):
         for k in ("", "A", "a b", "1x", "x" * 40):

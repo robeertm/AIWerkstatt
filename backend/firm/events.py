@@ -18,7 +18,7 @@ import json
 import re
 import time
 
-from . import store, switches
+from . import store, switches, wash
 
 RETENTION_DAYS = 30
 LEASE_S = 60
@@ -54,6 +54,8 @@ def emit(kind, payload=None, now=None):
         payload = {}
     if not isinstance(payload, dict):
         raise ValueError("payload must be a JSON object")
+    if switches.enabled("secrets"):
+        payload = wash.clean_data(payload, where="event payload")     # a credential never rides on the event bus
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     if len(body.encode("utf-8")) > PAYLOAD_MAX:
         raise ValueError("payload larger than %d bytes" % PAYLOAD_MAX)

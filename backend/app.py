@@ -39,7 +39,7 @@ import update_guard
 import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, capacity as firm_capacity, events as firm_events,
                   flow as firm_flow, night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
-                  store as firm_store,
+                  store as firm_store, secret_mask as firm_secret_mask,
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
                   view as firm_view)
 import quota_source
@@ -1686,12 +1686,12 @@ def firm_notify_secret_put(name):
     """The entry mask: the value is stored and never returned or logged."""
     d = request.get_json(silent=True) or {}
     try:
-        firm_notify.set_secret(name, d.get("value"))
+        value = firm_notify.set_secret(name, d.get("value"))
     except firm_notify.Invalid as e:
         return jsonify(error=str(e)), 400
     if firm_switches.enabled("audit"):
         firm_audit.append(current_user()["name"], "notify.secret", name, "set")   # the value is never logged
-    return jsonify(ok=True, secrets=firm_notify.public_view()["secrets"])
+    return jsonify(firm_secret_mask.answer(value))
 
 
 @app.delete("/api/firm/notify/secret/<name>")
@@ -2079,7 +2079,7 @@ def firm_accounts_secret_put(aid):
             return jsonify(error="That key doesn't match the expected format."), 400
         store.set_secret(k, value)
     firm_accounts.audit_note(current_user()["name"], "account.secret", aid, "set")   # the value is never logged
-    return jsonify(ok=True, has_secret=True)
+    return jsonify(firm_secret_mask.answer(value))
 
 
 @app.delete("/api/firm/accounts/<aid>/secret")
@@ -2421,7 +2421,7 @@ def firm_update_watch_registry_put(host):
         return jsonify(error="That doesn't look like a valid token."), 400
     store.set_secret(firm_watch.SECRET_PREFIX + h, json.dumps({"username": user.strip(), "token": tok.strip()}))
     firm_watch._audit(current_user()["name"], "update_watch.registry.secret", h, "set")   # never the value
-    return jsonify(ok=True, registries=firm_watch.registries_view())
+    return jsonify(firm_secret_mask.answer(tok.strip()))
 
 
 @app.delete("/api/firm/update-watch/registries/<host>/secret")

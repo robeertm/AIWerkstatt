@@ -1050,9 +1050,11 @@ class Api(FreshStore):
                            json={"username": "reader", "token": TOKEN_STANDIN})
         self.assertEqual(r.status_code, 200)
         self.assertNotIn(TOKEN_STANDIN, r.get_data(as_text=True))
-        reg = r.get_json()["registries"][0]
-        self.assertEqual((reg["host"], reg["username"], len(reg["fingerprint"])), ("ghcr.io", "reader", 8))
-        body = self.admin.get("/api/firm/update-watch").get_data(as_text=True)
+        self.assertEqual(set(r.get_json()), {"ok", "fingerprint"})
+        got = self.admin.get("/api/firm/update-watch")
+        reg = got.get_json()["registries"][0]
+        self.assertEqual((reg["host"], reg["username"], reg["fingerprint"]), ("ghcr.io", "reader", r.get_json()["fingerprint"]))
+        body = got.get_data(as_text=True)
         self.assertNotIn(TOKEN_STANDIN, body)
         self.assertNotIn(TOKEN_STANDIN, json.dumps([dict(a) for a in audit.recent()]))
         self.assertEqual(self.admin.put("/api/firm/update-watch/registries/bad host/secret",

@@ -15,7 +15,7 @@ from functools import wraps
 from flask import jsonify, request
 
 import store as app_store
-from firm import issue_watch as iw
+from firm import issue_watch as iw, secret_mask
 
 
 def _gate(fn):
@@ -148,7 +148,7 @@ def install(app, admin_required, reader, current_user):
             tok = iw.check_token(_body().get("token"))
             app_store.set_secret(iw.SECRET_PREFIX + host, tok)
             iw._audit(by(), "issues.token.set", host)      # never the value
-            return jsonify(ok=True, tokens=iw.token_view())
+            return jsonify(secret_mask.answer(tok))
         return _call(go)
 
     @app.delete("/api/firm/issues/forges/<forge>/token")
