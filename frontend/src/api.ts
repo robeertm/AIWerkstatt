@@ -264,3 +264,17 @@ export const decideProposal = (id: number, approve: boolean) =>
 export const getRelated = () => fetch('/api/firm/related').then(j<import('./types').RelatedView>)
 export const setRelated = (apps: import('./types').RelatedItem[]) =>
   req('/api/firm/related', 'PUT', { apps }).then(j<{ ok: boolean; items: import('./types').RelatedItem[] }>)
+
+// plans view (docs/firm-plans.md): read for admins; every write is an admin session, approval also needs the own PIN
+const planUrl = (name: string, rest = '') => `/api/firm/plans/${encodeURIComponent(name)}${rest}`
+export const getPlans = () => fetch('/api/firm/plans').then(j<import('./types').PlansView>)
+export const getPlanSchedule = (name: string, slots?: number) =>
+  fetch(planUrl(name, '/schedule') + (slots ? `?slots=${slots}` : '')).then(j<import('./types').PlanSchedule>)
+export const getPlanDiff = (name: string) => fetch(planUrl(name, '/diff')).then(j<import('./types').PlanCompare>)
+export const approvePlan = (name: string, sha256: string, pin: string) =>
+  req(planUrl(name, '/approve'), 'POST', { sha256, confirm: pin }).then(j<{ name: string }>)
+export const withdrawPlan = (name: string, reason: string) => req(planUrl(name, '/withdraw'), 'POST', { reason }).then(j<{ ok: boolean }>)
+export const pausePlan = (name: string, paused: boolean) => req(planUrl(name, paused ? '/pause' : '/resume'), 'POST').then(j<{ ok: boolean }>)
+export const setPlanPriority = (name: string, value: number) => req(planUrl(name, '/priority'), 'POST', { value }).then(j<{ ok: boolean }>)
+export const deletePlan = (name: string) => req(planUrl(name), 'DELETE').then(j<{ ok: boolean }>)
+export const planEntryOption = (target: string, reason = '') => req('/api/firm/plan-entries/option', 'POST', { target, reason }).then(j<{ ok: boolean }>)

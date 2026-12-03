@@ -14,6 +14,33 @@ command line tool and its tests are unchanged, both ways of working side by side
 A plan is **never run without a human approval**. A draft is data only; a file in the drafts folder, a Chief token and the
 command line can only create drafts.
 
+## The view (`#/plans`, entry P2)
+
+Admins find the area "Plans" in the navigation (behind the master switch and `AIWERKSTATT_FIRM_PLANS`; members and guests get a
+short note and no data, because the routes are admin-only).
+
+* **List** (`#/plans`): one card per plan with its state (draft, active, paused, withdrawn), who drafted it, hours in total
+  and still ahead, a progress bar (entries done, options not counted) and the plan priority. Above the cards the **reserve**:
+  hours the switched-on slots stay busy with the approved plans against the warning horizon; below it the line turns into a
+  warning. Filter chips per state with counts. Running plans come first, then by priority.
+* **Detail** (`#/plans/<name>`): facts (hours, dry run, priority, who approved and when, short hash), actions, the entry table,
+  the time line and the comparison.
+  * *Actions (admin).* Approve (draft or withdrawn plan) asks for your own PIN and sends the hash of the text on screen: a plan
+    rewritten in between is refused (409). Pause and resume, withdraw (optional reason), delete (draft or withdrawn plan only), plan
+    priority 1 to 9. With the sign-in security area on, the fresh-confirmation dialog of [sign-in-security.md](sign-in-security.md)
+    comes on top. Held options have a "Switch on" button.
+  * *Entry table.* ID, title, tier (model family and effort, never the full model id), hours, dependencies and state. Below
+    700 px the table is one card per entry.
+  * *Time line.* One bar per entry from the **simulation of the engine** (`simulate()` of the plan script: dependencies, one entry
+    per track at a time, `n` parallel slots; options stay out). The slot choice asks the schedule route again, so "what if there
+    were four slots" is answered by the engine, not by the browser. If the measured pace differs from 1, the real-time estimate
+    is shown next to it.
+  * *Draft against approved.* The text of a plan is stored when it is approved (`plan_approved`). While a draft or a withdrawn
+    plan is open, the view lists entries added, removed and changed (title, tier, hours, dependencies, option, release, ...) and
+    changes of the plan itself. Rewritten instructions show only as a line count, the text never leaves the server here.
+* **Who drafted it**: `drafted_kind` is `chief` (a Chief token), `folder` (drafts folder), `cli` or `human`; a label only,
+  approval never depends on it.
+
 ## Life of a plan
 
 ```
@@ -75,6 +102,8 @@ All routes answer **404 while the master switch or `AIWERKSTATT_FIRM_PLANS` is o
 | --- | --- | --- |
 | `GET /api/firm/plans` | admin, coordinator token, Chief token | status of the engine (`projectplan-status/1`) plus per plan `sha256`, `state`, `drafted_by`, `approved_by`, `approved_at`, `waves`, and `settings` |
 | `GET /api/firm/plans/<name>` | same | `{name, state, sha256, drafted_by, ..., plan}` (the plan text) |
+| `GET /api/firm/plans/<name>/schedule?slots=1..16` | same | the dry schedule: `{slots, slots_on, end_h, sum_h, pace_factor, entries: [{key, project, id, track, title, hours, optional, model, effort, priority, depends_on, start_h, end_h}], unscheduled}`; options and entries that never start have `start_h` null; 400 for a slot count that is not a number, 404 for an unknown plan |
+| `GET /api/firm/plans/<name>/diff` | same | `{name, state, sha256, has_base, base_sha256, base_approved_by, base_approved_at, diff}`; `diff` = `{same, plan: [{field, old, new}], added, removed, changed: [{key, fields}], hours: {old, new}}`, `null` while the plan was never approved; never contains instruction text |
 | `POST /api/firm/plans-validate` | admin, Chief token | `{plan}` checked, nothing stored: `{ok, errors, tasks, sum_h, dry_run_h, sha256}` |
 | `POST /api/firm/plans` | admin, Chief token | `{plan}` (object or JSON text) stored as a draft: `{name, sha256, state}` |
 | `DELETE /api/firm/plans/<name>` | admin | deletes a draft or withdrawn plan (not an approved one) |
@@ -112,4 +141,7 @@ follow-ups, proposals) come with the Chief entries of the blueprint.
 and the 403/409/429 cases, withdraw and re-approval, filing order, state across two engine objects, pause, options, hand
 controls, priority, waves, kill switch, pace per model from the real start, horizon and one-shot warning, running entry with
 its rest, the worker job and its switches, one run with the real internal task function, every role and token profile
-on every route). The engine itself stays covered by `python3 -m unittest discover -s scripts/chain`.
+on every route). The engine itself stays covered by `python3 -m unittest discover -s scripts/chain`. The view adds the class `View` (author kind, the kept base, the comparison of a
+redrafted plan, instructions only as a line count, the schedule per slot count) and the routes `schedule` and `diff` in `Api_`
+(every role and token profile). Frontend rules: `node --test frontend/tests/plans.test.mjs`; walk-through
+`python3 scripts/plans_rundgang.py --out OUT` (fixture, no backend; layout measured by `scripts/layout_check.py`).

@@ -333,6 +333,7 @@ class DbPlans(pp.ProjectPlans):
             with store.tx() as c:
                 c.execute("DELETE FROM plans WHERE name=?", (name,))
                 c.execute("DELETE FROM plan_entry_state WHERE plan=?", (name,))
+                c.execute("DELETE FROM plan_approved WHERE name=?", (name,))
             self.note("draft_deleted", plan=name)
         self.op(go)
         audit.append(_actor(by), "plans.draft_delete", name)
@@ -400,6 +401,10 @@ class DbPlans(pp.ProjectPlans):
             with store.tx() as c:
                 c.execute("UPDATE plans SET state='approved', approved_by=?, approved_at=?, updated_at=? WHERE name=?",
                           (pp.clean(by, 40), stamp, stamp, name))
+                c.execute("INSERT INTO plan_approved(name, json, sha256, approved_by, approved_at) VALUES(?,?,?,?,?) "
+                          "ON CONFLICT(name) DO UPDATE SET json=excluded.json, sha256=excluded.sha256, "
+                          "approved_by=excluded.approved_by, approved_at=excluded.approved_at",
+                          (name, text, full, pp.clean(by, 40), stamp))
             ps = self.s["plans"].setdefault(name, {})
             ps.update({"approved": chain.iso(self.now()), "approved_ts": self.now(), "by": pp.clean(by, 40),
                        "sha": full[:16], "sha256": full, "source": "app", "withdrawn": None, "withdrawn_reason": None})
@@ -491,12 +496,111 @@ class DbPlans(pp.ProjectPlans):
             r = rows.get(pl["name"])
             if r:
                 pl.update({"sha256": r["sha256"], "state": r["state"], "drafted_by": r["drafted_by"] or None,
-                           "drafted_at": r["drafted_at"], "approved_by": r["approved_by"], "approved_at": r["approved_at"]})
+                           "drafted_at": r["drafted_at"], "approved_by": r["approved_by"], "approved_at": r["approved_at"],
+                           "drafted_kind": author_kind(r["drafted_by"])})
             wave = sorted({d.split(":", 1)[0] for t in pl["tasks"] for d in t["depends_on"] if ":" in str(d)})
             pl["waves"] = [{"plan": w, "known": w in names,
                             "state": (rows[w]["state"] if w in rows else None)} for w in wave]
         st["settings"] = {"horizon_h": self.warn_h()}
         return st
+
+
+def author_kind(by):
+    """Who wrote a draft: ``chief`` (a Chief token), ``folder`` (the drafts folder), ``cli`` (the command line) or ``human``
+    (a signed-in admin). Only a label for the view; approval never depends on it."""
+    by = str(by or "")
+    if by.startswith("chief:"):
+        return "chief"
+    return {"drafts-folder": "folder", "cli": "cli"}.get(by, "human" if by else "unknown")
+
+
+SLOTS_MAX = 16
+_FIELDS = ("title", "track", "model", "effort", "hours", "priority", "optional", "release", "release_fix", "live")
+
+
+def _entry_view(e):
+    t = e["t"]
+    out = {f: t.get(f) for f in _FIELDS if f in t}
+    out["depends_on"] = sorted(e["deps"])
+    out["prompt_sha"] = sha_of(str(t.get("prompt") or ""))[:12]
+    out["prompt_lines"] = len(str(t.get("prompt") or "").splitlines())
+    return out
+
+
+def diff_plans(old, new):
+    """Structural difference of two plans (never prompt text, only that it changed):
+    ``{same, plan: [{field, old, new}], added, removed, changed: [{key, fields: [{field, old, new}]}], hours: {old, new}}``."""
+    a, _ = pp.flatten(old) if isinstance(old, dict) else ({}, [])
+    b, order = pp.flatten(new) if isinstance(new, dict) else ({}, [])
+    head = []
+    for f in ("title", "date"):
+        x, y = (old or {}).get(f), (new or {}).get(f)
+        if x != y:
+            head.append({"field": f, "old": x, "new": y})
+    changed = []
+    for k in order:
+        if k not in a:
+            continue
+        x, y = _entry_view(a[k]), _entry_view(b[k])
+        fields = [{"field": f, "old": x.get(f), "new": y.get(f)} for f in sorted(set(x) | set(y))
+                  if f not in ("prompt_sha", "prompt_lines") and x.get(f) != y.get(f)]
+        if x["prompt_sha"] != y["prompt_sha"]:
+            fields.append({"field": "prompt", "old": x["prompt_lines"], "new": y["prompt_lines"]})
+        if fields:
+            changed.append({"key": k, "fields": fields})
+    added = [k for k in order if k not in a]
+    removed = [k for k in a if k not in b]
+    hours = {"old": round(sum(float(e["t"]["hours"]) for e in a.values()), 2),
+             "new": round(sum(float(e["t"]["hours"]) for e in b.values()), 2)}
+    return {"same": not (head or added or removed or changed), "plan": head, "added": added, "removed": removed,
+            "changed": changed, "hours": hours}
+
+
+def compare(name):
+    """Draft (or withdrawn plan) against the text that was approved: ``{name, state, has_base, base_sha256, sha256,
+    base_approved_by, base_approved_at, diff}``; ``None`` for an unknown plan. An approved plan equals its base."""
+    row = plan_text(name)
+    if not row:
+        return None
+    base = store.query_one("SELECT json, sha256, approved_by, approved_at FROM plan_approved WHERE name=?", (name,))
+    out = {"name": name, "state": row["state"], "sha256": row["sha256"], "has_base": bool(base), "base_sha256": None,
+           "base_approved_by": None, "base_approved_at": None, "diff": None}
+    if base:
+        out.update(base_sha256=base["sha256"], base_approved_by=base["approved_by"], base_approved_at=base["approved_at"],
+                   diff=diff_plans(_loads(base["json"], {}), row["plan"]))
+    return out
+
+
+def schedule(name, slots=None, engine=None):
+    """The dry schedule of one stored plan (the simulation of the engine): one row per entry with start and end in plan
+    hours, the pace factor of the pool for the real-time estimate, and the entries that never start (optional ones).
+    ``slots`` 1-16, default the switched-on worker slots. ``None`` for an unknown plan."""
+    row = plan_text(name)
+    if not row:
+        return None
+    e = engine or DbPlans()
+    if slots is None:
+        slots = e.slots_on()
+    slots = max(1, min(int(slots), SLOTS_MAX))
+    plan = row["plan"]
+    sim = pp.simulate(plan, slots)
+    allt, order = pp.flatten(plan)
+    rows = []
+    for k in order:
+        span = sim["tasks"].get(k)
+        t = allt[k]["t"]
+        rows.append({"key": k, "project": allt[k]["project"]["id"], "id": t["id"], "track": t["track"],
+                     "title": pp.clean(t["title"], 160), "hours": float(t["hours"]), "optional": bool(t.get("optional")),
+                     "model": pp.clean(t.get("model") or "", 80) or None, "effort": pp.clean(t.get("effort") or "", 20) or None,
+                     "priority": t.get("priority"), "depends_on": list(allt[k]["deps"]), "start_h": span[0] if span else None,
+                     "end_h": span[1] if span else None})
+    try:
+        pace = e.runway()["pace_factor"]
+    except Exception:   # noqa: BLE001 - a pace that cannot be read is 1.0, never an error page
+        pace = 1.0
+    return {"name": name, "state": row["state"], "sha256": row["sha256"], "slots": slots, "slots_on": e.slots_on(),
+            "end_h": sim["end_h"], "sum_h": sim["sum_h"], "pace_factor": pace if isinstance(pace, (int, float)) else 1.0,
+            "entries": rows, "unscheduled": list(sim["unscheduled"]), "per_project": sim["per_project"]}
 
 
 class Mismatch(Refused):

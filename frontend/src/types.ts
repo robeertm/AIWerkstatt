@@ -278,3 +278,42 @@ export type NotifyView = {
   channels: string[]; levels: string[]; missing: string | null
   queue: { pending: number; sent: number; failed: number; report: number; last_sent: string | null; last_error: string }
 }
+
+// ---------- plans view (GET /api/firm/plans, .../<name>/schedule, .../<name>/diff; docs/firm-plans.md) ----------
+export type PlanRow = {
+  key: string; project: string; id: string; track: string; title: string; hours: number; priority: number | null
+  depends_on: string[]; optional: boolean; state: string; halt: string | null
+  waiting_on: { key: string; state: string; thread: number | null }[]
+}
+export type PlanSummary = {
+  name: string; title: string; date: string | null; plan_priority: number; sum_h: number; dry_run_end_h: number
+  state: 'draft' | 'approved' | 'withdrawn'; approved: boolean; paused: boolean; sha256: string
+  drafted_by: string | null; drafted_kind: 'chief' | 'folder' | 'cli' | 'human' | 'unknown'; drafted_at: string | null
+  approved_by: string | null; approved_at: string | null
+  projects: { id: string; name: string }[]; tasks: PlanRow[]
+  waves: { plan: string; known: boolean; state: string | null }[]
+  counts: Record<string, number>
+}
+export type PlansView = {
+  format: string; killed: string | null; halt: string | null; plans: PlanSummary[]
+  runway: { rest_h: number; slots: number; runway_h: number; tasks: number; pace_factor: number; warn_h: number; warned?: boolean }
+  settings: { horizon_h: number }
+}
+export type PlanScheduleEntry = {
+  key: string; project: string; id: string; track: string; title: string; hours: number; optional: boolean
+  model: string | null; effort: string | null; priority: number | null; depends_on: string[]
+  start_h: number | null; end_h: number | null
+}
+export type PlanSchedule = {
+  name: string; state: string; sha256: string; slots: number; slots_on: number; end_h: number; sum_h: number
+  pace_factor: number; entries: PlanScheduleEntry[]; unscheduled: string[]
+}
+export type PlanFieldChange = { field: string; old: unknown; new: unknown }
+export type PlanDiff = {
+  same: boolean; plan: PlanFieldChange[]; added: string[]; removed: string[]
+  changed: { key: string; fields: PlanFieldChange[] }[]; hours: { old: number; new: number }
+}
+export type PlanCompare = {
+  name: string; state: string; sha256: string; has_base: boolean; base_sha256: string | null
+  base_approved_by: string | null; base_approved_at: string | null; diff: PlanDiff | null
+}

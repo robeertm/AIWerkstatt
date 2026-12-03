@@ -111,9 +111,10 @@ API_ENDPOINTS["coordinator"] |= {"firm_decisions_list", "firm_decision_get", "fi
                                  "firm_proposals_list", "firm_proposal_create"}
 # chief (docs/firm-plans.md): the Chief agent reads projects, tasks, plans, the register and the event feed and WRITES plan
 # drafts, nothing else. It can never approve, pause, withdraw, change a priority or an option, change settings or release.
-API_ENDPOINTS["coordinator"] |= {"firm_plans_list", "firm_plan_get"}
+API_ENDPOINTS["coordinator"] |= {"firm_plans_list", "firm_plan_get", "firm_plan_schedule", "firm_plan_diff"}
 API_ENDPOINTS["chief"] = frozenset({"projects_list", "project_detail", "thread_get", "firm_register_list",
-                                    "firm_events_list", "firm_plans_list", "firm_plan_get", "firm_plans_validate",
+                                    "firm_events_list", "firm_plans_list", "firm_plan_get", "firm_plan_schedule", "firm_plan_diff",
+                                    "firm_plans_validate",
                                     "firm_plan_draft"})
 API_WRITES = {"coordinator": frozenset({"thread_create", "thread_comment"}),
               "chief": frozenset({"firm_plan_draft"}),
@@ -2241,6 +2242,33 @@ def firm_plans_list():
 @_plans_reader
 def firm_plan_get(name):
     d = firm_plans.plan_text(name) if firm_plans.PLAN_RE.match(name) else None
+    if not d:
+        return jsonify(error="Plan not found."), 404
+    return jsonify(d)
+
+
+@app.get("/api/firm/plans/<name>/schedule")
+@_firm_gate("plans")
+@_plans_reader
+def firm_plan_schedule(name):
+    """Dry schedule of one plan (the simulation); ``?slots=1..16`` asks "what if there were n slots"."""
+    raw = request.args.get("slots")
+    try:
+        slots = int(raw) if raw not in (None, "") else None
+    except ValueError:
+        return jsonify(error="slots must be a number from 1 to %d." % firm_plans.SLOTS_MAX), 400
+    d = firm_plans.schedule(name, slots) if firm_plans.PLAN_RE.match(name) else None
+    if not d:
+        return jsonify(error="Plan not found."), 404
+    return jsonify(d)
+
+
+@app.get("/api/firm/plans/<name>/diff")
+@_firm_gate("plans")
+@_plans_reader
+def firm_plan_diff(name):
+    """Draft against the text that was approved (404 for an unknown plan, ``has_base: false`` if never approved)."""
+    d = firm_plans.compare(name) if firm_plans.PLAN_RE.match(name) else None
     if not d:
         return jsonify(error="Plan not found."), 404
     return jsonify(d)

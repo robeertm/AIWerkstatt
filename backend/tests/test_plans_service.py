@@ -85,7 +85,7 @@ class Fresh(unittest.TestCase):
         self.addCleanup(p.stop)
         store.set_path(None)
         self.addCleanup(store.set_path, None)
-        for t in ("plans", "plan_entry_state", "plan_meta"):
+        for t in ("plans", "plan_entry_state", "plan_meta", "plan_approved"):
             store.conn().execute("DELETE FROM %s" % t)
         shutil.rmtree(os.path.join(store.data_dir(), "plans"), ignore_errors=True)
         self.clock, self.api = Clock(), Api()
@@ -516,6 +516,101 @@ class WorkerJob(Fresh):
 
 # ------------------------------------------------------------------ the API
 
+class View(Fresh):
+    """P2: the approved text is kept, the draft is compared with it, the schedule is the engine's simulation."""
+
+    def edit(self, p, key="A2", **fields):
+        for t in p["projects"][0]["tasks"]:
+            if t["id"] == key:
+                t.update(fields)
+        return p
+
+    def test_author_kind_names_who_wrote_the_draft(self):
+        self.assertEqual([plans.author_kind(x) for x in ("chief:planner", "drafts-folder", "cli", "robin", "", None)],
+                         ["chief", "folder", "cli", "human", "unknown", "unknown"])
+        e = self.engine()
+        e.save_draft(plan(), "chief:planner")
+        self.assertEqual(e.view()["plans"][0]["drafted_kind"], "chief")
+        e.save_draft(plan("other"), "robin")
+        kinds = {p["name"]: p["drafted_kind"] for p in e.view()["plans"]}
+        self.assertEqual(kinds, {"demo": "chief", "other": "human"})
+
+    def test_compare_has_no_base_before_the_first_approval(self):
+        self.engine().save_draft(plan(), "robin")
+        c = plans.compare("demo")
+        self.assertEqual((c["state"], c["has_base"], c["diff"]), ("draft", False, None))
+        self.assertIsNone(plans.compare("nope"))
+
+    def test_approved_plan_equals_its_base(self):
+        self.approved()
+        c = plans.compare("demo")
+        self.assertTrue(c["has_base"] and c["diff"]["same"])
+        self.assertEqual(c["base_sha256"], c["sha256"])
+        self.assertEqual(c["base_approved_by"], "admin")
+
+    def test_withdrawn_and_redrafted_plan_shows_what_changed(self):
+        e = self.approved()
+        base = plans.plan_text("demo")["sha256"]
+        e.withdraw_plan("demo", "admin", "rework")
+        p = self.edit(plan(), "A2", hours=3, title="two again", depends_on=[])
+        p["projects"][0]["tasks"].append({"id": "A4", "track": "z", "title": "new one", "hours": 1.5, "prompt": "New work."})
+        p["projects"][0]["tasks"] = [t for t in p["projects"][0]["tasks"] if t["id"] != "A3"]
+        e.save_draft(p, "chief:planner")
+        c = plans.compare("demo")
+        self.assertEqual((c["state"], c["base_sha256"]), ("draft", base))
+        self.assertNotEqual(c["sha256"], base)
+        d = c["diff"]
+        self.assertFalse(d["same"])
+        self.assertEqual((d["added"], d["removed"]), (["alpha/A4"], ["alpha/A3"]))
+        self.assertEqual([x["key"] for x in d["changed"]], ["alpha/A2"])
+        fields = {f["field"]: (f["old"], f["new"]) for f in d["changed"][0]["fields"]}
+        self.assertEqual(fields["hours"], (1, 3))
+        self.assertEqual(fields["depends_on"], (["alpha/A1"], []))
+        self.assertEqual(fields["title"], ("two", "two again"))
+        self.assertEqual((d["hours"]["old"], d["hours"]["new"]), (4, 6.5))
+
+    def test_diff_reports_prompt_change_without_the_text(self):
+        old, new = plan(), self.edit(plan(), "A1", prompt="Do the first thing.\nAnd a second line.")
+        d = plans.diff_plans(old, new)
+        self.assertEqual(d["changed"], [{"key": "alpha/A1", "fields": [{"field": "prompt", "old": 1, "new": 2}]}])
+        self.assertNotIn("second line", json.dumps(d))
+        self.assertTrue(plans.diff_plans(old, plan())["same"])
+
+    def test_redraft_keeps_the_base_and_delete_removes_it(self):
+        e = self.approved()
+        e.withdraw_plan("demo", "admin")
+        e.save_draft(self.edit(plan(), "A1", hours=9), "robin")
+        self.assertTrue(plans.compare("demo")["has_base"])
+        e.delete_draft("demo", "admin")
+        self.assertEqual(store.query_all("SELECT name FROM plan_approved"), [])
+
+    def test_schedule_is_the_simulation_per_entry(self):
+        self.engine().save_draft(plan(), "robin")
+        s = plans.schedule("demo", 2, engine=self.engine())
+        rows = {r["key"]: r for r in s["entries"]}
+        self.assertEqual((rows["alpha/A1"]["start_h"], rows["alpha/A1"]["end_h"]), (0.0, 2.0))
+        self.assertEqual((rows["alpha/A2"]["start_h"], rows["alpha/A2"]["end_h"]), (2.0, 3.0))
+        self.assertIsNone(rows["alpha/A3"]["start_h"])               # optional: stays out
+        self.assertTrue(rows["alpha/A3"]["optional"])
+        self.assertEqual((rows["alpha/A1"]["model"], rows["alpha/A1"]["effort"]), ("claude-sonnet-5-5", "high"))
+        self.assertEqual((rows["alpha/A2"]["model"], rows["alpha/A2"]["effort"]), ("claude-opus-5-5", None))
+        self.assertEqual(rows["alpha/A2"]["depends_on"], ["alpha/A1"])
+        self.assertEqual((s["end_h"], s["sum_h"], s["slots"]), (3.0, 4.0, 2))
+        self.assertNotIn("prompt", json.dumps(s))
+
+    def test_schedule_slots_change_the_end(self):
+        p = plan(projects=[{"id": "alpha", "name": "Alpha", "release": {"kind": "none"}, "tasks": [
+            {"id": "A1", "track": "x", "title": "one", "hours": 2, "prompt": "p"},
+            {"id": "A2", "track": "y", "title": "two", "hours": 2, "prompt": "p"}]}])
+        self.engine().save_draft(p, "robin")
+        e = self.engine()
+        self.assertEqual(plans.schedule("demo", 1, engine=e)["end_h"], 4.0)
+        self.assertEqual(plans.schedule("demo", 2, engine=e)["end_h"], 2.0)
+        self.assertEqual(plans.schedule("demo", 999, engine=e)["slots"], plans.SLOTS_MAX)
+        self.assertEqual(plans.schedule("demo", 0, engine=e)["slots"], 1)
+        self.assertIsNone(plans.schedule("nope", 1, engine=e))
+
+
 class Api_(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -550,7 +645,7 @@ class Api_(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         store.set_path(None)
-        for t in ("plans", "plan_entry_state", "plan_meta"):
+        for t in ("plans", "plan_entry_state", "plan_meta", "plan_approved"):
             store.conn().execute("DELETE FROM %s" % t)
         wk.PLAN_CONFIRM_FAILS.clear()
         wk.CHIEF_LIMIT.reset()
@@ -570,7 +665,8 @@ class Api_(unittest.TestCase):
             for c, h in ((self.admin, {}), (self.member, {}), (self.anon, {}), (self.anon, self.bearer(self.chief))):
                 for m, u in (("get", "/api/firm/plans"), ("get", "/api/firm/plans/demo"), ("post", "/api/firm/plans"),
                              ("post", "/api/firm/plans/demo/approve"), ("post", "/api/firm/plans/demo/pause"),
-                             ("get", "/api/firm/plans-settings"), ("post", "/api/firm/plan-entries/option")):
+                             ("get", "/api/firm/plans-settings"), ("post", "/api/firm/plan-entries/option"),
+                             ("get", "/api/firm/plans/demo/schedule"), ("get", "/api/firm/plans/demo/diff")):
                     r = getattr(c, m)(u, headers=h)
                     self.assertEqual(r.status_code, 404, (m, u))
         with mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM_PLANS": "off"}):
@@ -710,6 +806,28 @@ class Api_(unittest.TestCase):
         pl = d["plans"][0]
         self.assertEqual((pl["name"], pl["state"], pl["approved"]), ("demo", "draft", False))
         self.assertEqual(len(pl["sha256"]), 64)
+
+    def test_schedule_and_diff_routes(self):
+        sha = self.draft().get_json()["sha256"]
+        d = self.admin.get("/api/firm/plans/demo/diff").get_json()
+        self.assertEqual((d["state"], d["has_base"]), ("draft", False))
+        self.assertEqual(self.approve(sha, confirm=PIN).status_code, 200)
+        d = self.admin.get("/api/firm/plans/demo/diff").get_json()
+        self.assertTrue(d["has_base"] and d["diff"]["same"])
+        s = self.admin.get("/api/firm/plans/demo/schedule?slots=2").get_json()
+        self.assertEqual((s["slots"], s["end_h"]), (2, 3.0))
+        self.assertEqual(len(s["entries"]), 3)
+        self.assertEqual(self.admin.get("/api/firm/plans/demo/schedule").status_code, 200)
+        self.assertEqual(self.admin.get("/api/firm/plans/demo/schedule?slots=x").status_code, 400)
+        for u in ("schedule", "diff"):
+            self.assertEqual(self.admin.get("/api/firm/plans/nope/" + u).status_code, 404)
+            self.assertEqual(self.admin.get("/api/firm/plans/Bad%20Name/" + u).status_code, 404)
+            self.assertEqual(self.member.get("/api/firm/plans/demo/" + u).status_code, 403)
+            self.assertEqual(self.anon.get("/api/firm/plans/demo/" + u).status_code, 401)
+            self.assertEqual(self.anon.get("/api/firm/plans/demo/" + u, headers=self.bearer(self.chief)).status_code, 200)
+            self.assertEqual(self.anon.get("/api/firm/plans/demo/" + u, headers=self.bearer(self.coord)).status_code, 200)
+            self.assertEqual(self.anon.get("/api/firm/plans/demo/" + u, headers=self.bearer(self.chain)).status_code, 401)
+            self.assertEqual(self.anon.get("/api/firm/plans/demo/" + u, headers=self.bearer(self.restricted)).status_code, 401)
 
     def test_malformed_names_and_bodies(self):
         self.assertEqual(self.admin.get("/api/firm/plans/Bad%20Name").status_code, 404)
