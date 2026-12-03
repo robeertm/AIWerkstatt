@@ -30,7 +30,7 @@ Redirects are never followed, timeouts are 10 s (mail 20 s). A failed delivery i
 4 h) and after six attempts marked failed; the last error text is shown in the settings.
 
 **Credentials are write-only.** The webhook address, the topic address and the mail password are entered once in the entry
-mask (`PUT /api/firm/notify/secret/<name>`), stored in the encrypted secret store, and from then on only shown as "saved".
+mask (`PUT /api/firm/notify/secret/<name>`), stored in the private secret store, and from then on only shown as "saved".
 They are never returned by any route, never written to the audit chain (only "set" or "removed") and are removed from error
 texts. Quiet hours, time zone, bundle interval, report time, language of outgoing messages (en, de) and the base address for
 links are plain settings.

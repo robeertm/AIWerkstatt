@@ -3,6 +3,7 @@ import type {
   UsageSummary, LimitStatus, UpdateInfo, GithubStatus, ActivityItem, ScanResult, PublishStatus,
   LiveFeed, Decision, BookRequest, Proposal, DecisionList, RequestList,
 } from './types'
+import type { Classified, Credential, Signin } from './signin'
 import { explain } from './friendly'
 import { securityHeaders, nextStep } from './security/csrf'
 import { requestConfirm } from './security/confirm'
@@ -116,8 +117,23 @@ export const setSecuritySettings = (require_admin_2fa: boolean) =>
 
 // providers
 export const getProviders = () => fetch('/api/providers').then(j<{ providers: Provider[] }>)
-export const connectProvider = (id: string, mode: string, value: string) =>
-  req(`/api/providers/${id}/credentials`, 'POST', { mode, value }).then(j<{ ok: boolean }>)
+// Answers whose body matters on failure too (sign-in reasons, "that is an API key"): status + parsed body, no throw.
+async function body<T>(r: Response): Promise<{ ok: boolean; status: number; data: T }> {
+  let data = {} as T
+  try { data = await r.json() } catch { /* not JSON: the status decides */ }
+  return { ok: r.ok, status: r.status, data }
+}
+export const connectProvider = (id: string, mode: string, value: string, acceptApiKey = false) =>
+  req(`/api/providers/${id}/credentials`, 'POST', { mode, value, accept_api_key: acceptApiKey }).then(body<{ ok?: boolean; kind?: string; need_accept?: boolean; credential?: Credential }>)
+export const checkProviderValue = (id: string, value: string) =>
+  req(`/api/providers/${id}/check`, 'POST', { value }).then(j<Classified>)
+export const probeProvider = (id: string) =>
+  req(`/api/providers/${id}/probe`, 'POST').then(j<{ state: string; credential: Credential | null }>)
+export const startSignin = (id: string) => req(`/api/providers/${id}/signin`, 'POST').then(body<Signin | { code: string }>)
+export const getSignin = (id: string, sid: string) => fetch(`/api/providers/${id}/signin/${sid}`).then(body<Signin>)
+export const sendSigninCode = (id: string, sid: string, code: string) =>
+  req(`/api/providers/${id}/signin/${sid}/code`, 'POST', { code }).then(body<Signin | { code: string }>)
+export const cancelSignin = (id: string, sid: string) => req(`/api/providers/${id}/signin/${sid}`, 'DELETE').then(body<Signin>)
 export const disconnectProvider = (id: string) => req(`/api/providers/${id}/credentials`, 'DELETE').then(j<{ ok: boolean }>)
 
 // projects

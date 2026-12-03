@@ -91,6 +91,13 @@ RULES = {
     "user_factors_reset": _r("admin", "write", "users", "security"),
     "providers_connect": _r("admin", "write", "providers"),
     "providers_disconnect": _r("admin", "write", "providers"),
+    # guided sign-in: the fresh confirmation is asked once when it starts; the flow then belongs to that admin
+    "providers_signin_start": _r("admin", "write", "providers"),
+    "providers_signin_get": ADMIN_READ,
+    "providers_signin_code": ADMIN_WRITE,
+    "providers_signin_cancel": ADMIN_WRITE,
+    "providers_check": ADMIN_WRITE,            # format check only, stores nothing
+    "providers_probe": ADMIN_WRITE,            # one tiny test call with the stored credential
     "github_connect": _r("admin", "write", "secrets"),
     "github_disconnect": _r("admin", "write", "secrets"),
     "app_wish_pending": ADMIN_READ, "app_wish_image": ADMIN_READ,

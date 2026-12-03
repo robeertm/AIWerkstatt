@@ -1,20 +1,78 @@
 # Connecting AI providers
 
 AIWerkstatt drives a coding-agent **CLI** behind each provider. On first run it
-asks you to connect at least one. Your key is stored **encrypted in the app's
-private volume** — never in the repo, never in a container image, and only ever
-sent to the provider you chose. You pick **which provider and model per project**.
+asks you to connect at least one. Your key is stored in the app's **private data
+volume** (its database file, readable only by the app) — never in the repo, never
+in a container image, never in a log, and only ever handed to the provider's own
+CLI. You pick **which provider and model per project**.
 
 ## Bundled providers
 
 ### Anthropic Claude
 
 - **CLI:** `claude` (Claude Code).
-- **Auth:** an Anthropic **API key** (`ANTHROPIC_API_KEY`) **or** a Claude
-  **subscription token** via `claude setup-token` (OAuth).
+- **Auth:** a Claude **subscription** (Pro, Max, Team or Enterprise) with the guided
+  sign-in below — no terminal needed — **or** an Anthropic **API key**
+  (`ANTHROPIC_API_KEY`, billed per use).
 - **Get a key:** [console.anthropic.com/settings/keys](https://console.anthropic.com/settings/keys)
 - **Models:** Opus 5.5 (most capable), Sonnet 5.5 (balanced), Haiku 5.5 (fast & cheap), Fable 5.1 (older IDs stay valid; needs claude-code >= 2.1.280), with
   selectable reasoning effort.
+
+### Subscription sign-in (one click, no terminal)
+
+**⚙️ Providers → Connect my Claude subscription** walks you through three steps:
+
+1. **Open the sign-in page.** A button opens Claude's own sign-in page. Sign in
+   with the account that has your plan and click *Authorize*.
+2. **Paste the code.** The page shows a code. Copy it, paste it into the box
+   (or press *Paste*) and press *Connect*.
+3. **Done.** The card shows *Connected with your subscription*, the end date and
+   the result of a short test call.
+
+![Step 1: open Claude's sign-in page](screenshots/signin-step1.png)
+![Connected: end date and test result](screenshots/signin-connected.png)
+
+**How it works.** AIWerkstatt never builds a sign-in link and never sees your
+password. It starts the unmodified Claude Code CLI (`claude setup-token`) in a
+short-lived agent-runner container, shows the link the CLI prints, types the code
+you paste back into the CLI and keeps the long-lived token the CLI prints. The
+token travels from that container to the app one-time-pad encrypted, is stored
+like every other provider credential and never reaches the browser, a log, a
+task or the live feed. Only an admin can connect a provider, and a sign-in that
+one admin started is invisible to everybody else. This is the CLI's own,
+documented way to sign in for scripts and CI.
+
+**How long it lasts.** The CLI's token is valid for **one year**. The card shows
+the end date; two weeks before, admins see a banner with a *Renew* button that
+starts the same three steps. A pasted token (see below) shows its end date as an
+estimate, because the day it was made is unknown.
+
+**The test call.** After connecting (and on *Test again*) AIWerkstatt runs one
+tiny request through the CLI and says in plain words what happened: it worked;
+the usage limit of your plan is reached right now; the sign-in has ended; the
+code doesn't work; or this account may not use Claude Code. API keys are tested
+with the provider's free model list instead.
+
+**Something went wrong?**
+
+| You see | What to do |
+|---|---|
+| *The code was not accepted* | Press *Try again* and copy the **whole** code. Codes work once and only for a few minutes. |
+| *This account has no plan that includes Claude Code* | You signed in with an account without Pro, Max, Team or Enterprise — or the wrong account. Sign out on claude.ai and start again. |
+| *No connection to Claude* | The computer running AIWerkstatt has no internet. |
+| *This installation can't open the sign-in by itself* | AIWerkstatt runs without Docker access. Run `claude setup-token` on any computer with Claude Code and paste the long code under *I already have a code*. |
+
+**Already have a code or an API key?** Open *I already have a code or an API
+key* and paste it. AIWerkstatt tells you right away what it is: a subscription
+code (no extra cost), an **API key (costs extra for every use — you have to say
+yes once)**, a renewal code or browser cookie (wrong thing), or a key of another
+provider. Copy mistakes such as a whole `export NAME=…` line, quotes or line breaks
+are forgiven. Each provider keeps exactly one credential: connecting
+a subscription replaces a stored API key (the CLI would otherwise prefer the key
+and bill it).
+
+> A subscription is for your own use. If other people use your AIWerkstatt,
+> connect an API key instead.
 
 Claude is the **reference implementation** — the adapter the others are modelled
 on. If you're writing a new provider, read it first.

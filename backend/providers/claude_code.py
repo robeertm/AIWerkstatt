@@ -1,7 +1,7 @@
 """Anthropic Claude — via the Claude Code CLI (`claude`).
 
 Auth: an Anthropic API key (`ANTHROPIC_API_KEY`) OR a Claude subscription token
-(`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`). The run adapter lives in
+(`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token` — the guided sign-in in provider_signin.py runs it for you). The run adapter lives in
 ``agent-runner/providers/claude_code.py``.
 """
 from .base import ModelChoice, ProviderSpec, register
@@ -27,6 +27,6 @@ register(ProviderSpec(
     key_env="ANTHROPIC_API_KEY",
     key_prefix="sk-ant-",
     key_help_url="https://console.anthropic.com/settings/keys",
-    key_help="Create an API key at console.anthropic.com, or use a Claude "
-             "subscription via 'claude setup-token'.",
+    key_help="API keys come from console.anthropic.com and are billed per use. A Claude "
+             "subscription connects with the guided sign-in instead.",
 ))
