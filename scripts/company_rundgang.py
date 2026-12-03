@@ -1,8 +1,8 @@
 """Walk-through of the company view #/company (fixture + intercepted API answers, no backend).
 
-Scenes: the org chart with a running demo task (Chief card, Build and Review with slot tiles, the watchers), the side
+Scenes: the org chart with a running demo task (Chief card set up, Build and Review with slot tiles, the watchers), the side
 sheet with the live feed of that task, the kill switch dialog (PIN), the German page, the member view (no controls), a
-guest (no content) and a pool without a limit. Every scene is photographed and measured with scripts/layout_check.py. Extra
+guest (no content) and a pool without a limit (Chief not set up). Every scene is photographed and measured with scripts/layout_check.py. Extra
 assertions: cards of one row end on the same line (+-1 px), tiles of one row are equally high, no raw text, the sheet
 opens and closes, the kill button asks for the PIN and sends it, tap targets are at least 44 px on the phone.
 Exit 1 on a failed assertion, raw text or open layout findings.
@@ -44,6 +44,8 @@ SERVICES = [
      "purpose": "Checks opted-in containers for new images; observe by default, apply with before/after check and rollback",
      "state": "ok", "last_run": _iso(-1), "next_run": _iso(0.5), "stale": False, "off": False,
      "detail": "5 watched", "reports_to": "chief"},
+    {"name": "chief", "title": "Chief agent", "purpose": "Collects events, wakes the Chief once per batch", "state": "ok",
+     "last_run": _iso(-0.2), "next_run": _iso(0.3), "stale": False, "off": False, "detail": "asleep", "reports_to": "chief"},
 ]
 
 
@@ -60,8 +62,11 @@ def firm(content=True, control=True, limited=True, services=SERVICES):
         build = {"id": "build", "reports_to": "chief", "total": None, "busy": 2, "idle": None, "tiles": [BUSY, BUSY2], "more": 0}
         review = {"id": "review", "reports_to": "chief", "total": None, "busy": 0, "idle": None, "tiles": [], "more": 0}
         pool = {"max": None, "active": None, "waiting": 0}
+    # limited pool: a set-up Chief (entry C1: mode, model, last wake, open questions + proposals); unlimited: not set up yet
+    chief = ({"state": "asleep", "mode": "observe", "model": "claude-opus-5-5", "last_run": _iso(-40), "open_questions": 2}
+             if limited else {"state": "not_set_up", "mode": None, "model": None, "last_run": None, "open_questions": 0})
     return {"format": "firm-view/1", "content": True, "can_control": control, "departments": [build, review], "services": services,
-            "chief": {"state": "not_set_up", "mode": None, "model": None, "last_run": None, "open_questions": 0}, "pool": pool}
+            "chief": chief, "pool": pool}
 
 
 LIVE = {"entries": [{"seq": 1, "act": "read", "text": "Reading src/cart.ts", "at": 1764670000},
