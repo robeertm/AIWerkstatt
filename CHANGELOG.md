@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.63.0 — 2026-12-03
+
 ### Added
 - **Knowledge store for the company part (entry M1, area `knowledge` of `AIWERKSTATT_FIRM`, default on while the master
   switch is on).** Markdown files in the new `knowledge` volume are the source (`memory/`, `lessons/`, `handover/`,
