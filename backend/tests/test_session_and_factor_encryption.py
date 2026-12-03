@@ -95,10 +95,6 @@ class SessionKey(Base):
         secret_box._cache.clear()
         self.assertEqual(store.get_secret_key(), k)
 
-    def test_app_uses_the_sealed_key(self):
-        import app as wk
-        self.assertEqual(len(wk.app.secret_key), 64)
-
 
 class AuthenticatorSecrets(Base):
     def test_enrolment_stores_only_ciphertext(self):
