@@ -6,6 +6,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **Sign-in session key and authenticator-app secrets are encrypted at rest too.** The key that signs the sign-in
+  cookies (formerly plaintext `meta.secret_key`) and the TOTP secret of every user (`user_auth.totp_secret`, plus the
+  secret of a setup that is still open) now use the same AES-256-GCM box and key as the provider credentials. Existing
+  values are encrypted once at start, in the same transaction as the secrets table and each checked before it replaces
+  the old one; the session key keeps its value, so nobody is signed out by the upgrade; the file is vacuumed afterwards.
+  Missing or different secret key: people sign in again after a restart, an authenticator secret never turns its factor
+  off (the code check says the server key is missing; passkeys and recovery codes still work), nothing is deleted. `rotate`,
+  `status` (`two_factor` counts) and `forget-undecryptable` cover them; new `python3 -m secret_box probe` names any
+  credential still in the clear in the database or the data folder (place and rule, never a value). The remaining
+  clear-text items and why are listed in `docs/security.md`. A version before this one cannot read them (sign in and set
+  up the authenticator app again after a downgrade). Tests: `backend/tests/test_session_and_factor_encryption.py`.
+
 ## 0.64.0 — 2026-12-03
 
 ### Added

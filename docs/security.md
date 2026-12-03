@@ -87,6 +87,22 @@ the start of the web process, in one transaction, each new value checked against
 afterwards the file is vacuumed and the database runs with `secure_delete`, so the old plaintext does not stay in free
 pages. The `firm` worker only reads and decrypts.
 
+**More than the secrets table.** The same key and format also protect:
+
+- **the key that signs the sign-in cookies** (row `app:session-key`; older versions kept it as plaintext `meta.secret_key`,
+  it is moved once, with the same value, so nobody is signed out by the upgrade, and the old row is removed and vacuumed);
+- **the authenticator-app secret of every user** (`user_auth.totp_secret`, associated data `totp:<user name>`), and the
+  secret of a setup that is still open (it lives five minutes).
+
+Both are migrated, checked, rotated and forgotten by the same tools and in the same transaction as the secrets table.
+Missing or different key, for these two: the stored session key cannot be read, so the process signs cookies with a random
+key of its own: **people sign in again after a restart, nothing else is lost**, and the stored key stays untouched, so the
+old sessions work again once the key is back. An authenticator secret that cannot be decrypted **never turns the factor
+off**: it stays on, the code check answers that the server's secret key is missing (a passkey or a recovery code still
+works, they need no key), and nothing is changed. Only `forget-undecryptable --yes`, which you run after the key is lost
+for good, switches off exactly those factors (and, for a user left with no factor, their recovery codes); the person
+sets the app up again.
+
 Not encrypted, on purpose: rows `api_token:<name>`. They hold only the SHA-256 digest of a service token (see
 [Service tokens](#service-tokens)), which cannot be turned back into the token.
 
@@ -104,6 +120,18 @@ shows one line: *Stored secrets cannot be decrypted: the secret key (…/secret.
 or different from the one they were written with. Restore the key file from your backup; nothing was deleted.* Put the
 file back and it works again without a restart.
 
+**What is still stored in the clear, and why** (checked with `python3 -m secret_box probe`, below):
+
+| Where | What | Why it is not encrypted |
+|---|---|---|
+| `secrets` rows `api_token:<name>`, `auth_confirm.token_sha`, `train_confirms.token_hash` | SHA-256 digests of random 256-bit tokens | cannot be turned back into the token |
+| `users.pin_hash`, `user_auth.password_hash`, `user_auth.recovery` | salted password hashes, SHA-256 digests of recovery codes | one-way already |
+| `user_passkeys.public_key` | passkey public keys | public by definition |
+| `app_wishes.token` | the **name** of the service token a wish came from | a label, not the token |
+| `firm_kv` row `secret-mask:pepper` | key of the short fingerprints shown in the credential mask | cannot sign in or call anything; it only makes a fingerprint harder to guess offline. The `firm` worker may create it too, so it needs its own migration (open item) |
+| `<data>/quota-accounts/<id>/…` | credential files the unmodified CLI writes itself (mode 0600, private volume) | the CLI reads them as files; changing that would break it (open item: document, keep the volume private) |
+| `<data>/secret.key`, `secret.key.old-<time>` | the key itself | by design; `probe` lists their file modes |
+
 **Backups.** Back up `secret.key` together with the data volume (or keep `AIWERKSTATT_SECRET_KEY` somewhere safe). A
 database backup without the key does not reveal the secrets — and cannot be used to restore them either.
 
@@ -111,6 +139,9 @@ database backup without the key does not reveal the secrets — and cannot be us
 
 ```bash
 docker compose exec -u app web python3 -m secret_box status                # key source, fingerprint, counts
+                                                                            # (two_factor = authenticator secrets alone)
+docker compose exec -u app web python3 -m secret_box probe                 # credentials still in the clear in the
+                                                                            # database or data folder: place + rule, no value
 docker compose exec -u app web python3 -m secret_box rotate                # new key file, re-encrypt all rows;
                                                                             # the old file stays as secret.key.old-<time>
 docker compose exec -u app web python3 -m secret_box forget-undecryptable --yes   # key lost for good: drop only the
@@ -119,7 +150,8 @@ docker compose exec -u app web python3 -m secret_box forget-undecryptable --yes 
 
 **Downgrade.** A version before this change cannot read `enc:v1:` values. Going back to such a version (also an
 automatic rollback of a failed update that already started the new version) means re-entering the provider keys and
-tokens there.
+tokens there, signing in again (that version does not find its session key) and, for people with an authenticator app,
+setting it up again (or using a passkey or recovery code, or an admin resetting the factors).
 
 ## Provider sign-in: only through the unmodified CLI
 
