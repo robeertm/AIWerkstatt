@@ -159,7 +159,7 @@ The chain has no credit or quota guard of its own: it never reads an account bal
 limit, so there is nothing to switch off and no setting to expose. Pace is set by the plan
 limits (`per_day`, `per_track`), the soft pause (`chain.py pause | resume`) and the kill file.
 If you want a credit floor, wrap `chain.py pause` / `resume` in your own script and drive it from
-whatever usage number you trust (for example the per-user plan status the web service shows).
+whatever usage number you trust (for example the plan status the web service shows, which the CLI reports during runs).
 
 ## Self-healing
 

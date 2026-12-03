@@ -17,6 +17,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
 import db
+import secret_box
 
 
 def now():
@@ -128,18 +129,92 @@ def remove_user(name):
 
 
 # ---------- secrets (provider credentials) ----------
+# Encrypted at rest (secret_box.py: AES-256-GCM, key in <data>/secret.key or AIWERKSTATT_SECRET_KEY). Rows
+# "api_token:<name>" stay as they are: they hold only a SHA-256 digest plus the profile (see secret_box.EXEMPT_PREFIXES)
+# and are read by raw SQL further down. Every other read of the table goes through get_secret / secret_rows.
+
+SecretKeyError = secret_box.SecretKeyError
+
+
+def _data_dir():
+    return os.path.dirname(os.path.abspath(db._DB))
+
 
 def set_secret(key, value):
-    db.execute("INSERT OR REPLACE INTO secrets(key, value) VALUES(?,?)", (key, value))
+    """Store a secret (text, or anything JSON-serialisable). Raises SecretKeyError when the key at hand does not fit
+    the secrets already stored (missing or different key file): nothing is written then."""
+    if value is None or secret_box.exempt(key):
+        db.execute("INSERT OR REPLACE INTO secrets(key, value) VALUES(?,?)", (key, value))
+        return
+    with db._lock:
+        c = db.conn()
+        try:
+            stored = secret_box.seal(secret_box.write_key(c, _data_dir()), key, value)
+        finally:
+            if c.in_transaction:
+                c.commit()      # the first write records the key fingerprint in meta
+        db.execute("INSERT OR REPLACE INTO secrets(key, value) VALUES(?,?)", (key, stored))
 
 
 def get_secret(key, default=None):
+    """The plain value, or ``default`` when there is none or it cannot be decrypted (missing/different key)."""
     r = db.query_one("SELECT value FROM secrets WHERE key=?", (key,))
-    return r["value"] if r else default
+    if not r:
+        return default
+    return secret_box.reveal(_data_dir(), key, r["value"], default)
 
 
 def delete_secret(key):
     db.execute("DELETE FROM secrets WHERE key=?", (key,))
+
+
+def delete_secrets_with_prefix(prefix):
+    """Delete every row whose key starts with ``prefix`` (no value is read). Returns the number of rows removed."""
+    return db.execute("DELETE FROM secrets WHERE substr(key, 1, ?)=?", (len(prefix), prefix)).rowcount
+
+
+def secret_rows(prefix):
+    """[(key, plain value)] of every row whose key starts with ``prefix``; rows that cannot be decrypted are left
+    out (and reported once on stderr)."""
+    out = []
+    for r in db.query_all("SELECT key, value FROM secrets WHERE substr(key, 1, ?)=? ORDER BY key",
+                          (len(prefix), prefix)):
+        v = secret_box.reveal(_data_dir(), r["key"], r["value"], None)
+        if v is not None:
+            out.append((r["key"], v))
+    return out
+
+
+def migrate_secrets():
+    """Encrypt plaintext rows left by an older version (web process only, at start). Never raises: a missing or
+    different key is reported once on stderr and by secret_status(); nothing is changed then."""
+    try:
+        with db._lock:
+            return secret_box.migrate(db.conn(), _data_dir())
+    except secret_box.SecretKeyError as e:
+        secret_box.warn_once(str(e))
+    except Exception as e:  # noqa: BLE001 - the app starts anyway; values stay readable as they are
+        secret_box.warn_once("Encrypting the stored secrets failed (%s); nothing was changed." % type(e).__name__)
+    return 0
+
+
+_status_cache = [0.0, None]
+
+
+def secret_status(max_age=0):
+    """{"ok", "reason", counts ...} for health views; never a value or key material. ``max_age`` (s) reuses a recent
+    answer (the health route is polled often)."""
+    if max_age and _status_cache[1] is not None and time.monotonic() - _status_cache[0] < max_age:
+        return dict(_status_cache[1])
+    with db._lock:
+        c = db.conn()
+        try:
+            st = secret_box.status(c, _data_dir())
+        finally:
+            if c.in_transaction:
+                c.commit()
+    _status_cache[:] = [time.monotonic(), st]
+    return dict(st)
 
 
 def provider_connected(provider_id):

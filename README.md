@@ -206,9 +206,11 @@ After that, every update is one click.
 
 ## 🔌 Connect your AI provider
 
-On first run AIWerkstatt asks you to connect at least one provider. Your key is stored in
-the app’s **private data volume** — never in the repo, never in a log, never sent anywhere but
-the provider you chose. Pick per project which provider and model to use.
+On first run AIWerkstatt asks you to connect at least one provider. Your key is stored
+**encrypted (AES-256-GCM)** in the app’s **private data volume** — never in the repo, never in a
+log, never sent anywhere but the provider you chose. Back up the key file `secret.key` together
+with the data volume; a database copy alone does not reveal the keys
+([details](docs/security.md#encryption-at-rest)). Pick per project which provider and model to use.
 
 **Claude subscription in one click:** ⚙️ Providers → *Connect my Claude subscription* → sign in
 on Claude’s own page → paste the code it shows → done. No terminal, no extra cost; the card shows
@@ -341,8 +343,9 @@ AIWerkstatt itself makes only these outbound connections:
 - **Your AI provider.** Agents run in their own containers, with internet access (the provider and git/npm
   need it). The provider's command-line tool inside that container talks to the provider you chose for the
   project — Anthropic, OpenAI or Google. The AIWerkstatt backend itself does not call a model API.
-- **Optional plan-usage readout.** Only if a user connects their Claude account for the usage display, the
-  backend asks Anthropic's usage endpoint for those numbers.
+- **No sign-in of its own.** Subscription sign-in happens only inside the provider's unmodified command-line
+  tool. The plan's session and weekly use in the usage dialog come from that tool's own output during a run; the
+  backend never asks the provider for them.
 - **GitHub, update check.** When an admin has the page open, the backend asks the GitHub releases API for the
   latest release (cached for an hour). Switch the automatic check off with `AIWERKSTATT_UPDATE_CHECK=off` in
   `.env` (the compose file passes it through); the "Check for updates" button still asks when an admin clicks

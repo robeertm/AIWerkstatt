@@ -299,18 +299,17 @@ class Sources(unittest.TestCase):
 
     def test_no_source_means_none(self):
         with mock.patch.dict(os.environ, {quota_source.FILE_ENV: ""}), \
-                mock.patch.object(quota_source, "_connected_user", return_value=None):
+                mock.patch.object(quota_source.planlimit, "is_connected", return_value=False):
             self.assertIsNone(quota_source.resolve({}))
             self.assertIsNone(quota_source.read(T0, {}))
         self.assertIsNone(quota_source.resolve({"source": "none"}))
 
     def test_planlimit_adapter(self):
-        st = {"connected": True, "available": True, "weekly": {"pct": 40, "resets_at": "2026-12-02T04:00:00Z"},
-              "session": {"pct": None, "resets_at": None}}
-        with mock.patch.object(quota_source, "_connected_user", return_value="ann"), \
-                mock.patch.object(quota_source.planlimit, "get_status", return_value=st), \
-                mock.patch.object(quota_source.planlimit, "fetched_at", return_value=T0):
-            r = quota_source.read(T0, {"source": "planlimit"})
+        st = {"available": True, "source": "cli", "at": T0, "weekly": {"pct": 40, "resets_at": "2026-12-02T04:00:00Z"},
+              "session": None}
+        with mock.patch.object(quota_source.planlimit, "get_status", return_value=st) as gs:
+            r = quota_source.read(T0, {"source": "planlimit", "account": "acc1"})
+            self.assertEqual(gs.call_args.kwargs.get("account"), "acc1")
             self.assertEqual((r["source"], r["weekly"]["pct"], r["session"], r["at"]), ("planlimit", 40.0, None, T0))
             st2 = dict(st, available=False)
             with mock.patch.object(quota_source.planlimit, "get_status", return_value=st2):

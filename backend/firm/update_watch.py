@@ -505,14 +505,10 @@ def check_registry_host(host):
 def credentials():
     """{host: (username, token)} from the app's secret table (written by the web app only)."""
     out = {}
-    try:
-        rows = store.query_all("SELECT key, value FROM secrets WHERE key LIKE ?", (SECRET_PREFIX + "%",))
-    except Exception:
-        return out
-    for r in rows:
+    for key, value in store.secret_rows(SECRET_PREFIX):    # decrypted (secret_box)
         try:
-            d = json.loads(r["value"])
-            out[r["key"][len(SECRET_PREFIX):]] = (str(d["username"]), str(d["token"]))
+            d = json.loads(value) if isinstance(value, str) else value
+            out[key[len(SECRET_PREFIX):]] = (str(d["username"]), str(d["token"]))
         except (ValueError, KeyError, TypeError):
             continue
     return out

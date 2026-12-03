@@ -26,8 +26,28 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - The company view texts for the background service `firm-knowledge` (name and purpose in English and German) were missing, so the frontend test that pins every announced service failed in CI; they are added.
-- The docs said provider keys are stored encrypted; they are stored in the app's private data volume. The wording now
-  says so.
+- **Provider secrets are now really encrypted at rest.** Every value of the secrets table (provider keys and
+  subscription tokens, the GitHub token, forge, registry and notifier secrets) is stored with AES-256-GCM, a fresh nonce
+  per write and the row name bound as associated data. The key lives outside the database: `<data>/secret.key` (0600,
+  created on first use) or `AIWERKSTATT_SECRET_KEY`. Existing plaintext values are encrypted once at start, in one
+  transaction and each checked before it replaces the old one; afterwards the file is vacuumed and runs with
+  `secure_delete`, so no old plaintext stays in free pages. A missing or different key never deletes anything: the
+  integrations look "not connected", saving a new secret is refused with a plain message (English and German),
+  `/api/health` reports `secrets.ok`. Tools: `python3 -m secret_box status | rotate | forget-undecryptable`. Back up the
+  key file together with the data volume; a version before this one cannot read the encrypted values (re-enter the keys
+  after a downgrade). New dependency `cryptography`. See `docs/security.md`, "Encryption at rest". Tests:
+  `backend/tests/test_secret_encryption.py` (old-state migration, wrong or missing key, raw-byte probe of the database
+  file and its WAL).
+- **No more sign-in of its own for the plan readout.** The optional "Connect Claude account" button of the usage dialog
+  built its own sign-in link with the CLI's client id and sent the CLI's User-Agent; the provider's terms allow
+  third-party apps only the unmodified CLI. It is removed together with its routes (`/api/planlimit/connect…`), and rows
+  it may have stored are deleted at start (storing them had never worked). The usage dialog and the quota controller now
+  take a subscription's session and weekly use from what the unmodified CLI itself reports during a run (its
+  `rate_limit_event`; the runner keeps the latest per account in `<events>/plan/`). The backend makes no provider call
+  for it; the numbers appear after the first run on a subscription and never mix two accounts. A repository-wide test
+  (`backend/tests/test_no_client_impersonation.py`) fails on a CLI client id, a CLI User-Agent or an own OAuth request in
+  shipped code. See `docs/security.md`, "Provider sign-in".
+- A `rate_limit_event` whose `rate_limit_info` is not an object no longer breaks the stream parser of a run.
 
 
 ## 0.63.0 — 2026-12-03

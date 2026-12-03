@@ -1,8 +1,8 @@
 """Entry mask for credentials (entry S2): write only, answer {ok, fingerprint}, the value is in no answer, log or file.
 
 Run: cd backend && python3 -m unittest tests.test_secret_mask
-The canary values are assembled at run time. Where a credential is stored on purpose (the app's ``secrets`` table)
-the test checks that no OTHER table, file or log holds it.
+The canary values are assembled at run time. The app's ``secrets`` table stores them encrypted (secret_box), so no
+table, file or log holds the plain value at all.
 """
 import hashlib
 import io
@@ -179,7 +179,7 @@ class Routes(FreshStore):
                     raw += f.read()
         self.assertNotIn(CANARY.encode(), raw)
         self.assertGreater(len(store.query_all("SELECT * FROM audit_log")), 0, "the writes are in the audit chain")
-        # app database: only the secrets table
+        # app database: no table at all (the secrets table holds the value encrypted)
         c = sqlite3.connect(self.db._DB)
         try:
             tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
@@ -189,10 +189,11 @@ class Routes(FreshStore):
                     if CANARY in json.dumps([str(x) for x in row]):
                         holders.append(t)
                         break
-            self.assertEqual(sorted(set(holders)), ["secrets"])
+            self.assertEqual(sorted(set(holders)), [])
+            self.assertGreater(c.execute("SELECT COUNT(*) FROM secrets WHERE value LIKE 'enc:v1:%'").fetchone()[0], 0)
         finally:
             c.close()
-        # files in the data directories (the app database itself excluded: that is the store)
+        # files in the data directories (the app database itself excluded: checked row by row above)
         data = os.path.dirname(os.path.abspath(self.db._DB))
         for base in (data, self.t):
             for d, _sub, files in os.walk(base):

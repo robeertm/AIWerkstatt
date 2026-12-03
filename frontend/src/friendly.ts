@@ -44,6 +44,8 @@ export function explain(info: ErrInfo): string {
     return msg('err.githubNone')
   if (/no files to publish/i.test(raw))
     return msg('err.nothingPublish')
+  if (/secret key|stored secrets|cannot be decrypted|package 'cryptography'/i.test(raw) && (s === 503 || !s))
+    return msg('err.secretKey')
   if (/leak scan found/i.test(raw))
     return msg('err.leakScan')
   if (/publish this project to github first/i.test(raw))

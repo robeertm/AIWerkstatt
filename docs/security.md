@@ -55,7 +55,7 @@ throwaway app container.
 ## Provider keys live in the app's private volume
 
 Your provider API keys / tokens are stored in the **web container's private `data`
-volume** with restrictive permissions. They are:
+volume**, **encrypted** (see below). They are:
 
 - **not in the repository**, and **not baked into any container image**;
 - looked up at launch time and passed to an agent-runner **only as environment for
@@ -67,6 +67,77 @@ The GitHub token you connect for **Publish** follows the same rule: the push get
 `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0`). It is never part of a command line or a remote
 URL — a process's command line is readable by every local user (container processes show up
 in the host's process list), its environment only by the same user and root.
+
+### Encryption at rest
+
+Every value of the `secrets` table in `<data>/engine.db` (provider API keys and subscription tokens, the GitHub token,
+forge tokens of the issue watch, registry read credentials of the update watch, notifier secrets) is encrypted with
+**AES-256-GCM**. Each write uses a fresh random 96-bit nonce; the row's key name is bound to the ciphertext as
+associated data, so a value copied into another row does not decrypt. Stored form: `enc:v1:<base64url>`.
+
+**The key** is 32 random bytes, kept **outside the database**:
+
+- `AIWERKSTATT_SECRET_KEY` (base64 of 32 bytes; empty = not used), passed to both the `web` and the `firm` container, or
+- the key file `<data>/secret.key` (mode `0600`, owned by the app user uid 10001 that both containers run as). It is
+  created on the first write when no encrypted value exists yet; it is never created over existing encrypted values.
+
+The database only keeps a short fingerprint of the key (`meta.secret_key_fp`, an HMAC of a fixed label, never the key),
+so a different key is noticed before anything is written with it. Values from an older version are encrypted once at
+the start of the web process, in one transaction, each new value checked against the old one before it replaces it;
+afterwards the file is vacuumed and the database runs with `secure_delete`, so the old plaintext does not stay in free
+pages. The `firm` worker only reads and decrypts.
+
+Not encrypted, on purpose: rows `api_token:<name>`. They hold only the SHA-256 digest of a service token (see
+[Service tokens](#service-tokens)), which cannot be turned back into the token.
+
+**What this protects against:** a copy of `engine.db` on its own — a database backup, a file sent along with a bug
+report, a stolen disk image of the database only. Without the key file (or the variable) the secrets cannot be read.
+
+**What it does not protect against:** anyone who can read the whole data volume (the key file sits next to the database
+unless you use the variable), root on the host, or someone who controls the running `web` or `firm` container — the
+app has to decrypt the values to use them. Keeping the key in `AIWERKSTATT_SECRET_KEY` instead of the file moves it out
+of the volume into your `.env` / environment, which is only better if that place is protected differently.
+
+**Missing or different key.** Nothing is deleted or overwritten. Affected integrations look "not connected", writing a
+new secret is refused (HTTP 503 with the reason), `/api/health` reports `secrets.ok = false` with the reason, and the log
+shows one line: *Stored secrets cannot be decrypted: the secret key (…/secret.key or AIWERKSTATT_SECRET_KEY) is missing
+or different from the one they were written with. Restore the key file from your backup; nothing was deleted.* Put the
+file back and it works again without a restart.
+
+**Backups.** Back up `secret.key` together with the data volume (or keep `AIWERKSTATT_SECRET_KEY` somewhere safe). A
+database backup without the key does not reveal the secrets — and cannot be used to restore them either.
+
+**Tools** (inside the web container, as the app user; they never print a value or the key):
+
+```bash
+docker compose exec -u app web python3 -m secret_box status                # key source, fingerprint, counts
+docker compose exec -u app web python3 -m secret_box rotate                # new key file, re-encrypt all rows;
+                                                                            # the old file stays as secret.key.old-<time>
+docker compose exec -u app web python3 -m secret_box forget-undecryptable --yes   # key lost for good: drop only the
+                                                                            # rows no key can open, then re-enter them
+```
+
+**Downgrade.** A version before this change cannot read `enc:v1:` values. Going back to such a version (also an
+automatic rollback of a failed update that already started the new version) means re-entering the provider keys and
+tokens there.
+
+## Provider sign-in: only through the unmodified CLI
+
+The provider's terms let third-party apps drive its **unmodified** command-line tool; they do not let an app offer its
+own sign-in to the provider's consumer service, collect sign-in credentials, or pose as the CLI. AIWerkstatt therefore:
+
+- signs in to a subscription only by running the CLI's own `setup-token` command (guided by the providers dialog; the
+  app shows the link the CLI prints and types the pasted code into the CLI, it never builds a sign-in link);
+- shows a plan's session and weekly use only from what the CLI itself prints while it works (its `rate_limit_event`
+  lines; the runner keeps the latest per account in `<events>/plan/`, `backend/planlimit.py` reads them). The backend
+  never calls a provider endpoint for this, holds no extra sign-in token and sends no User-Agent of another program.
+  Consequence: the numbers appear after the first run on a subscription, are as fresh as the last run, and do not
+  exist for API keys (they have no plan windows);
+- keeps it that way with a test over the whole repository (`backend/tests/test_no_client_impersonation.py`): no CLI
+  client id (compared by hash), no CLI User-Agent, no own authorize/token/usage request in shipped code.
+
+An earlier version had an optional "connect your Claude account" button for the usage display that did exactly what is
+listed above as not allowed. It is gone; rows it may have left in the secrets table are deleted at start.
 
 ## The leak scanner guards what you publish — and what you deploy
 
@@ -321,8 +392,9 @@ Two things you should hold in mind:
    at credentials or data you wouldn't hand to an autonomous build step.
 
 Within that model — one trusted operator, on their own machine — AIWerkstatt keeps
-the socket minimal, the runners unprivileged, the keys out of images and the repo,
-and private data out of anything you publish.
+the socket minimal, the runners unprivileged, the keys out of images and the repo and
+encrypted at rest (a copy of the database alone does not reveal them; the data volume
+with its key file does), and private data out of anything you publish.
 
 ## The updater sidecar
 

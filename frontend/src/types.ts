@@ -97,7 +97,8 @@ export type UsageSummary = {
   by_provider: { provider: string; tokens: number; cost: number; runs: number }[]
 }
 export type PlanWindow = { pct: number | null; resets_at: string | null }
-export type PlanLimit = { connected: boolean; available?: boolean; session?: PlanWindow; weekly?: PlanWindow }
+// Plan windows the unmodified CLI reported during the latest run (backend/planlimit.py); `at` = when it reported them.
+export type PlanLimit = { available: boolean; source?: 'cli'; at?: number; stale?: boolean; status?: string; session?: PlanWindow | null; weekly?: PlanWindow | null }
 // Worker pool overview (admins): max 0 = unlimited.
 export type ApiErrorState = { attempt: number; max: number; next_attempt: number; gave_up: boolean; reason: string }
 export type BackgroundWait = { since: number; count: number; continuations: number; max: number; reason: string; description: string }

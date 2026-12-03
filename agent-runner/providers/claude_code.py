@@ -140,6 +140,52 @@ _API_ERROR_STATUS = (401, 403, 408, 409, 529)
 _API_ERROR_WORDS = ("failed to authenticate", "overloaded", "api error", "attention required")
 
 
+# Plan status from the CLI's own stream (the only source of plan usage this app uses). The unmodified CLI reports
+# its plan windows in every `rate_limit_event` it prints (`rate_limit_info`): status, the window that event is
+# about (`rateLimitType`), `utilization` (fraction of that window, usually 0..1) and `resetsAt` (unix seconds),
+# and on newer versions all windows at once (`unifiedWindows`). The app never asks the provider for this itself.
+_PLAN_WINDOWS = {"five_hour": "session", "seven_day": "weekly"}
+
+
+def _plan_slot(util, reset) -> dict | None:
+    try:
+        u = float(util)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(util, bool) or not 0.0 <= u <= 5.0:
+        return None
+    try:
+        r = int(reset or 0)
+    except (TypeError, ValueError):
+        r = 0
+    return {"pct": round(min(u, 1.0) * 100, 1), "resets_at": r if r > 0 else None}
+
+
+def plan_reading(ri) -> dict | None:
+    """``rate_limit_info`` -> {"status", "session"?, "weekly"?} with percent 0..100, or None if it names no window."""
+    if not isinstance(ri, dict):
+        return None
+    out: dict = {}
+    windows = ri.get("unifiedWindows")
+    if isinstance(windows, dict):
+        for name, slot in _PLAN_WINDOWS.items():
+            w = windows.get(name)
+            if isinstance(w, dict):
+                s = _plan_slot(w.get("utilization"), w.get("resetsAt"))
+                if s:
+                    out[slot] = s
+    slot = _PLAN_WINDOWS.get(str(ri.get("rateLimitType") or ""))
+    if slot and slot not in out and ri.get("utilization") is not None:
+        s = _plan_slot(ri.get("utilization"), ri.get("resetsAt"))
+        if s:
+            out[slot] = s
+    if not out:
+        return None
+    status = str(ri.get("status") or "")
+    out["status"] = status if status in ("allowed", "allowed_warning", "rejected") else ""
+    return out
+
+
 def _is_api_error(o: dict) -> bool:
     """Did this (error) result end on an API/edge error rather than a real usage limit? The caller has already
     excluded limits (rate_limit / 429). Such a run may be worth retrying after a pause."""
@@ -322,7 +368,11 @@ class ClaudeAdapter(AgentAdapter):
                 elif st == "task_notification":
                     out.append({"kind": "background", "ended": tid})
         elif t == "rate_limit_event":
-            ri = o.get("rate_limit_info") or {}
+            ri = o.get("rate_limit_info")
+            ri = ri if isinstance(ri, dict) else {}
+            plan = plan_reading(ri)
+            if plan:
+                out.append({"kind": "plan", **plan})
             if ri.get("status") == "rejected":
                 reset = 0
                 try:

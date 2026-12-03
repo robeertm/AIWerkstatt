@@ -31,6 +31,8 @@ services:
       # Docker access goes exclusively through the proxy (no raw socket in web).
       DOCKER_HOST: tcp://dockerproxy:2375
       AIWERKSTATT_DATA: /data
+      # key of the encrypted secrets table; empty = the key file /data/secret.key (docs/security.md#encryption-at-rest)
+      AIWERKSTATT_SECRET_KEY: ${AIWERKSTATT_SECRET_KEY:-}
       # Image the orchestrator starts for each agent run (built from ./agent-runner).
       AGENT_RUNNER_IMAGE: ${AGENT_RUNNER_IMAGE:-aiwerkstatt-agent-runner:latest}
       # Host port range handed out to the web apps that agents build & deploy.
@@ -138,6 +140,8 @@ services:
     command: ["python", "-m", "firm.worker"]
     environment:
       AIWERKSTATT_DATA: /data
+      # key of the encrypted secrets table; empty = the key file /data/secret.key (docs/security.md#encryption-at-rest)
+      AIWERKSTATT_SECRET_KEY: ${AIWERKSTATT_SECRET_KEY:-}
       AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}
       AIWERKSTATT_FIRM_EVENTS: ${AIWERKSTATT_FIRM_EVENTS:-on}
       AIWERKSTATT_FIRM_REGISTER: ${AIWERKSTATT_FIRM_REGISTER:-on}

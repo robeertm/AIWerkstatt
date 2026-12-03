@@ -21,6 +21,7 @@ import threading
 import time
 
 import config
+import secret_box
 
 BUSY_TIMEOUT_MS = 15000
 
@@ -329,3 +330,33 @@ def query_one(sql, args=()):
 
 def iso(ts=None):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if ts is None else ts))
+
+
+# ---------------------------------------------------------------- the app's secrets table (read only, decrypted)
+# The web app writes the table (store.set_secret, encrypted with secret_box); the worker only reads it. A row that
+# cannot be decrypted (missing or different key file) counts as absent, exactly like a secret that was never set.
+
+def secret(key):
+    """The plain value of one row of the app's ``secrets`` table, or None."""
+    try:
+        r = query_one("SELECT value FROM secrets WHERE key=?", (key,))
+    except Exception:
+        return None
+    if not r:
+        return None
+    return secret_box.reveal(os.path.dirname(os.path.abspath(db_path())), key, r["value"], None)
+
+
+def secret_rows(prefix):
+    """[(key, plain value)] of the rows whose key starts with ``prefix``; undecryptable rows are left out."""
+    try:
+        rows = query_all("SELECT key, value FROM secrets WHERE substr(key, 1, ?)=? ORDER BY key", (len(prefix), prefix))
+    except Exception:
+        return []
+    d = os.path.dirname(os.path.abspath(db_path()))
+    out = []
+    for r in rows:
+        v = secret_box.reveal(d, r["key"], r["value"], None)
+        if v is not None:
+            out.append((r["key"], v))
+    return out

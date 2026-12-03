@@ -82,6 +82,8 @@ def conn():
         _conn.row_factory = sqlite3.Row
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.execute("PRAGMA busy_timeout=5000")
+        # overwritten and deleted content is zeroed on disk (an old plaintext secret must not linger in a free page)
+        _conn.execute("PRAGMA secure_delete=ON")
         _conn.executescript(_SCHEMA)
         _conn.commit()
         migrate(_conn)

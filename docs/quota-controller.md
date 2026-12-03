@@ -33,10 +33,10 @@ the time the **source** measured. `ADAPTERS` in `quota_source.py`:
 | Adapter | Reads | Notes |
 | --- | --- | --- |
 | `file` | a JSON file named by `AIWERKSTATT_QUOTA_USAGE_FILE` | any script can write it: `{"at": <unix or ISO>, "plan": "...", "weekly": {"pct": 42, "resets_at": ...}, "session": {"pct": 10, "resets_at": ...}}`; `session` only if the plan has hourly limits; missing `at` = file time |
-| `planlimit` | the plan status of a connected Claude account (the numbers of the usage dialog) | first admin who connected an account, or the user in the setting `source_user` |
+| `planlimit` | the plan windows the unmodified Claude CLI reported during the latest runs (`rate_limit_event`, see docs/security.md, "Provider sign-in") | per provider account (setting `account`), else the provider-wide reading or the only account that reported; nothing before the first run on a subscription, nothing for API keys; `source_user` is ignored |
 | your own | `quota_source.register(name, fn)` | `fn(now, setting) -> reading or None` |
 
-The setting `source` chooses: `auto` (file if the environment names one, else a connected account, else none), `file`,
+The setting `source` chooses: `auto` (file if the environment names one, else the CLI's plan reading if there is one, else none), `file`,
 `planlimit`, `none`. A reading older than `max_age_s` (30 min) or out of range is "unreadable": nothing is switched.
 
 ## Rules

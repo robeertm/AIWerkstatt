@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react'
 import type { UsageSummary, LimitStatus, PlanLimit } from '../types'
 import * as api from '../api'
 
-import { ErrMsg } from '../ui'
-import { t, fmtClock } from '../i18n'
+import { t, fmtClock, fmtAgo } from '../i18n'
 import { useGuest } from '../security/role'
 
-// ---------- real plan-limit status (per-user Claude account connect) ----------
+// ---------- plan status as reported by the unmodified CLI during runs (no sign-in, no provider call) ----------
 export function fmtResetTime(r: string | null | undefined): string | null {
   if (!r) return null
   const d = new Date(r)
@@ -15,69 +14,32 @@ export function fmtResetTime(r: string | null | undefined): string | null {
 
 export function PlanLimitSection() {
   const [pl, setPl] = useState<PlanLimit | null>(null)
-  const [connecting, setConnecting] = useState(false)
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const load = () => api.getPlanLimit().then(setPl).catch(() => setPl({ connected: false }))
-  useEffect(() => { load() }, [])
-
-  const start = async () => {
-    setErr('')
-    try {
-      const { url } = await api.planLimitStart()
-      window.open(url, '_blank', 'noopener')
-      setConnecting(true)
-    } catch { setErr(t('usage.startFail')) }
-  }
-  const finish = async () => {
-    setBusy(true); setErr('')
-    try { await api.planLimitFinish(code.trim()); setConnecting(false); setCode(''); await load() }
-    catch (e: any) { setErr(e?.message || t('usage.connectFail')) }
-    finally { setBusy(false) }
-  }
-  const disconnect = async () => { await api.planLimitDisconnect().catch(() => {}); await load() }
-
+  useEffect(() => { api.getPlanLimit().then(setPl).catch(() => setPl({ available: false })) }, [])
   if (!pl) return null
   const box = { background: 'var(--surface-2)' }
-
-  if (pl.connected && pl.available) {
-    const r = fmtResetTime(pl.session?.resets_at)
+  if (!pl.available) {
     return (
       <div className="card pad stack" style={{ ...box, gap: '.3rem' }}>
-        <div className="between">
-          <b style={{ fontSize: '.85rem' }}>{t('usage.plan')}</b>
-          <button className="chip" onClick={disconnect} title={t('usage.disconnectTitle')}>{t('usage.disconnect')}</button>
-        </div>
-        <div className="row" style={{ gap: '.6rem', flexWrap: 'wrap' }}>
-          {pl.session?.pct != null &&
-            <span>{t('usage.session')} <b>{pl.session.pct}%</b>{r ? <span className="muted"> · {t('usage.resets', { time: r })}</span> : null}</span>}
-          {pl.weekly?.pct != null && <span className="muted">{t('usage.week')} <b>{pl.weekly.pct}%</b></span>}
-        </div>
+        <b style={{ fontSize: '.85rem' }}>{t('usage.plan')}</b>
+        <div className="muted" style={{ fontSize: '.78rem' }}>{t('usage.planNone')}</div>
       </div>
     )
   }
+  const r = fmtResetTime(pl.session?.resets_at)
+  const w = fmtResetTime(pl.weekly?.resets_at)
+  const ago = pl.at ? fmtAgo(Date.now() / 1000 - pl.at) : ''
   return (
-    <div className="card pad stack" style={{ ...box, gap: '.35rem' }}>
-      <b style={{ fontSize: '.85rem' }}>{t('usage.plan')} {pl.connected && <span className="muted">· {t('usage.connectedNoUsage')}</span>}</b>
-      {!connecting ? (
-        <>
-          <div className="muted" style={{ fontSize: '.78rem' }}>
-            {t('usage.connectIntro')}
-          </div>
-          <button className="chip" onClick={start} style={{ alignSelf: 'flex-start' }}>🔗 {t('usage.connectAccount')}</button>
-        </>
-      ) : (
-        <>
-          <div className="muted" style={{ fontSize: '.78rem' }}>{t('usage.authorize')}</div>
-          <input className="input" placeholder={t('usage.pasteCode')} value={code} onChange={(e) => setCode(e.target.value)} />
-          <div className="row" style={{ gap: '.4rem' }}>
-            <button className="chip primary" disabled={busy || !code.trim()} onClick={finish}>{busy ? '…' : t('usage.connect')}</button>
-            <button className="chip" onClick={() => { setConnecting(false); setCode(''); setErr('') }}>{t('usage.cancel')}</button>
-          </div>
-        </>
-      )}
-      {err && <div className="muted" style={{ color: 'var(--bad)', fontSize: '.76rem' }} role="alert"><ErrMsg text={err} /></div>}
+    <div className="card pad stack" style={{ ...box, gap: '.3rem' }}>
+      <b style={{ fontSize: '.85rem' }}>{t('usage.plan')}</b>
+      <div className="row" style={{ gap: '.6rem', flexWrap: 'wrap' }}>
+        {pl.session?.pct != null &&
+          <span>{t('usage.session')} <b>{pl.session.pct}%</b>{r ? <span className="muted"> · {t('usage.resets', { time: r })}</span> : null}</span>}
+        {pl.weekly?.pct != null &&
+          <span>{t('usage.week')} <b>{pl.weekly.pct}%</b>{w ? <span className="muted"> · {t('usage.resets', { time: w })}</span> : null}</span>}
+      </div>
+      <div className="muted" style={{ fontSize: '.74rem', color: pl.stale ? 'var(--warn)' : undefined }}>
+        {pl.stale ? t('usage.planStale', { ago }) : t('usage.planFrom', { ago })}
+      </div>
     </div>
   )
 }

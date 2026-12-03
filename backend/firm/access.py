@@ -73,7 +73,6 @@ RULES = {
     "thread_live": MEMBER_READ,                # live feed of a run
 
     # ---- writing, members and up
-    "planlimit_start": MEMBER_WRITE, "planlimit_finish": MEMBER_WRITE, "planlimit_disconnect": MEMBER_WRITE,
     "projects_create": MEMBER_WRITE, "project_settings": MEMBER_WRITE,
     "project_delete": _r("member", "write", "project.delete"),
     "thread_create": MEMBER_WRITE, "thread_comment": MEMBER_WRITE, "thread_compact": MEMBER_WRITE,

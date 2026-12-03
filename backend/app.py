@@ -56,6 +56,8 @@ WORKSPACES = os.environ.get("AIWERKSTATT_WORKSPACES", "/workspaces")
 
 app = Flask(__name__, static_folder=None)
 store.ensure_seed()
+planlimit.forget_legacy_tokens(store)   # rows of the removed sign-in flow, see planlimit.py
+store.migrate_secrets()   # plaintext rows of an older version -> encrypted (web process only; the firm worker only reads)
 app.secret_key = store.get_secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=False,
@@ -390,8 +392,21 @@ def any_real_connected():
 
 @app.get("/api/health")
 def health():
+    try:
+        st = store.secret_status(max_age=30)
+        secrets_state = {"ok": bool(st["ok"]), "reason": st["reason"]}
+    except Exception as e:  # noqa: BLE001 - health must answer
+        secrets_state = {"ok": False, "reason": "secret status unavailable (%s)" % type(e).__name__}
     return jsonify(ok=True, version=config.VERSION,
-                   providers=[s.id for s in providers.all_specs()])
+                   providers=[s.id for s in providers.all_specs()],
+                   secrets=secrets_state)
+
+
+@app.errorhandler(store.SecretKeyError)
+def secret_key_error(e):
+    """A secret cannot be stored with the key at hand (missing or different key file): say what to restore, never a
+    value. 503: the store is unavailable until the key is back."""
+    return jsonify(error=str(e), code="secret_key"), 503
 
 
 @app.get("/api/me")
@@ -409,30 +424,7 @@ def me():
     return jsonify(out)
 
 
-# ---- real plan-limit status (per-user, optional Claude account connect) ----
-@app.post("/api/planlimit/connect/start")
-@login_required
-def planlimit_start():
-    return jsonify(url=planlimit.start_connect(current_user()["name"]))
-
-
-@app.post("/api/planlimit/connect/finish")
-@login_required
-def planlimit_finish():
-    d = request.get_json(force=True, silent=True) or {}
-    ok, err = planlimit.finish_connect(current_user()["name"], d.get("code"))
-    if not ok:
-        return jsonify(error=err), 400
-    return jsonify(ok=True)
-
-
-@app.delete("/api/planlimit/connect")
-@login_required
-def planlimit_disconnect():
-    planlimit.disconnect(current_user()["name"])
-    return jsonify(ok=True)
-
-
+# ---- plan status as reported by the unmodified CLI during runs (planlimit.py; no sign-in, no provider call) ----
 @app.get("/api/planlimit")
 @login_required
 def planlimit_status():
@@ -2057,10 +2049,10 @@ def _connected_providers():
 
 
 def _account_reading(a):
-    """Usage-source reading of a subscription account (the plan-limit source belongs to the Claude sign-in)."""
+    """Usage-source reading of a subscription account (plan windows the CLI reported for runs on this account)."""
     if a["source"] == "none" or (a["source"] in ("auto", "planlimit") and a["provider"] != "claude"):
         return None
-    return quota_source.read(setting={"source": a["source"]})
+    return quota_source.read(setting={"source": a["source"], "account": a["id"]})   # never another account's plan
 
 
 def _account_running(account_id):

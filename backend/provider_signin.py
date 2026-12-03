@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
+import secret_box
 import store
 
 YEAR = 365 * 86400                 # the CLI's long-lived token lasts one year (documented by the provider)
@@ -384,6 +385,9 @@ class Flows:
     def _store(self, f, token, source="signin"):
         try:
             self._on_token(f["user"], f["provider"], token, source)
+        except secret_box.SecretKeyError as e:   # the key file is missing or different: say so (never the token)
+            self._finish(f, "failed", reason="unknown", detail=str(e))
+            return
         except Exception:
             self._finish(f, "failed", reason="unknown")
             return

@@ -1,173 +1,115 @@
-"""Per-user real plan-limit status (session / weekly utilisation) for the cockpit.
+"""Plan status (session / weekly use of a subscription) as reported by the unmodified CLI itself.
 
-Anthropic exposes the same numbers the Claude `/usage` dialog shows at
-``GET https://api.anthropic.com/api/oauth/usage`` — but only to a token that carries the
-``user:profile`` scope. The token a project uses for *inference* (from ``claude setup-token``)
-does NOT have that scope, so each user optionally connects their own Claude account once via a
-standard OAuth PKCE login (``user:profile``). The resulting token is stored per user, refreshed
-on demand, and the usage endpoint is polled (short cache).
+Where the numbers come from: the agent runner drives the provider's own, unmodified command line tool. While a run
+is going, the Claude CLI prints a ``rate_limit_event`` into its stream output with the plan windows of the account it
+runs on (share used, reset time). The runner writes the latest of those into ``<events>/plan/<provider>[-<account>].json``
+(``agent-runner/session.py`` ``write_plan``); this module only reads those files.
 
-Entirely optional and defensive: if a user hasn't connected, or anything fails, the status is
-simply unavailable — the workshop never breaks. Both endpoints require the CLI User-Agent,
-otherwise Cloudflare answers 403 "error code: 1010".
+What this module deliberately does NOT do: it never signs anyone in, never builds a sign-in link, never
+uses the CLI's client id, never sends a User-Agent of another program and never calls a provider endpoint. The terms of
+the provider allow third-party apps to use the unmodified CLI, not to offer their own sign-in to the consumer service
+or to act as the CLI (see docs/security.md, "Provider sign-in"). A test guards this (tests/test_no_client_impersonation.py).
+
+Consequences, stated honestly: the numbers exist only for accounts that run on a subscription sign-in (an API key has
+no plan windows), they are as fresh as the last run's last event, and they show nothing before the first run.
 """
-import base64
-import hashlib
 import json
-import secrets
-import threading
+import os
 import time
-import urllib.error
-import urllib.request
-from urllib.parse import urlencode
+from datetime import datetime, timezone
 
-import store
-from config import CLAUDE_CLI_VERSION
-
-CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"      # public Claude Code OAuth client
-_UA = f"claude-cli/{CLAUDE_CLI_VERSION} (external, cli)"
-_BETA = "oauth-2025-04-20"
-_AUTHORIZE = "https://claude.com/cai/oauth/authorize"
-_TOKEN_URL = "https://api.anthropic.com/v1/oauth/token"
-_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
-_REDIRECT = "https://platform.claude.com/oauth/code/callback"
-_SCOPE = ("org:create_api_key user:profile user:inference "
-          "user:sessions:claude_code user:mcp_servers user:file_upload")
-
-_TOK_KEY = "planlimit_token:%s"    # per-user stored token {access, refresh, expires_at}
-_PKCE_KEY = "planlimit_pkce:%s"    # per-user transient {verifier, state} during connect
-_TTL = 300                          # cache usage per user for 5 min (endpoint is throttled)
-
-_lock = threading.Lock()
-_cache = {}   # user -> (fetched_at, status_dict)
+EVENTS_DIR = os.environ.get("AIWERKSTATT_EVENTS_DIR", "/events")
+PLAN_DIR = os.path.join(EVENTS_DIR, "plan")
+STALE_S = 6 * 3600          # a reading older than this is shown as stale (the controller has its own, stricter limit)
+_LEGACY_PREFIXES = ("planlimit_token:", "planlimit_pkce:")
 
 
-def _b64(b):
-    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-
-
-def _post(url, payload):
-    body = json.dumps(payload).encode()
-    req = urllib.request.Request(url, data=body, headers={
-        "Content-Type": "application/json", "User-Agent": _UA,
-        "anthropic-beta": _BETA, "Accept": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=20).read())
-
-
-def _fetch_usage(access):
-    req = urllib.request.Request(_USAGE_URL, headers={
-        "Authorization": "Bearer " + access, "User-Agent": _UA, "anthropic-beta": _BETA})
-    return json.loads(urllib.request.urlopen(req, timeout=15).read())
-
-
-# ---------------------------------------------------------------- connect (PKCE)
-def start_connect(user):
-    """Return the authorize URL for this user; stash the PKCE verifier/state server-side."""
-    verifier = _b64(secrets.token_bytes(32))
-    challenge = _b64(hashlib.sha256(verifier.encode()).digest())
-    state = _b64(secrets.token_bytes(32))
-    store.set_secret(_PKCE_KEY % user, {"verifier": verifier, "state": state})
-    return _AUTHORIZE + "?" + urlencode({
-        "code": "true", "client_id": CLIENT_ID, "response_type": "code",
-        "redirect_uri": _REDIRECT, "scope": _SCOPE,
-        "code_challenge": challenge, "code_challenge_method": "S256", "state": state})
-
-
-def finish_connect(user, code_raw):
-    """Exchange the pasted code (``code#state``) for tokens and store them for this user."""
-    pk = store.get_secret(_PKCE_KEY % user)
-    if not pk:
-        return False, "No pending connection — start again."
-    code, _, state = (code_raw or "").strip().partition("#")
-    if not code:
-        return False, "Empty code."
-    if state and pk.get("state") and state != pk["state"]:
-        return False, "State mismatch — start again."
+def _iso(ts):
     try:
-        r = _post(_TOKEN_URL, {
-            "grant_type": "authorization_code", "code": code,
-            "state": state or pk.get("state"), "code_verifier": pk["verifier"],
-            "client_id": CLIENT_ID, "redirect_uri": _REDIRECT})
-    except Exception:
-        return False, "Could not exchange the code — try connecting again."
-    if not r.get("access_token"):
-        return False, "No token returned."
-    _save(user, r)
-    store.delete_secret(_PKCE_KEY % user)
-    _cache.pop(user, None)
-    return True, None
+        ts = int(ts)
+    except (TypeError, ValueError):
+        return None
+    if ts <= 0:
+        return None
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _save(user, r):
-    store.set_secret(_TOK_KEY % user, {
-        "access": r["access_token"], "refresh": r.get("refresh_token"),
-        "expires_at": int(time.time()) + int(r.get("expires_in", 3600))})
+def _slot(d):
+    if not isinstance(d, dict):
+        return None
+    pct = d.get("pct")
+    if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not 0 <= pct <= 100:
+        return None
+    return {"pct": round(float(pct), 1), "resets_at": _iso(d.get("resets_at")), "at": d.get("at")}
 
 
-def _refresh(user, tok):
-    r = _post(_TOKEN_URL, {"grant_type": "refresh_token",
-                           "refresh_token": tok.get("refresh"), "client_id": CLIENT_ID})
-    tok["access"] = r["access_token"]
-    if r.get("refresh_token"):
-        tok["refresh"] = r["refresh_token"]
-    tok["expires_at"] = int(time.time()) + int(r.get("expires_in", 3600))
-    store.set_secret(_TOK_KEY % user, tok)
-    return tok
-
-
-def is_connected(user):
-    return bool(user and store.get_secret(_TOK_KEY % user))
-
-
-def disconnect(user):
-    store.delete_secret(_TOK_KEY % user)
-    _cache.pop(user, None)
-
-
-# ---------------------------------------------------------------- status (cached, lazy)
-def get_status(user):
-    """Per-user plan usage, cached ``_TTL`` s. Never raises; returns a plain dict."""
-    if not user:
-        return {"connected": False}
-    tok = store.get_secret(_TOK_KEY % user)
-    if not tok:
-        return {"connected": False}
-    with _lock:
-        c = _cache.get(user)
-        if c and time.time() - c[0] < _TTL:
-            return c[1]
+def readings(provider="claude"):
+    """Every plan file of ``provider``: [{"account", "at", "status", "session", "weekly"}], newest first."""
+    out = []
     try:
-        if time.time() > int(tok.get("expires_at", 0)) - 300:
-            tok = _refresh(user, tok)
-        u = _fetch_usage(tok["access"])
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            try:
-                tok = _refresh(user, tok)
-                u = _fetch_usage(tok["access"])
-            except Exception:
-                return _last_or(user, {"connected": True, "available": False})
-        else:
-            return _last_or(user, {"connected": True, "available": False})
-    except Exception:
-        return _last_or(user, {"connected": True, "available": False})
-    fh = u.get("five_hour") or {}
-    sd = u.get("seven_day") or {}
-    out = {"connected": True, "available": True,
-           "session": {"pct": fh.get("utilization"), "resets_at": fh.get("resets_at")},
-           "weekly": {"pct": sd.get("utilization"), "resets_at": sd.get("resets_at")}}
-    with _lock:
-        _cache[user] = (time.time(), out)
+        names = sorted(os.listdir(PLAN_DIR))
+    except OSError:
+        return out
+    for n in names:
+        if not n.endswith(".json") or not (n == provider + ".json" or n.startswith(provider + "-")):
+            continue
+        try:
+            with open(os.path.join(PLAN_DIR, n), encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict) or str(d.get("provider") or provider) != provider:
+            continue
+        r = {"account": str(d.get("account") or ""), "at": d.get("at") if isinstance(d.get("at"), (int, float)) else None,
+             "status": str(d.get("status") or ""), "session": _slot(d.get("session")), "weekly": _slot(d.get("weekly"))}
+        if r["at"] and (r["session"] or r["weekly"]):
+            out.append(r)
+    out.sort(key=lambda r: r["at"], reverse=True)
     return out
 
 
-def fetched_at(user):
-    """Unix time of the cached status for ``user`` (when the endpoint was last asked), or None."""
-    c = _cache.get(user)
-    return c[0] if c else None
+def pick(account=None, provider="claude"):
+    """The reading for ``account`` (exact match). Without an account: the provider-wide one (runs without an account),
+    else the only account that reported; None when several accounts reported (ambiguous - choose one per account)."""
+    rs = readings(provider)
+    if account:
+        return next((r for r in rs if r["account"] == str(account)), None)
+    wide = [r for r in rs if not r["account"]]
+    if wide:
+        return wide[0]
+    return rs[0] if len({r["account"] for r in rs}) == 1 else None
 
 
-def _last_or(user, fallback):
-    """On a transient failure keep showing the last good value rather than blanking."""
-    c = _cache.get(user)
-    return c[1] if c else fallback
+def get_status(user=None, account=None, now=None):
+    """Plan status for the cockpit. ``user`` is accepted for compatibility and ignored: the numbers belong to the account
+    the runs use, not to a person. Never raises; returns a plain dict."""
+    now = time.time() if now is None else now
+    r = pick(account)
+    if not r:
+        return {"available": False, "source": "cli"}
+    return {"available": True, "source": "cli", "account": r["account"], "status": r["status"],
+            "at": r["at"], "stale": now - r["at"] > STALE_S,
+            "session": r["session"], "weekly": r["weekly"]}
+
+
+def fetched_at(user=None, account=None):
+    """Unix time of the newest reading (when the CLI reported it), or None."""
+    r = pick(account)
+    return r["at"] if r else None
+
+
+def is_connected(user=None, account=None):
+    """True when the CLI has reported plan windows for this account (kept under the old name for the usage source)."""
+    return pick(account) is not None
+
+
+def forget_legacy_tokens(store):
+    """Remove what the old sign-in flow may have stored. Returns how many rows went. Idempotent, never
+    raises (the app starts anyway)."""
+    n = 0
+    for prefix in _LEGACY_PREFIXES:
+        try:
+            n += store.delete_secrets_with_prefix(prefix)
+        except Exception:
+            pass
+    return n

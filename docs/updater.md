@@ -24,6 +24,12 @@ Then, for both: build the images, create or recreate the app services of the new
 until `/api/health` answers with the new version. If the build, the recreate or the health check fails, the old version
 comes back and is rebuilt.
 
+**Encrypted secrets and going back.** From the version that encrypts the stored secrets on (see
+[security.md](security.md#encryption-at-rest)), the first start of the new version encrypts the existing provider keys
+and tokens once. An older version cannot read them: if an update is rolled back after the new version already started,
+or you install an older version by hand, re-enter the provider keys and tokens there. Keep `<data>/secret.key` in every
+backup of the data volume.
+
 ## Compose changes travel with the update
 
 A release may change `docker-compose.yml`: a new container (such as the `firm` company worker), a new variable with a default,

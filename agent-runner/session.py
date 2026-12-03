@@ -54,6 +54,7 @@ STATUS_FILE = os.environ.get("WK_STATUS_FILE", os.path.join(EVENTS, "status-%d.j
 SESS_STATE  = os.environ.get("WK_SESS_STATE", os.path.join(EVENTS, "sess-%d.txt" % THREAD_ID))
 LIMITFILE   = os.environ.get("WK_LIMITFILE", os.path.join(EVENTS, "limit.json"))
 LASTFILE    = os.environ.get("WK_LASTFILE", os.path.join(EVENTS, "limit-last.json"))
+PLAN_DIR    = os.environ.get("WK_PLAN_DIR", os.path.join(EVENTS, "plan"))
 LIVEFILE    = os.environ.get("WK_LIVEFILE", os.path.join(EVENTS, "live-%d.jsonl" % THREAD_ID))
 INBOX       = os.environ.get("WK_INBOX", "/inbox")
 RUNLOG      = os.environ.get("WK_RUNLOG", "/tmp/agent-runlog.jsonl")
@@ -344,6 +345,32 @@ def write_limit(until, since, known=False):
         _atomic_write(p, json.dumps({"until": int(until), "since": int(since), "known": bool(known)}))
 
 
+def write_plan(ev, now=None):
+    """Plan windows the CLI itself reported (its `rate_limit_event`), one file per provider + account. A window the
+    event does not mention keeps its last reading; every window carries the time it was read. Never raises."""
+    now = int(time.time() if now is None else now)
+    acct = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("WK_ACCOUNT", ""))[:60]
+    path = os.path.join(PLAN_DIR, "%s%s.json" % (re.sub(r"[^a-z0-9_-]", "_", PROVIDER.lower()) or "claude",
+                                                 ("-" + acct) if acct else ""))
+    try:
+        os.makedirs(PLAN_DIR, exist_ok=True)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if not isinstance(d, dict):
+                d = {}
+        except (OSError, ValueError):
+            d = {}
+        for slot in ("session", "weekly"):
+            if isinstance(ev.get(slot), dict):
+                d[slot] = dict(ev[slot], at=now)
+        d.update(provider=PROVIDER, account=os.environ.get("WK_ACCOUNT", ""), status=str(ev.get("status") or ""),
+                 at=now, source="cli")
+        _atomic_write(path, json.dumps(d, ensure_ascii=False))
+    except Exception as e:   # the plan display is optional; a run never fails because of it
+        log("plan status not written: %r" % e)
+
+
 def save_session_id(sid):
     _atomic_write(SESS_STATE, sid)
 
@@ -610,6 +637,8 @@ def main():
                     c = int(ev.get("tokens", 0) or 0)
                     if c:
                         ctx_pct = min(100, round(100 * c / ctx_window)) if ctx_window else 0
+                elif kind == "plan":
+                    write_plan(ev)
                 elif kind == "limit":
                     head = expected.popleft() if expected else ("task", None)
                     limited_close = (head[1] if head[0] == "task" else None,

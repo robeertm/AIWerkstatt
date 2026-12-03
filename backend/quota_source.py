@@ -12,11 +12,12 @@ Adapters (``ADAPTERS``; add one with ``register()``):
 
 * ``file``      - a JSON file written by any script the operator likes (``AIWERKSTATT_QUOTA_USAGE_FILE``). Same shape as above,
                   ``at`` may be a unix time or ISO text, missing = the file's modification time.
-* ``planlimit`` - the plan status of a connected Claude account (``planlimit.py``, the numbers the Claude usage dialog shows).
-                  Uses the first admin who connected an account, or the user named by the setting ``source_user``.
+* ``planlimit`` - the plan windows the unmodified Claude CLI reported during the latest runs (``planlimit.py``; no sign-in,
+                  no provider call). With the setting ``account`` the reading of that provider account, else the
+                  provider-wide one (or the only account that reported). ``source_user`` is accepted and ignored.
 
 Choice: the setting ``source`` (``auto`` | ``file`` | ``planlimit`` | ``none``); ``auto`` = ``file`` when the environment names a
-file, else ``planlimit`` when an admin is connected, else none. Every adapter is defensive: any error is ``None``, never a raise.
+file, else ``planlimit`` when the CLI has reported plan windows, else none. Every adapter is defensive: any error is ``None``, never a raise.
 """
 import json
 import os
@@ -24,7 +25,6 @@ import time
 from datetime import datetime
 
 import planlimit
-import store
 
 FILE_ENV = "AIWERKSTATT_QUOTA_USAGE_FILE"
 SOURCES = ("auto", "file", "planlimit", "none")
@@ -87,28 +87,20 @@ def _read_file(now, setting):
     return normalise(raw, "file", at)
 
 
-def _connected_user(setting):
-    want = str((setting or {}).get("source_user") or "").strip()
-    try:
-        if want:
-            return want if planlimit.is_connected(want) else None
-        for u in store.list_users():
-            if u.get("role") == "admin" and planlimit.is_connected(u["name"]):
-                return u["name"]
-    except Exception:
-        return None
-    return None
+def _account(setting):
+    return str((setting or {}).get("account") or "").strip() or None
 
 
 def _read_planlimit(now, setting):
-    user = _connected_user(setting)
-    if not user:
+    acct = _account(setting)
+    try:
+        st = planlimit.get_status(account=acct, now=now)
+    except Exception:
         return None
-    st = planlimit.get_status(user)
     if not st.get("available"):
         return None
-    at = planlimit.fetched_at(user)
-    return normalise({"plan": "Claude", "weekly": st.get("weekly"), "session": st.get("session")}, "planlimit", at)
+    return normalise({"plan": "Claude", "weekly": st.get("weekly"), "session": st.get("session")}, "planlimit",
+                     st.get("at"))
 
 
 ADAPTERS = {"file": _read_file, "planlimit": _read_planlimit}
@@ -130,7 +122,10 @@ def resolve(setting):
         return choice
     if os.environ.get(FILE_ENV, "").strip():
         return "file"
-    return "planlimit" if _connected_user(setting) else None
+    try:
+        return "planlimit" if planlimit.is_connected(account=_account(setting)) else None
+    except Exception:
+        return None
 
 
 def read(now=None, setting=None):

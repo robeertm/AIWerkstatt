@@ -361,11 +361,7 @@ def set_policy(data, by):
 # ------------------------------------------------------------------ secrets (write-only)
 
 def _secret(key):
-    try:
-        r = store.query_one("SELECT value FROM secrets WHERE key=?", (key,))
-    except Exception:
-        return None
-    return r["value"] if r else None
+    return store.secret(key)    # decrypted (secret_box); None when absent or not decryptable
 
 
 def token_for(forge):
@@ -375,12 +371,8 @@ def token_for(forge):
 
 def token_view():
     """Forge host and a short fingerprint per stored token; the token itself never leaves."""
-    try:
-        rows = store.query_all("SELECT key, value FROM secrets WHERE key LIKE ?", (SECRET_PREFIX + "%",))
-    except Exception:
-        return []
-    return [{"forge": r["key"][len(SECRET_PREFIX):],
-             "fingerprint": secret_mask.fingerprint(r["value"])} for r in rows]
+    return [{"forge": k[len(SECRET_PREFIX):], "fingerprint": secret_mask.fingerprint(v)}
+            for k, v in store.secret_rows(SECRET_PREFIX)]
 
 
 def check_token(tok):
