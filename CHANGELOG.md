@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- The night report worker test pins the clock to its test day; it only passed on the calendar day of its fixed timestamp.
+
 ## 0.62.0 — 2026-12-03
 
 ### Added

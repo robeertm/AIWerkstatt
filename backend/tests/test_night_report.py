@@ -352,7 +352,10 @@ class Worker(Base):
         self.assertIn("firm-night-report", names)
         nr.register_section("a", "A", 10, section("s", item("x")))
         w = worker.Worker()
-        res = w.tick(EARLY)
+        # The jobs read the clock themselves (``run_due()`` takes no argument), so pin it to the test day;
+        # without this the test only passed on the calendar day of EARLY.
+        with mock.patch("time.time", return_value=EARLY):
+            res = w.tick(EARLY)
         self.assertEqual(res["firm-notify"], "ok")
         self.assertEqual(res["firm-night-report"], "ok")
         self.assertIsNotNone(nr.get_report("2026-12-02"))
