@@ -19,6 +19,7 @@ import { tabFromSub } from './book'
 import { QuotaAccounts } from './views/QuotaAccounts'
 import { Reports } from './views/Reports'
 import { FirmFlowView } from './views/FirmFlow'
+import { ReleasesView } from './views/Releases'
 import { FirmCapacityView } from './views/FirmCapacity'
 import { Plans } from './views/Plans'
 import { flowTabFromSub } from './flow'
@@ -73,6 +74,8 @@ export default function App() {
   const flowTab = firm && me.firm?.features.some((f) => f.key === 'flow' && f.enabled) && route.page === 'firm' && route.area === 'company' ? flowTabFromSub(route.sub) : null
   const flowOn = firm && !!me.firm?.features.some((f) => f.key === 'flow' && f.enabled)
   const plansOn = firm && !!me.firm?.features.some((f) => f.key === 'plans' && f.enabled)
+  // releases view: only while the company switch and the trains area are on
+  const releasesOn = firm && route.page === 'firm' && route.area === 'releases' && !!me.firm?.features.some((f) => f.key === 'trains' && f.enabled)
   const guest = user.role === 'guest'
   const sec = me.security?.on ? me.security : undefined
   const deadline = sec ? deadlineMs(sec.enroll_deadline) : null
@@ -89,9 +92,10 @@ export default function App() {
       {route.page === 'firm' && route.area === 'company' && route.sub.length === 1 && route.sub[0] === 'quota' && <QuotaAccounts isAdmin={isAdmin} />}
       {route.page === 'firm' && route.area === 'reports' && <Reports isAdmin={isAdmin} sub={route.sub} />}
       {plansOn && route.page === 'firm' && route.area === 'plans' && <Plans isAdmin={isAdmin} sub={route.sub} />}
+      {releasesOn && <ReleasesView isAdmin={isAdmin} />}
       {flowTab === 'flow' && <FirmFlowView />}
       {flowTab === 'capacity' && <FirmCapacityView />}
-      {route.page === 'firm' && route.area !== 'reports' && !(plansOn && route.area === 'plans') && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area !== 'reports' && !(plansOn && route.area === 'plans') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (

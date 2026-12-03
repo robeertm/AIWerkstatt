@@ -282,3 +282,12 @@ export const pausePlan = (name: string, paused: boolean) => req(planUrl(name, pa
 export const setPlanPriority = (name: string, value: number) => req(planUrl(name, '/priority'), 'POST', { value }).then(j<{ ok: boolean }>)
 export const deletePlan = (name: string) => req(planUrl(name), 'DELETE').then(j<{ ok: boolean }>)
 export const planEntryOption = (target: string, reason = '') => req('/api/firm/plan-entries/option', 'POST', { target, reason }).then(j<{ ok: boolean }>)
+
+// releases view and release trains (docs/release-view.md, docs/release-train.md); the start asks for a fresh confirmation,
+// the approval brings its own single-use token (confirm, then approve)
+export const getReleases = () => fetch('/api/firm/releases').then(j<import('./types').Releases>)
+export const refreshRepo = (id: string) => req(`/api/firm/repos/${encodeURIComponent(id)}/refresh`, 'POST').then(j<{ ok: boolean }>)
+export const startTrain = (repo: string) => req(`/api/firm/repos/${encodeURIComponent(repo)}/train`, 'POST').then(j<{ id: number }>)
+export const cancelTrain = (id: number) => req(`/api/firm/trains/${id}/cancel`, 'POST', { reason: 'cancelled in the releases view' }).then(j<{ id: number }>)
+export const confirmTrain = (id: number) => req(`/api/firm/trains/${id}/confirm`, 'POST').then(j<{ token: string; expires_in: number; phrase: string }>)
+export const approveTrain = (id: number, token: string) => req(`/api/firm/trains/${id}/approve`, 'POST', { confirm: token }).then(j<{ id: number }>)

@@ -609,6 +609,191 @@ class Train(GitCase):
             self.assertEqual(self.svc.tick(), {})
 
 
+class ReleasesView(GitCase):
+    """The releases view (R2): docs/release-view.md. Read-only, washed, one document for the page."""
+
+    def doc(self, user=None, **kw):
+        from firm import release_view as rv
+        return rv.build(self.svc, user or {"name": "admin", "role": "admin"}, secrets=(TOKEN,), now=self.clock.t, **kw)
+
+    def one(self, **kw):
+        d = self.doc(**kw)
+        return [r for r in d["repos"] if r["id"] == "demo"][0]
+
+    def look(self):
+        from firm import release_view as rv
+        return rv.refresh(self.svc, rt.get_repo("demo"), self.clock.t)
+
+    def test_main_against_latest_and_unreleased_entries(self):
+        self.repo()
+        self.assertIsNone(self.one()["status"])                       # nothing looked at yet: no network in the view
+        st = self.look()
+        self.assertTrue(st["ok"], st)
+        self.assertEqual(st["state"], "unreleased")
+        self.assertEqual(st["main"]["version"], "1.2.0")
+        self.assertEqual(st["main"]["ahead"], 0)
+        self.assertEqual(st["latest"]["version"], "1.2.0")            # the highest tag until the forge names a latest
+        self.assertEqual(st["unreleased"]["count"], 1)
+        self.assertEqual(st["unreleased"]["shown"], [{"section": "Added", "text": "A new thing."}])
+        self.assertEqual((st["unreleased"]["bump"], st["unreleased"]["next_version"]), ("minor", "1.3.0"))
+        r = self.one()
+        self.assertEqual(r["status"]["state"], "unreleased")
+        self.assertNotIn("fetched", r["status"])                      # the raw clock stays inside
+        self.assertTrue(r["actions"]["start"])
+        self.assertIsNone(r["blocker"])
+        self.assertIsNone(r["train"])
+
+    def test_version_set_commits_unlogged_and_current(self):
+        self.repo()
+        self.commit({"pyproject.toml": '[project]\nname = "demo"\nversion = "1.4.0"\n',
+                     "CHANGELOG.md": CHANGELOG.replace("- A new thing.\n", "").replace(
+                         "## [1.2.0]", "## [1.4.0] - 2026-11-20\n\n### Added\n- Done.\n\n## [1.2.0]")})
+        self.assertEqual(self.look()["state"], "version_set")          # version raised at merge, tag still missing
+        self.commit({"CHANGELOG.md": CHANGELOG.replace("- A new thing.\n", "").replace(
+                         "## [1.2.0]", "## [1.4.0] - 2026-11-20\n\n### Added\n- Done.\n\n## [1.2.0]"),
+                     "app.py": "print('more')\n"})
+        self.assertEqual(self.look()["state"], "version_set")
+        git(self.origin, "tag", "v1.4.0", "main")
+        self.forge.tags["v1.4.0"] = git(self.origin, "rev-parse", "main")
+        self.forge.latest = "v1.4.0"
+        self.assertEqual(self.look()["state"], "current")
+        self.commit({"app.py": "print('later')\n"})
+        st = self.look()
+        self.assertEqual((st["state"], st["main"]["ahead"]), ("unlogged", 1))   # commits after the release, no entry
+
+    def test_view_of_a_train_waiting_for_approval(self):
+        self.repo()
+        tr = self.run_until(rt.start("demo", "admin")["id"], ("awaiting_approval",))
+        r = self.one()
+        t = r["train"]
+        self.assertEqual((t["id"], t["state"], t["version"], t["tag"]), (tr["id"], "awaiting_approval", "1.3.0", "v1.3.0"))
+        self.assertEqual(t["commit"], tr["commit"][:12])
+        self.assertEqual(t["phrase"], "demo@%s v1.3.0" % tr["commit"][:12])
+        self.assertEqual([p["status"] for p in t["pipeline"]], ["done", "done", "current", "pending", "pending", "pending", "pending"])
+        self.assertEqual([s["status"] for s in t["steps"]], ["green"] * 4 + ["after_publish"])   # + release check later
+        self.assertIn("make test", t["steps"][3]["log"])               # the washed excerpt of the step log
+        self.assertEqual(r["blocker"]["code"], "approval")
+        self.assertEqual(r["blocker"]["on_it"], "admin")
+        self.assertEqual(r["actions"], {"start": False, "refresh": True, "cancel": True, "approve": True})
+        self.clock.t += 3 * 3600
+        self.assertEqual(self.one()["train"]["hours"], 3.0)
+        self.svc.tick()                                                 # stall event fires once
+        self.assertEqual(self.one()["blocker"]["code"], "stalled")
+
+    def test_running_step_and_red_step_with_reason(self):
+        self.ex.rc["make test"] = 1
+        self.repo()
+        tid = rt.start("demo", "admin")["id"]
+        for _ in range(6):
+            tr = self.svc.step(tid)
+            r = self.one()
+            if any(s["status"] == "running" for s in r["train"]["steps"]):
+                break
+        self.assertIn("running", [s["status"] for s in r["train"]["steps"]])
+        self.assertEqual(r["train"]["pipeline"][1]["status"], "current")
+        tr = self.run_until(tid, ("red",))
+        r = self.one()
+        self.assertEqual([s["status"] for s in r["train"]["steps"]][3], "red")
+        self.assertEqual(r["train"]["pipeline"][1]["status"], "failed")
+        self.assertEqual(r["blocker"]["code"], "red")
+        self.assertIn("make test", r["blocker"]["detail"])
+        self.assertTrue(r["actions"]["start"])                          # a new train may be started after a red one
+
+    def test_failed_train_names_the_reason_and_current_repo_hides_old_trouble(self):
+        self.repo()
+        tid = rt.start("demo", "admin")["id"]
+        self.run_until(tid, ("awaiting_approval",))
+        self.forge.tags["v1.3.0"] = "0" * 40                            # somebody tagged another commit meanwhile
+        self.approve(tid)
+        tr = self.run_until(tid, ("failed",))
+        r = self.one()
+        self.assertEqual(r["blocker"]["code"], "failed")
+        self.assertIn("never moves a tag", r["blocker"]["detail"])
+        self.assertEqual(r["train"]["state"], "failed")
+
+    def test_washing_changelog_logs_errors_and_the_forge_token(self):
+        self.repo()
+        self.commit({"CHANGELOG.md": CHANGELOG.replace("- A new thing.", "- A new thing, key " + "a1" * 20)})
+        st = self.look()
+        self.assertIn("[redacted:", st["unreleased"]["shown"][0]["text"])
+        self.assertNotIn("a1a1a1a1", json.dumps(st))
+        tr = self.run_until(rt.start("demo", "admin")["id"], ("awaiting_approval",))
+        with open(os.path.join(rt.train_dir(tr["id"]), "step-4.log"), "a") as f:
+            f.write("calling forge with %s now\nAuthorization: Bearer %s\n" % (TOKEN, "z" * 30))
+        text = json.dumps(self.doc())
+        self.assertNotIn(TOKEN, text)
+        self.assertNotIn("z" * 30, text)
+        self.svc.secrets = lambda: (TOKEN,)
+        with mock.patch.object(self.forge, "latest_tag", side_effect=fforge.ForgeError("boom " + TOKEN + " https://u:pw@h.example/x")):
+            st = self.look()
+        self.assertFalse(st["ok"])
+        self.assertNotIn(TOKEN, json.dumps(st))
+        self.assertNotIn("pw@", json.dumps(st))
+
+    def test_unreadable_repo_is_shown_as_such_with_the_last_good_look(self):
+        self.repo()
+        self.look()
+        with mock.patch.object(self.forge, "latest_tag", side_effect=fforge.ForgeError("rate limited", 403)):
+            st = self.look()
+        self.assertFalse(st["ok"])
+        self.assertTrue(st["stale"])
+        self.assertEqual(st["main"]["version"], "1.2.0")               # what was known stays visible
+        r = self.one()
+        self.assertEqual(r["blocker"]["code"], "forge_error")
+        self.assertIn("rate limited", r["blocker"]["detail"])
+
+    def test_paused_disabled_and_kind_none(self):
+        from firm import register
+        self.repo()
+        register.set_off(rt.SERVICE, True, actor="test")
+        r = self.one()
+        self.assertEqual(r["blocker"]["code"], "paused")
+        register.set_off(rt.SERVICE, False, actor="test")
+        self.repo(enabled=False)
+        r = self.one()
+        self.assertEqual((r["blocker"]["code"], r["actions"]["start"]), ("disabled", False))
+        self.repo(enabled=True, release_kind="none", version_files=[], gate=[])
+        r = self.one()
+        self.assertEqual((r["blocker"]["code"], r["actions"]["start"]), ("kind_none", False))
+
+    def test_no_container_runtime_is_a_named_block(self):
+        self.svc.executor = None
+        self.repo()
+        tid = rt.start("demo", "admin")["id"]
+        for _ in range(6):
+            self.svc.step(tid)
+        r = self.one()
+        self.assertEqual(rt.get_train(tid)["state"], "gating")
+        self.assertEqual(r["blocker"]["code"], "no_runtime")
+
+    def test_the_tick_looks_by_itself_and_on_request_only_the_tick_does_the_work(self):
+        from firm import release_view as rv
+        self.repo()
+        self.assertEqual(self.svc.status, {})
+        self.svc.tick()
+        self.assertEqual(self.svc.status["demo"]["state"], "unreleased")
+        calls = len(self.forge.calls)
+        before = self.svc.status["demo"]["fetched_at"]
+        self.clock.t += 20
+        self.svc.tick()
+        self.assertEqual(self.svc.status["demo"]["fetched_at"], before)   # not again before the interval
+        rv.request_refresh(self.svc, "demo")
+        self.assertTrue(self.one()["refreshing"])
+        self.svc.tick()
+        self.assertNotEqual(self.svc.status["demo"]["fetched_at"], before)
+        self.assertFalse(self.one()["refreshing"])
+        self.clock.t += rv.STATUS_EVERY_S + 1
+        self.svc.tick()
+        self.assertEqual(len(self.forge.calls), calls)                    # looking never creates anything
+
+    def test_a_token_or_member_never_gets_buttons(self):
+        self.repo()
+        for user in ({"name": "m", "role": "member"}, {"name": "c", "api": True, "role": "admin"}):
+            d = self.doc(user=user)
+            self.assertFalse(d["can_write"])
+            self.assertEqual(set(d["repos"][0]["actions"].values()) - {False}, set())
+
+
 class Confirmation(GitCase):
     def test_confirmation_rules(self):
         self.repo()
@@ -840,6 +1025,34 @@ class Api(GitCase):
         repos = self.admin.get("/api/firm/repos").get_json()
         self.assertEqual([x["id"] for x in repos["repos"]], ["demo"])
         self.assertEqual(repos["open"], {})
+
+    def test_releases_document_roles_and_refresh(self):
+        self.assertEqual(self.admin.put("/api/firm/repos/demo", json=self.BODY).status_code, 200)
+        self.assertEqual(self.anon.get("/api/firm/releases").status_code, 401)
+        self.assertEqual(self.member.get("/api/firm/releases").status_code, 403)
+        self.assertEqual(self.anon.get("/api/firm/releases", headers=self.b(self.chain)).status_code, 401)
+        d = self.anon.get("/api/firm/releases", headers=self.b(self.coord)).get_json()
+        self.assertEqual((d["format"], d["can_write"]), ("releases/1", False))
+        self.assertFalse(any(d["repos"][0]["actions"].values()))
+        d = self.admin.get("/api/firm/releases").get_json()
+        self.assertTrue(d["can_write"])
+        self.assertIsNone(d["repos"][0]["status"])
+        self.assertEqual(self.admin.post("/api/firm/repos/nope/refresh").status_code, 404)
+        for who in (self.member, self.anon):
+            self.assertIn(who.post("/api/firm/repos/demo/refresh").status_code, (401, 403))
+        self.assertIn(self.anon.post("/api/firm/repos/demo/refresh", headers=self.b(self.coord)).status_code, (401, 403))
+        r = self.admin.post("/api/firm/repos/demo/refresh")
+        self.assertEqual(r.status_code, 202)
+        self.assertTrue(self.admin.get("/api/firm/releases").get_json()["repos"][0]["refreshing"])
+        self.svc.tick()
+        d = self.admin.get("/api/firm/releases").get_json()["repos"][0]
+        self.assertEqual((d["status"]["state"], d["refreshing"]), ("unreleased", False))
+        self.assertTrue(d["actions"]["start"])
+
+    def test_releases_switch_off_is_404(self):
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM_TRAINS": "off"}):
+            self.assertEqual(self.admin.get("/api/firm/releases").status_code, 404)
+            self.assertEqual(self.admin.post("/api/firm/repos/demo/refresh").status_code, 404)
 
 
 if __name__ == "__main__":

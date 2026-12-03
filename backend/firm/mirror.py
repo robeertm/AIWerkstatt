@@ -152,6 +152,15 @@ class GitMirror:
             return False
         return self._git(repo, ["merge-base", "--is-ancestor", sha, self.tip(repo)], check=False).returncode == 0
 
+    def ahead_of(self, repo, ref):
+        """Commits on the fetched branch that ``ref`` (a tag name) does not contain; None when unknown."""
+        if not re.match(r"^(?!-)[A-Za-z0-9._/+-]{1,100}$", str(ref)):
+            return None
+        p = self._git(repo, ["rev-list", "--count", "refs/tags/%s..refs/remotes/origin/%s"
+                             % (ref, repo["default_branch"])], check=False)
+        out = p.stdout.strip()
+        return int(out) if p.returncode == 0 and out.isdigit() else None
+
     def read_file(self, repo, sha, path):
         if not SHA_RX.match(str(sha)) or not PATH_RX.match(str(path)):
             raise MirrorError("bad commit or path")

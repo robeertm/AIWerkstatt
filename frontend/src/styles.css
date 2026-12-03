@@ -794,3 +794,31 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .plddot.chg { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 .pldold { text-decoration: line-through; color: var(--muted); }
 .pldnew { font-weight: 700; }
+
+/* ---- releases (#/releases), docs/release-view.md ---- */
+.relcard { gap: .7rem; }
+.relname { overflow-wrap: anywhere; }
+.relvers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 0; }
+.relvers > div { min-width: 0; }
+.relvers dt { font-size: .72rem; color: var(--muted); }
+.relvers dd { margin: .1rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.relahead { display: block; font-size: .75rem; font-weight: 400; }
+.relblock { overflow-wrap: anywhere; }
+.reldetail { margin: 0; font-size: .82rem; overflow-wrap: anywhere; }
+.relunrel summary, .rellog summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.relunrel, .rellog { margin: -.3rem 0; }
+.relunrel ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; overflow-wrap: anywhere; }
+.relsec { font-size: .68rem; padding: 0 .5rem; min-height: 0; cursor: default; }
+.reltrain { border-top: 1px solid var(--border); padding-top: .7rem; }
+.relactions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.relfoot { margin-top: auto; }
+.relbtn { min-height: 44px; }
+.relsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.relstep { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.relstephead { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.relsteptitle { font-weight: 600; overflow-wrap: anywhere; }
+.rellog pre { margin: 0; padding: .6rem .7rem; background: var(--tint-3); border-radius: 8px; font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; }
+.relapprove { flex: 1 1 100%; }
+.relphrase { text-align: left; }
+.relcard .chip { cursor: default; }
+@media (max-width: 560px) { .relvers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .relvers > div:last-child { grid-column: 1 / -1; } }

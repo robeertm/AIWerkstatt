@@ -882,6 +882,9 @@ class Service:
         self.clock = clock
         self.handles = {}           # (train id, step nr; 0 = prepare) -> handle of a running container
         self._announced = False
+        self.status = {}            # repo id -> last look at branch, tags and latest release (release_view.refresh)
+        self.status_wanted = set()  # repo ids an admin asked a fresh look for
+        self.secrets = lambda: ()   # values to cut out of any text shown (the forge token), set by the web wiring
 
     def forge(self, repo):
         return self._forge_of(repo)
@@ -892,6 +895,7 @@ class Service:
         if not enabled():
             return {}
         _ensure()
+        self._look()
         if register.is_off(SERVICE):
             self._beat("off", "kill switch file OFF-%s exists" % SERVICE, ran=False)
             return {}
@@ -910,6 +914,14 @@ class Service:
                 out[tr["id"]] = get_train(tr["id"])["state"]
         self._beat("ok", "%d open train(s)" % len(out) if out else "no open train")
         return out
+
+    def _look(self):
+        """The releases view's read-only look at every repo (never stops a train, never raises)."""
+        try:
+            from . import release_view
+            release_view.refresh_due(self, self.clock())
+        except Exception:   # noqa: BLE001
+            pass
 
     def _beat(self, state, detail, ran=True):
         if not register.enabled():

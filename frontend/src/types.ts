@@ -317,3 +317,27 @@ export type PlanCompare = {
   name: string; state: string; sha256: string; has_base: boolean; base_sha256: string | null
   base_approved_by: string | null; base_approved_at: string | null; diff: PlanDiff | null
 }
+
+// Releases view (GET /api/firm/releases, docs/release-view.md)
+export type RelStationState = 'done' | 'current' | 'failed' | 'stopped' | 'pending'
+export type RelStep = { nr: number | null; kind: string; title: string; status: 'waiting' | 'running' | 'green' | 'red' | 'after_publish'; detail: string; seconds: number | null; log: string | null }
+export type RelTrain = {
+  id: number; state: string; open: boolean; version: string | null; tag: string | null; commit: string | null; created: string
+  finished: string | null; created_by: string; since: string; hours: number | null; stalled: boolean; error: string; release_url: string
+  pipeline: { id: string; status: RelStationState }[]; steps: RelStep[]; verify: { what: string; ok: boolean; detail: string }[]
+  bump: string | null; phrase?: string
+}
+export type RelEntry = { section: string; text: string }
+export type RelStatus = {
+  ok: boolean; error: string; state: string; stale?: boolean; fetched_at: string; age_s: number
+  main?: { version: string | null; commit: string; ahead: number | null }
+  latest?: { version: string | null; tag: string | null; highest_tag: string | null; lagging: boolean }
+  unreleased?: { count: number; shown: RelEntry[]; more: number; bump: string | null; next_version: string | null }
+}
+export type RelBlocker = { code: string; detail: string; hours: number | null; on_it: string | null }
+export type RelRepo = {
+  id: string; name: string; remote: string; project: string | null; kind: string; branch: string; enabled: boolean
+  approval: string; release_by: string; status: RelStatus | null; refreshing: boolean; train: RelTrain | null
+  blocker: RelBlocker | null; actions: { start: boolean; refresh: boolean; cancel: boolean; approve: boolean }
+}
+export type Releases = { format: string; generated: string; paused: boolean; can_write: boolean; stations: string[]; repos: RelRepo[] }

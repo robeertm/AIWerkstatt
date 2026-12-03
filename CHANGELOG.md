@@ -30,6 +30,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GET /api/firm/plans/<name>/schedule?slots=` and `GET /api/firm/plans/<name>/diff` (admin, coordinator token and Chief
   token read, same rows in the role table); the text of an approved plan is kept in the new table `plan_approved` as the
   base of the comparison. English and German, light and dark, 390 and 1512 px (`scripts/plans_rundgang.py`).
+- **Releases view `#/releases` (company area, behind `AIWERKSTATT_FIRM` and the trains switch).** Per repo: version on the
+  default branch against the last release, the unreleased changelog entries, the running or last train with its seven
+  stations, every gate step (green, red or running) with a washed log excerpt, the reason when it is stuck and who is on
+  it, and the buttons start train (fresh confirmation), approve release (the train's own confirmation, typed words),
+  cancel and look again, in English and German. The document `GET /api/firm/releases` never waits for the forge: the
+  train's tick looks at every repo (at most every five minutes, at once on request) and keeps the result in memory;
+  texts from outside are washed and the forge token is cut out. See [release view](docs/release-view.md).
 
 ### Changed
 - Washed text now says `[redacted:<rule>]` instead of `[removed]`; the answer of the notifier credential route is

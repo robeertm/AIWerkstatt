@@ -170,10 +170,12 @@ RULES.update(_firm("quota", reads=("firm_quota_list",), writes=("firm_quota_set"
                    confirm={"firm_quota_set": "settings"}))
 RULES.update(_firm("tiers", reads=("firm_tiers_list",), writes=("firm_tiers_set", "firm_tiers_reset"),
                    confirm={"firm_tiers_set": "settings", "firm_tiers_reset": "settings"}))
-RULES.update(_firm("trains", reads=("firm_repos_list", "firm_trains_list", "firm_train_get", "firm_train_log"),
+RULES.update(_firm("trains", reads=("firm_repos_list", "firm_trains_list", "firm_train_get", "firm_train_log",
+                                     "firm_releases_get"),
                    writes=("firm_repo_save", "firm_repo_delete", "firm_train_start", "firm_train_cancel",
-                           "firm_train_confirm", "firm_train_approve"),
-                   confirm={"firm_repo_save": "settings", "firm_repo_delete": "settings"}))
+                           "firm_train_confirm", "firm_train_approve", "firm_repo_refresh"),
+                   confirm={"firm_repo_save": "settings", "firm_repo_delete": "settings",
+                            "firm_train_start": "release"}))
 RULES.update(_firm("issues", reads=("firm_issues_get", "firm_issue_case_get", "firm_issue_reporters_list",
                                     "firm_issue_ledger_list"),
                    writes=("firm_issue_repo_save", "firm_issue_repo_delete", "firm_issue_token_put",

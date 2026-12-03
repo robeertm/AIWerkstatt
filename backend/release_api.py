@@ -22,7 +22,7 @@ from flask import jsonify, request
 import publish
 import review_runner
 import store as app_store
-from firm import forge as firm_forge, mirror as firm_mirror, release_train as rt
+from firm import forge as firm_forge, mirror as firm_mirror, release_train as rt, release_view as rv
 
 TICK_S = 15
 LOG_TAIL = 20000
@@ -100,7 +100,9 @@ def build_service(docker_client=None):
 
     executor = TrainExecutor(docker_client) if docker_client is not None else None
     source = firm_mirror.GitMirror(mirror_root(), clone_url, forge_token)
-    return rt.Service(forge_for, source, executor=executor, registry=firm_forge.OciRegistry(), identity=identity)
+    svc = rt.Service(forge_for, source, executor=executor, registry=firm_forge.OciRegistry(), identity=identity)
+    svc.secrets = lambda: (forge_token(),)
+    return svc
 
 
 def loop(service, log_error):
@@ -116,7 +118,7 @@ def loop(service, log_error):
 
 # ---------------------------------------------------------------- routes
 
-def install(app, admin_required, reader, current_user):
+def install(app, admin_required, reader, current_user, service=None):
     """Add the routes. ``reader``: decorator for admin-or-coordinator reads; ``admin_required``: signed-in admins
     (a token is never an admin)."""
 
@@ -167,6 +169,25 @@ def install(app, admin_required, reader, current_user):
         except rt.TrainError as e:
             return _err(e)
         return jsonify(ok=True)
+
+    @app.get("/api/firm/releases")
+    @_gate
+    @reader
+    def firm_releases_get():
+        """The `#/releases` document (docs/release-view.md): never waits for the forge, reads what the tick saw."""
+        svc = service() if callable(service) else service
+        return jsonify(rv.build(svc, current_user(), secrets=(forge_token(),)))
+
+    @app.post("/api/firm/repos/<rid>/refresh")
+    @_gate
+    @admin_session
+    def firm_repo_refresh(rid):
+        """Ask for a fresh look at one repo; the tick does it within one beat (no git or forge work in the request)."""
+        svc = service() if callable(service) else service
+        if not rt.get_repo(rid):
+            return jsonify(error="unknown repo"), 404
+        rv.request_refresh(svc, rid)
+        return jsonify(ok=True, repo=rid), 202
 
     @app.get("/api/firm/trains")
     @_gate
@@ -249,7 +270,7 @@ def install(app, admin_required, reader, current_user):
         except rt.TrainError as e:
             return _err(e)
 
-    return ("firm_repos_list", "firm_trains_list", "firm_train_get")
+    return ("firm_repos_list", "firm_trains_list", "firm_train_get", "firm_releases_get")
 
 
 def log_to_stderr(what, e):

@@ -17,7 +17,7 @@ PIN = "482916"
 # Release trains (docs/release-train.md): a coordinator reads the register and the trains; every train write is admin-only.
 # Decision register and request book (docs/firm-book.md): a coordinator reads the lists.
 COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
-                     "firm_repos_list", "firm_trains_list", "firm_train_get",
+                     "firm_repos_list", "firm_trains_list", "firm_train_get", "firm_releases_get",
                      "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                      "firm_proposals_list", "firm_related_get", "firm_plans_list", "firm_plan_get",
                      "firm_plan_schedule", "firm_plan_diff", "firm_reports_list", "firm_report_get",

@@ -110,3 +110,4 @@ On every change to the private side: add or update the row, mirror the generic p
 copy), and run `python3 backend/scrub/scan.py .` before pushing.
 
 | Related apps (`firm/related.py`, `/api/firm/related`, tile on `#/company`) | generic, no private counterpart | `docs/related-apps.md` |
+| Releases view (`firm/release_view.py`, `/api/firm/releases`, `#/releases`) | generic, no private counterpart | `docs/release-view.md` |

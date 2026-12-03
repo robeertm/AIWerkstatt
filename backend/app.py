@@ -2115,7 +2115,8 @@ def firm_project_account(pid):
 
 
 # ---- release train per repo (docs/release-train.md): admin writes, admin or coordinator token reads ----
-API_ENDPOINTS["coordinator"] |= set(release_api.install(app, admin_required, _firm_reader, current_user))
+API_ENDPOINTS["coordinator"] |= set(release_api.install(app, admin_required, _firm_reader, current_user,
+                                                         service=lambda: TRAINS))
 
 # ---- issue watch (docs/issue-watch.md): admin writes, admin or coordinator token reads; nothing posts without a click ----
 API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm_reader, current_user))

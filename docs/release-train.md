@@ -2,8 +2,8 @@
 
 > Company entry R1 ([firm-blueprint.md](firm-blueprint.md), section 4.7). Everything here sits behind
 > `AIWERKSTATT_FIRM=on` and the area switch `AIWERKSTATT_FIRM_TRAINS` (default on). Switched off, the routes answer 404, no
-> table is created and no background thread starts: the app behaves exactly as before. The releases view (entry R2) builds on
-> this API; until then the API is the way in.
+> table is created and no background thread starts: the app behaves exactly as before. The [releases view](release-view.md) (entry R2) builds on
+> this API.
 
 A release train takes one repo from "the default branch has unreleased changes" to "the verified release is latest", with one
 rule that is never bent: **nothing is tagged or published without a green gate on exactly the pinned commit.**
