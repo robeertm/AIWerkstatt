@@ -98,6 +98,58 @@ class Migration(unittest.TestCase):
         self.assertNotIn("tasks.req_model", added)
         self.assertIn("tasks.error", added)
 
+    def test_column_added_by_another_connection_in_between(self):
+        # the check says "missing", but a second connection adds it before our ALTER runs
+        other = sqlite3.connect(os.path.join(self.dir, "engine.db"))
+        real = db._columns
+        calls = []
+
+        def stale(c, table):
+            if not calls and table == "tasks":
+                calls.append(1)
+                got = real(c, table)
+                other.execute("ALTER TABLE tasks ADD COLUMN req_model TEXT")
+                other.commit()
+                return got
+            return real(c, table)
+        db._columns = stale
+        try:
+            added = db.migrate(self.c)
+        finally:
+            db._columns = real
+            other.close()
+        self.assertNotIn("tasks.req_model", added)
+        self.assertIn("tasks.req_effort", added)
+
+    def test_concurrent_first_use_opens_and_migrates_once(self):
+        # background workers and a request (or a test's setUp) may all be first to ask
+        import threading
+        old_conn, old_path = db._conn, db._DB
+        db._conn, db._DB = None, os.path.join(self.dir, "fresh.db")
+        got, errors = [], []
+        barrier = threading.Barrier(8)
+
+        def go():
+            try:
+                barrier.wait()
+                got.append(db.conn())
+            except Exception as e:      # noqa: BLE001
+                errors.append(e)
+        try:
+            ts = [threading.Thread(target=go) for _ in range(8)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join(30)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(got), 8)
+            self.assertEqual(len({id(c) for c in got}), 1)
+            self.assertIn("req_model", {r[1] for r in got[0].execute("PRAGMA table_info(tasks)")})
+        finally:
+            if db._conn is not None and db._conn is not old_conn:
+                db._conn.close()
+            db._conn, db._DB = old_conn, old_path
+
     def test_live_schema_is_complete(self):
         live = {r[1] for r in db.query_all("PRAGMA table_info(tasks)")}
         self.assertTrue({"started_at", "error"} <= live)

@@ -75,18 +75,26 @@ CREATE INDEX IF NOT EXISTS idx_model_usage_project ON model_usage(project_id);
 
 
 def conn():
+    """The shared connection. Opened under the lock and published only after the schema and
+    the migration are done, so two threads that call this at the same moment (a background
+    worker and a request, or a test's setUp) can neither open two connections nor migrate
+    twice (``duplicate column name``) nor see a half-migrated database."""
     global _conn
-    if _conn is None:
-        os.makedirs(config.DATA, exist_ok=True)
-        _conn = sqlite3.connect(_DB, check_same_thread=False)
-        _conn.row_factory = sqlite3.Row
-        _conn.execute("PRAGMA journal_mode=WAL")
-        _conn.execute("PRAGMA busy_timeout=5000")
-        # overwritten and deleted content is zeroed on disk (an old plaintext secret must not linger in a free page)
-        _conn.execute("PRAGMA secure_delete=ON")
-        _conn.executescript(_SCHEMA)
-        _conn.commit()
-        migrate(_conn)
+    if _conn is not None:
+        return _conn
+    with _lock:
+        if _conn is None:
+            os.makedirs(config.DATA, exist_ok=True)
+            c = sqlite3.connect(_DB, check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA journal_mode=WAL")
+            c.execute("PRAGMA busy_timeout=5000")
+            # overwritten and deleted content is zeroed on disk (an old plaintext secret must not linger in a free page)
+            c.execute("PRAGMA secure_delete=ON")
+            c.executescript(_SCHEMA)
+            c.commit()
+            migrate(c)
+            _conn = c
     return _conn
 
 
@@ -124,7 +132,13 @@ def migrate(c):
     for table, col in _ADDED_COLUMNS:
         if col in _columns(c, table):
             continue
-        c.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (table, col))
+        try:
+            c.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (table, col))
+        except sqlite3.OperationalError:
+            # another process (or connection) added it between the check and the ALTER
+            if col not in _columns(c, table):
+                raise
+            continue
         added.append("%s.%s" % (table, col))
     if "tasks.error" in added:
         # Before this column existed the self-healing retry could not run at all. Tasks that

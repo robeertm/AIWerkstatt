@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _TMP = tempfile.mkdtemp(prefix="aiw-test-")
 os.environ["AIWERKSTATT_DATA"] = _TMP
@@ -17,7 +18,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import db  # noqa: E402
 import engine  # noqa: E402
 import store  # noqa: E402
-import app as wk  # noqa: E402
+# This import happens while the test modules are collected, i.e. before any test runs, and it is the first import of ``app``
+# in a shared ``unittest discover`` run: with the background threads on, the ingest and orchestrator loops would live for the
+# whole run and race with every test that points engine.EVENTS_DIR / TASK_QUEUE at a temp folder (flaky stall guard tests).
+# Only for this import the threads stay off; the variable is restored right after.
+with mock.patch.dict(os.environ, {"AIWERKSTATT_BACKGROUND": os.environ.get("AIWERKSTATT_BACKGROUND", "off")}):
+    import app as wk  # noqa: E402
 
 
 class ServiceToken(unittest.TestCase):

@@ -19,6 +19,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   clear-text items and why are listed in `docs/security.md`. A version before this one cannot read them (sign in and set
   up the authenticator app again after a downgrade). Tests: `backend/tests/test_session_and_factor_encryption.py`.
 
+### Fixed
+- **Database start-up could fail with `duplicate column name` when two threads asked for the connection at the same
+  moment** (a background worker and a request, or a test's set-up). The shared connection is now opened and migrated
+  under the lock and published only when it is ready, and a column another connection added between the check and the
+  `ALTER` is accepted instead of raising.
+- **Flaky backend test run.** One test module imported the app while the tests were collected, which started the live
+  ingest and orchestrator loops for the whole run; they raced with tests that point the event and queue folders at a
+  temporary directory (stall guard tests failed now and then). That import keeps the background threads off.
+
 ## 0.64.0 — 2026-12-03
 
 ### Added
