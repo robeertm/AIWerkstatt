@@ -341,3 +341,31 @@ export type RelRepo = {
   blocker: RelBlocker | null; actions: { start: boolean; refresh: boolean; cancel: boolean; approve: boolean }
 }
 export type Releases = { format: string; generated: string; paused: boolean; can_write: boolean; stations: string[]; repos: RelRepo[] }
+
+// ---- issue watch view (docs/firm-issues-view.md)
+export type IssueStage = 'analysis' | 'task' | 'build' | 'release' | 'reply' | 'close' | 'done'
+export type IssueCase = {
+  id: number; repo_id: string; remote: string; number: number; key: string; kind: 'issue' | 'pr'; title: string; url: string
+  forge_state: 'open' | 'closed'; stage: IssueStage; next_stages: IssueStage[]; odd: string[]; human_required: boolean
+  own_issue: boolean; comments: number; opened_ts: number | null; answer_due: number | null; answer_window_h: number | null
+  answered_at: number | null; overdue: boolean; reporter_forge: string | null; reporter_id: number | null; reporter_login: string
+  reporter_trusted?: boolean; reporter_alone?: boolean
+}
+export type IssueRepo = { id: string; remote: string; forge_url: string; forge: string; project: string; enabled: boolean; paused: boolean; has_token: boolean; poll_s: number | null; token_warning?: string | null }
+export type IssueOverview = { open: number; overdue: number; human_required: number; drafts_pending: number; tasks_open: number; repos: number }
+export type IssueList = {
+  overview: IssueOverview; repos: IssueRepo[]; tokens: { forge: string; fingerprint: string }[]; policy: Record<string, 'draft' | 'trusted_alone'>
+  stages: IssueStage[]; levels: string[]; footer: string; now: number; cases: IssueCase[]; total: number
+}
+export type IssueDraft = {
+  id: number; case_id: number; stage: IssueStage; action: 'comment' | 'close'; body: string
+  state: 'pending' | 'approved' | 'rejected' | 'posted' | 'failed'; created_by: string; created: number
+  decided_by: string | null; decided: number | null; posted: number | null; error: string | null
+}
+export type IssueTask = { id: number; thread_id: number | null; state: 'open' | 'closed'; created: number; notes: number }
+export type IssueReporter = { forge: string; user_id: number; login: string; trusted: boolean; alone: boolean; note: string; first_seen: number | null; last_seen: number | null; ledger?: Record<string, number> }
+export type IssueLedgerRow = { id: number; forge: string; user_id: number; repo_id: string; number: number; kind: string; at: string; via: string }
+export type IssueCaseDetail = {
+  case: IssueCase; reporter: IssueReporter | null; tasks: IssueTask[]; drafts: IssueDraft[]; ledger: IssueLedgerRow[]
+  may_act_alone: Record<string, boolean>
+}

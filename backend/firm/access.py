@@ -20,9 +20,9 @@ RANK = {"guest": 0, "member": 1, "admin": 2}
 Rule = collections.namedtuple("Rule", "role kind confirm area")
 Rule.__new__.__defaults__ = (None, None)
 
-# purposes of the fresh confirmation; plan.approve and chief.mode are reserved for later entries
+# purposes of the fresh confirmation; chief.mode is reserved for a later entry
 PURPOSES = ("release", "settings", "users", "providers", "secrets", "update", "project.delete", "account",
-            "factors", "plan.approve", "chief.mode")
+            "factors", "plan.approve", "chief.mode", "issue.post")
 
 
 def _r(role, kind, confirm=None, area=None):
@@ -184,7 +184,8 @@ RULES.update(_firm("issues", reads=("firm_issues_get", "firm_issue_case_get", "f
                            "firm_issue_draft_decide", "firm_issue_repo_poll"),
                    confirm={"firm_issue_token_put": "secrets", "firm_issue_token_delete": "secrets",
                             "firm_issue_reporter_set": "settings", "firm_issue_policy_set": "settings",
-                            "firm_issue_repo_save": "settings", "firm_issue_repo_delete": "settings"}))
+                            "firm_issue_repo_save": "settings", "firm_issue_repo_delete": "settings",
+                            "firm_issue_draft_decide": "issue.post"}))
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 

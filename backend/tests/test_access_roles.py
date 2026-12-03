@@ -82,7 +82,7 @@ class AccessMatrix(SecurityCase):
                 "providers_connect", "providers_disconnect", "github_connect", "github_disconnect",
                 "pool_slots_set", "quota_set", "review_mode", "security_settings_set", "update_install",
                 "project_delete", "password_set", "password_clear", "totp_remove", "passkey_remove",
-                "recovery_new", "firm_plan_approve", "firm_accounts_secret_put", "firm_issue_token_put",
+                "recovery_new", "firm_plan_approve", "firm_accounts_secret_put", "firm_issue_token_put", "firm_issue_draft_decide",
                 "firm_notify_secret_put", "firm_update_watch_registry_put", "firm_accounts_create"}
         have = {ep for ep, r in self.access.RULES.items() if r.confirm}
         self.assertEqual(need - have, set())

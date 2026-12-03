@@ -7,6 +7,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Issue watch view `#/issues` (admins only, behind `AIWERKSTATT_FIRM` and `AIWERKSTATT_FIRM_ISSUES`).** Cases with repo,
+  number, title, reporter (trusted, new, team or unknown), stage and the answer deadline as a traffic light that is also
+  written out; counts, filter by repo and by open or all. One case shows its stages with "move on", the facts, the odd
+  reasons in plain words, the task, the replies and an editor for an interim answer, the final answer or closing, with a
+  preview that carries the footer exactly as it will be posted. Approve and reject sit on every waiting draft; approving
+  needs a fresh confirmation (new purpose `issue.post`). Reporters page with the trust switches and the book per reporter,
+  repos page with the repo choice and the write-only forge token. Issue text is drawn as plain text only. English and
+  German. `GET /api/firm/issues` also returns the footer, the server clock and the trust of each reporter. See
+  `docs/firm-issues-view.md`.
 - **Secret washing and a write-only credential mask for the company part (area `secrets` of `AIWERKSTATT_FIRM`, default on
   while the master switch is on).** Chat (title, request and follow-ups, also what the agent is handed), the task timeline,
   the live feed, the knowledge notes and event payloads are washed before they are stored or shown: a finding becomes

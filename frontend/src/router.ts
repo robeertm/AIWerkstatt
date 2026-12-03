@@ -81,8 +81,8 @@ export const NAV: NavItem[] = [
   { id: 'reports', icon: '🌙', hash: '#/reports', phone: 'more' },
 ]
 
-/** Areas only an admin sees in the navigation (the report and notifier settings; the API answers 403 to anyone else). */
-export const ADMIN_AREAS: readonly FirmArea[] = ['reports']
+/** Areas only an admin sees in the navigation (reports and notifier settings, the issue watch; the API answers 403 to anyone else). */
+export const ADMIN_AREAS: readonly FirmArea[] = ['reports', 'issues']
 
 /** The entries to draw: with the firm switch off only "Projects" exists (and the navigation is not drawn at all). */
 export function navItems(firm: boolean, admin = true): NavItem[] {

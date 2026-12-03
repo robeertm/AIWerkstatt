@@ -4,7 +4,8 @@
 > the company core ([firm-core.md](firm-core.md)): off unless `AIWERKSTATT_FIRM=on`, plus its own area switch
 > `AIWERKSTATT_FIRM_ISSUES` (default on while the master switch is on). With the master switch off every route answers 404,
 > the worker job does nothing and the interface shows nothing.
-> Still to come: sandboxed analysis, filing the urgent task and the final reply with proof (I2), the view (I3).
+> The view is described in [firm-issues-view.md](firm-issues-view.md) (I3).
+> Still to come: sandboxed analysis, filing the urgent task and the final reply with proof (I2).
 
 The issue watch keeps an eye on the issues and pull requests of **your own** repositories on a forge and turns them into
 cases. It never answers on its own: by default every post needs a click by an admin.
@@ -63,7 +64,7 @@ All routes answer 404 while the switches are off.
 
 | Route | Who | Purpose |
 | --- | --- | --- |
-| `GET /api/firm/issues` | admin, coordinator token | overview, repos (no ETags), token fingerprints, policy, cases (`repo`, `state`, `stage`, `open=1`, `limit`, `offset`) |
+| `GET /api/firm/issues` | admin, coordinator token | overview, repos (no ETags), token fingerprints, policy, `footer`, `now`, cases (with `reporter_trusted`, `reporter_alone`) (`repo`, `state`, `stage`, `open=1`, `limit`, `offset`) |
 | `GET /api/firm/issues/cases/<id>` | admin, coordinator token | one case with reporter, tasks, drafts, ledger and `may_act_alone` per stage |
 | `GET /api/firm/issues/reporters` | admin, coordinator token | reporters (`trusted=1`), each with its ledger counts |
 | `GET /api/firm/issues/ledger` | admin, coordinator token | ledger rows (`forge`, `user_id`, `repo`) |
@@ -75,7 +76,7 @@ All routes answer 404 while the switches are off.
 | `POST /api/firm/issues/cases/<id>/stage` | admin | `{"stage": "build"}` (forward only, else 409) |
 | `POST /api/firm/issues/cases/<id>/task` | admin | `{"title": "…", "text": "…"}`: files the one task of this issue in the repo's project, or adds the text as a follow-up note (`duplicate: true`) |
 | `POST /api/firm/issues/cases/<id>/drafts` | admin | `{"stage": "reply", "body": "…", "action": "comment" or "close"}` |
-| `POST /api/firm/issues/drafts/<id>/decide` | admin | `{"approve": true}` posts, `false` rejects |
+| `POST /api/firm/issues/drafts/<id>/decide` | admin, fresh confirmation `issue.post` | `{"approve": true}` posts, `false` rejects |
 | `POST /api/firm/issues/repos/<id>/poll` | admin | read now; `{"reconcile": true}` re-reads the whole listing |
 
 No token profile reaches a write route. The task text is what the admin wrote, never the raw issue text.
