@@ -103,6 +103,13 @@ def install(app, admin_required, current_user):
     def firm_knowledge_get():
         return _call(lambda: jsonify(kn.get(request.args.get("path", ""))))
 
+    @app.get("/api/firm/knowledge/index")
+    @_gate
+    @member
+    def firm_knowledge_index():
+        kind = (request.args.get("kind") or "").strip() or None
+        return _call(lambda: jsonify(kn.index_view(kind)))
+
     @app.get("/api/firm/knowledge/revisions")
     @_gate
     @member

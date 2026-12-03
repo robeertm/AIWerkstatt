@@ -5,11 +5,11 @@ import { activeNavId, navItems, type NavItem, type Route } from './router'
 const label = (n: NavItem) => t(`nav.${n.id}`)
 
 /** Desktop: the side bar. Hidden by CSS below 900 px (the bottom bar takes over), so there is one navigation per width. */
-export function SideNav({ route, firm, admin }: { route: Route; firm: boolean; admin: boolean }) {
+export function SideNav({ route, firm, admin, guest = false }: { route: Route; firm: boolean; admin: boolean; guest?: boolean }) {
   const here = activeNavId(route)
   return (
     <nav className="sidenav" aria-label={t('nav.main')} data-nav="side">
-      {navItems(firm, admin).map((n) => (
+      {navItems(firm, admin, guest).map((n) => (
         <a key={n.id} href={n.hash} className={`navitem${here === n.id ? ' here' : ''}`} aria-current={here === n.id ? 'page' : undefined}>
           <span className="navicon" aria-hidden>{n.icon}</span><span>{label(n)}</span>
         </a>
@@ -19,10 +19,10 @@ export function SideNav({ route, firm, admin }: { route: Route; firm: boolean; a
 }
 
 /** Phone: bottom bar with the first entries and "More" for the rest (a sheet with the same list). */
-export function BottomNav({ route, admin }: { route: Route; admin: boolean }) {
+export function BottomNav({ route, admin, guest = false }: { route: Route; admin: boolean; guest?: boolean }) {
   const [more, setMore] = useState(false)
   const here = activeNavId(route)
-  const items = navItems(true, admin)
+  const items = navItems(true, admin, guest)
   const bar = items.filter((n) => n.phone === 'bar')
   const rest = items.filter((n) => n.phone === 'more')
   const restHere = rest.some((n) => n.id === here)

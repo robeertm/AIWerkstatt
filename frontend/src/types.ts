@@ -372,3 +372,21 @@ export type IssueCaseDetail = {
   case: IssueCase; reporter: IssueReporter | null; tasks: IssueTask[]; drafts: IssueDraft[]; ledger: IssueLedgerRow[]
   may_act_alone: Record<string, boolean>
 }
+
+// ---- knowledge view (docs/knowledge-view.md); shapes of backend/firm/knowledge.py
+export type KnowledgeDocRow = {
+  path: string; kind: string; name: string; title: string; description: string; type: string; rev: number; size: number
+  updated: string; updated_by: string; washed: string[]; snippet?: string
+}
+export type KnowledgeList = {
+  docs: KnowledgeDocRow[]; total: number; counts: Record<string, number>; kinds: { kind: string; folder: string }[]
+  summary: { counts: Record<string, number>; total: number; fts: boolean; adopted: string[]; index_lines: number }
+}
+export type KnowledgeLink = { style: string; target: string; path: string | null; title: string; found: boolean }
+export type KnowledgeBacklink = { path: string; title: string; kind: string }
+export type KnowledgeDoc = KnowledgeDocRow & {
+  content: string; sha256: string; editable: boolean; links: KnowledgeLink[]; backlinks: KnowledgeBacklink[]; changed?: boolean
+}
+export type KnowledgeRevision = { rev: number; at: string; by: string; sha256: string; size: number; kept?: boolean; deleted?: boolean; washed?: string[] }
+export type KnowledgeRevisionView = { path: string; rev: number; sha256: string; washed: string[]; content: string }
+export type KnowledgeIndex = { path: string; kind: string | null; content: string }
