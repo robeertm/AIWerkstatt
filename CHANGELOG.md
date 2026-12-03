@@ -18,6 +18,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   per-instance pepper, four plus four hex characters; the overview lists show the same fingerprint instead of a plain
   hash. A static guard over the syntax tree (`backend/firm`, `backend`, `agent-runner`) fails the tests when a credential
   would reach a program through its argument list. See `docs/secret-mask.md`.
+- **Plans view (`#/plans`, entry P2 of the company plan, behind `AIWERKSTATT_FIRM` and the area switch `AIWERKSTATT_FIRM_PLANS`).**
+  A list of all plans with their state (draft, active, paused, withdrawn), hours, progress, the hours still ahead and a
+  reserve line (runway against the warning horizon); filter per state. One plan opens as a detail page
+  (`#/plans/<name>`): who drafted it (a person, the Chief, a file or the command line), an entry table (ID, title, tier,
+  hours, dependencies, state; one card per entry on a phone), a time line drawn from the engine's own simulation with a
+  "what if there were n slots" choice and the measured pace, waits for other plans, and the difference between a draft
+  and the text that was approved (added, removed and changed entries and fields; instructions only as a line count, never
+  the text). Admins approve (own PIN plus the hash of the text that was looked at), pause, resume, withdraw, delete a draft,
+  set the plan priority and switch an option on; everybody else sees a short note. New read routes
+  `GET /api/firm/plans/<name>/schedule?slots=` and `GET /api/firm/plans/<name>/diff` (admin, coordinator token and Chief
+  token read, same rows in the role table); the text of an approved plan is kept in the new table `plan_approved` as the
+  base of the comparison. English and German, light and dark, 390 and 1512 px (`scripts/plans_rundgang.py`).
 
 ### Changed
 - Washed text now says `[redacted:<rule>]` instead of `[removed]`; the answer of the notifier credential route is

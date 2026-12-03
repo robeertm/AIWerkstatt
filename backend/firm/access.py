@@ -149,7 +149,7 @@ RULES.update(_firm("accounts", reads=("firm_accounts_list",),
                             "firm_accounts_delete": "providers", "firm_accounts_secret_put": "secrets",
                             "firm_accounts_secret_delete": "secrets", "firm_project_account": "settings",
                             "firm_prices_put": "settings", "firm_prices_delete": "settings"}))
-RULES.update(_firm("plans", reads=("firm_plans_list", "firm_plan_get", "firm_plans_settings_get"),
+RULES.update(_firm("plans", reads=("firm_plans_list", "firm_plan_get", "firm_plan_schedule", "firm_plan_diff", "firm_plans_settings_get"),
                    writes=("firm_plans_validate", "firm_plan_draft", "firm_plan_delete", "firm_plan_approve",
                            "firm_plan_withdraw", "firm_plan_pause", "firm_plan_resume", "firm_plan_priority",
                            "firm_plan_entry", "firm_plans_settings_set"),

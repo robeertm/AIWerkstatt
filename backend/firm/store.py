@@ -117,6 +117,9 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS plan_entry_state (
          plan TEXT NOT NULL, entry_key TEXT NOT NULL, state TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}',
          updated_at TEXT, PRIMARY KEY (plan, entry_key))""",
+    # the text of a plan at its approval (docs/firm-plans.md): the base of the draft <-> approved comparison
+    """CREATE TABLE IF NOT EXISTS plan_approved (
+         name TEXT PRIMARY KEY, json TEXT NOT NULL, sha256 TEXT NOT NULL DEFAULT '', approved_by TEXT, approved_at TEXT)""",
     # plan engine state that belongs to no single plan: filing log, pace measurements, runway warning, idle minutes, settings
     "CREATE TABLE IF NOT EXISTS plan_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '{}')",
     # issue watch (issue_watch.py, docs/issue-watch.md): watched repos with poll cursors (ETag per listing),
