@@ -25,6 +25,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   model list) tells in plain words whether it works, the plan limit is reached, the sign-in ended, the code is wrong or
   the account may not use the CLI. The card shows the end date (one year after the sign-in); two weeks before, admins
   get a banner with a one-click *Renew*. English and German. See `docs/providers.md`.
+- **Knowledge view `#/knowledge` (entry M2, behind `AIWERKSTATT_FIRM` and `AIWERKSTATT_FIRM_KNOWLEDGE`).** Search with the
+  hit marked in a short snippet, the documents as a tree by kind (memory, lessons, handovers, projects, notes), one
+  document drawn from markdown by a small safe reader (raw HTML stays text, images show their alt text, `javascript:` and
+  every other scheme is neutralised, links only to http, https, mailto and documents of the store), backlinks and links
+  without a target. History lists every revision with a line diff against the current text or the previous revision and
+  restores one as a new revision; restoring needs a fresh confirmation (new purpose `knowledge.restore`). The editor shows
+  the front matter as a form (name, type, description), keeps unknown front matter lines and saves an untouched document
+  byte for byte, with a preview and the revision it edited (a conflict offers to load the current version). An index page
+  shows the generated `INDEX.md` and the topic indexes. Members read, admins write, guests see nothing and have no
+  navigation entry; on the phone the list and the document are two pages. English and German. New route
+  `GET /api/firm/knowledge/index`. See `docs/knowledge-view.md`.
 
 ### Fixed
 - The company view texts for the background service `firm-knowledge` (name and purpose in English and German) were missing, so the frontend test that pins every announced service failed in CI; they are added.

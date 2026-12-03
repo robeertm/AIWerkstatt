@@ -108,18 +108,19 @@ Importing the same archive twice changes nothing.
 | `GET /api/firm/knowledge` (list, counts, `?kind=`) | members and admins |
 | `GET /api/firm/knowledge/search?q=&kind=` | members and admins |
 | `GET /api/firm/knowledge/doc?path=` (text, links, backlinks) | members and admins |
+| `GET /api/firm/knowledge/index[?kind=]` (the generated `INDEX.md`, or one topic index) | members and admins |
 | `GET /api/firm/knowledge/revisions?path=[&rev=]` | members and admins |
 | `GET /api/firm/knowledge/export` | members and admins |
 | `PUT /api/firm/knowledge/doc` (`path` + `content`, or `kind` + `name` + `description` + `body` + `type`; `base_rev`) | admins |
 | `DELETE /api/firm/knowledge/doc` | admins |
-| `POST /api/firm/knowledge/restore` (`path`, `rev`) | admins |
+| `POST /api/firm/knowledge/restore` (`path`, `rev`; fresh confirmation, purpose `knowledge.restore`) | admins |
 | `POST /api/firm/knowledge/import` | admins |
 | `POST /api/firm/knowledge/adopt` (`force`) | admins |
 | `POST /api/firm/knowledge/rebuild` | admins |
 
 Guests have no access to knowledge at all, and no service token reaches these routes yet. Every write leaves a line in
 the audit chain (`knowledge.save`, `knowledge.delete`, `knowledge.restore`, `knowledge.import`, `knowledge.adopt`). The
-rows are in `backend/firm/access.py`; the view in the app follows with plan entry M2.
+rows are in `backend/firm/access.py`; the view in the app is described in [knowledge-view.md](knowledge-view.md).
 
 ## Files
 

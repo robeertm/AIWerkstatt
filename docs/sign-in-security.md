@@ -76,6 +76,7 @@ These routes need a confirmation made in the last 120 seconds, for exactly this 
 | `factors` | remove an own factor, new recovery codes |
 | `plan.approve` | approve a plan (company plans) |
 | `issue.post` | approve a drafted reply of the issue watch, i.e. the post to the forge |
+| `knowledge.restore` | restore an earlier revision of a knowledge document (the text becomes a new revision) |
 | `chief.mode` | reserved for the chief entry |
 
 Company routes follow the same purposes: credentials of provider accounts, the notifier, the issue watch forge token and

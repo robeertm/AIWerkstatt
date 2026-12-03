@@ -780,6 +780,23 @@ def get(rel):
     return out
 
 
+def index_view(kind=None):
+    """The generated INDEX.md (``kind`` None) or the topic index of one kind, as the files hold them. The text is
+    washed like every other read; nothing outside the generated files can be named here."""
+    _need()
+    _ensure()
+    maybe_sync()
+    if kind is not None and kind not in FOLDER:
+        raise Invalid("Unknown kind; use one of %s." % ", ".join(FOLDER))
+    rel = "%s/%s" % (FOLDER[kind], INDEX_NAME) if kind else INDEX_NAME
+    p = os.path.join(root(), *rel.split("/"))
+    data = _read(p) if os.path.isfile(p) and not os.path.islink(p) else None
+    if data is None:
+        write_indexes()
+        data = _read(p) if os.path.isfile(p) and not os.path.islink(p) else b""
+    return {"path": rel, "kind": kind, "content": wash.redact(_text(data or b""), strict=False)[0]}
+
+
 def link_view(rel):
     rows = store.query_all("SELECT l.style, l.target, l.target_uid, i.title FROM knowledge_links l "
                            "LEFT JOIN knowledge_index i ON i.uid = l.target_uid WHERE l.src=? ORDER BY l.target", (rel,))

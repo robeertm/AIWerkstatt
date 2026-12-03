@@ -886,6 +886,7 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .isbooklist li { display: flex; flex-wrap: wrap; gap: .2rem .8rem; overflow-wrap: anywhere; }
 .isrepos .isactions { margin-top: auto; }
 
+<<<<<<< HEAD
 /* ---------- guided subscription sign-in (dialogs/SubscriptionSignin.tsx) ---------- */
 .si-big { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px;
   font-size: 1rem; font-weight: 600; text-decoration: none; text-align: center; }
@@ -939,3 +940,78 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 @keyframes si-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 @media (max-width: 560px) { .si-pic { width: 48px; height: 36px; } .si-step { gap: .55rem; padding: .55rem; } }
+=======
+/* knowledge view (docs/knowledge-view.md): list and sheet reuse .rp-split; markdown is drawn from elements, never from HTML */
+.kn-list { gap: .6rem; }
+.kn-kinds { gap: .4rem; }
+.kn-kinds .chip { font-size: .8rem; padding-left: .7rem; padding-right: .7rem; }
+.kn-count, .kn-none { margin: 0; font-size: .85rem; }
+.kn-group { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.kn-grouphead { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .2rem .4rem; background: transparent; border: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; border-radius: 10px; }
+.kn-grouphead:hover { background: var(--surface-2); }
+.kn-grouphead:focus-visible, .kn-rev:focus-visible, .kn-diff:focus-visible, .kn-tablewrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kn-folder { margin-left: auto; font-size: .75rem; }
+.kn-entry { gap: .3rem; }
+.kn-etitle { font-weight: 700; overflow-wrap: anywhere; }
+.kn-esnip { font-size: .82rem; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kn-esnip mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 .1rem; }
+.kn-emeta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; font-size: .75rem; }
+.kn-chip { cursor: default; min-height: 0; padding: .15rem .6rem; font-size: .75rem; }
+.kn-head { gap: .5rem; }
+.kn-title { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
+.kn-path { margin: 0; font-size: .8rem; overflow-wrap: anywhere; }
+.kn-desc { margin: 0; overflow-wrap: anywhere; }
+.kn-facts { gap: .4rem .5rem; }
+.kn-when { font-size: .8rem; }
+.kn-hint { align-items: flex-start; }
+.kn-article { min-width: 0; overflow-wrap: anywhere; }
+.kn-md { line-height: 1.55; }
+.kn-md > :first-child, .kn-md > .kn-h:first-child { margin-top: 0; }
+.kn-md > :last-child { margin-bottom: 0; }
+.kn-md p, .kn-md ul, .kn-md ol, .kn-md blockquote, .kn-md pre, .kn-tablewrap { margin: 0 0 .8rem; }
+.kn-md ul, .kn-md ol { padding-left: 1.4rem; }
+.kn-md li { margin: .2rem 0; }
+.kn-md .kn-h { margin: 1.2rem 0 .5rem; line-height: 1.25; }
+.kn-md .kn-h1 { font-size: 1.25rem; }
+.kn-md .kn-h2 { font-size: 1.12rem; }
+.kn-md .kn-h3, .kn-md .kn-h4, .kn-md .kn-h5, .kn-md .kn-h6 { font-size: 1rem; }
+.kn-md blockquote { padding: .2rem .9rem; border-left: 3px solid var(--border); color: var(--muted); }
+.kn-md blockquote p { margin: .3rem 0; }
+.kn-md hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
+.kn-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: .05rem .3rem; overflow-wrap: anywhere; }
+.kn-pre { padding: .7rem .8rem; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; font-size: .85rem; }
+.kn-pre code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: none; border: 0; padding: 0; }
+.kn-link { color: var(--ink-accent); overflow-wrap: anywhere; }
+.kn-missing { color: var(--muted); text-decoration: underline dotted; overflow-wrap: anywhere; }
+.kn-tablewrap { overflow-x: auto; max-width: 100%; }
+.kn-md table { border-collapse: collapse; font-size: .88rem; width: max-content; min-width: 100%; max-width: 46rem; }
+.kn-md th, .kn-md td { border: 1px solid var(--border); padding: .35rem .6rem; text-align: left; vertical-align: top; }
+.kn-md th { background: var(--surface-2); }
+.kn-md th, .kn-md td { min-width: 5.5rem; }
+.kn-linklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.kn-linklist li { overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; }
+.kn-sub { margin-top: .4rem; }
+.kn-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+@media (min-width: 700px) { .kn-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kn-form .kn-wide { grid-column: 1 / -1; } }
+.kn-field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; font-size: .85rem; }
+.kn-body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88rem; min-height: 18rem; }
+.kn-previewbox { min-height: 18rem; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); overflow-wrap: anywhere; }
+.kn-target { overflow-wrap: anywhere; }
+.kn-ok { align-self: flex-start; border-color: color-mix(in srgb, var(--good) 60%, transparent); color: var(--ink-good); cursor: default; }
+.kn-revs { list-style: none; margin: 0; padding: .3rem; display: flex; flex-direction: column; gap: .2rem; }
+.kn-rev { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; min-height: 44px; padding: .4rem .7rem; background: transparent; border: 1px solid transparent; border-radius: 10px; color: var(--text); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+.kn-rev:hover { background: var(--surface-2); }
+.kn-rev.on { border-color: var(--accent); background: var(--surface-2); }
+.kn-rev:disabled { opacity: .55; cursor: default; }
+.kn-stats { margin: 0; font-size: .85rem; }
+.kn-diff { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); overflow-x: auto; max-height: 28rem; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; }
+.kn-dl { display: flex; gap: .5rem; padding: .05rem .6rem; min-width: max-content; white-space: pre; }
+.kn-dl.add { background: color-mix(in srgb, var(--good) 18%, transparent); }
+.kn-dl.del { background: color-mix(in srgb, var(--bad) 18%, transparent); }
+.kn-dl.skip { justify-content: center; font-style: italic; background: var(--surface-2); }
+.kn-sign { width: 1ch; flex: none; font-weight: 700; }
+.kn-dl.add .kn-sign { color: var(--ink-good); }
+.kn-dl.del .kn-sign { color: var(--ink-bad); }
+.linkchip { text-decoration: none; display: inline-flex; align-items: center; }
+.kn-linklist a { display: inline-flex; align-items: center; min-height: 44px; }
+>>>>>>> 6a028c9 (Knowledge view: search, tree by kind, safe markdown reader, backlinks, history with line diff and restore (fresh confirmation), editor with front matter form and preview, index page (behind AIWERKSTATT_FIRM))

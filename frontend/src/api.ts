@@ -332,3 +332,26 @@ export const deleteIssueRepo = (rid: string) => req(`${iss}/repos/${encodeURICom
 export const pollIssueRepo = (rid: string) => req(`${iss}/repos/${encodeURIComponent(rid)}/poll`, 'POST', {}).then(j<{ result: unknown }>)
 export const putIssueToken = (forge: string, token: string) =>
   req(`${iss}/forges/${encodeURIComponent(forge)}/token`, 'PUT', { token }).then(j<{ fingerprint?: string }>)
+
+// ---- knowledge (docs/knowledge-store.md, docs/knowledge-view.md): members read, admins write, restoring asks to confirm
+const kno = '/api/firm/knowledge'
+export const getKnowledge = (kind?: string, limit = 200) => {
+  const q = new URLSearchParams({ limit: String(limit) })
+  if (kind) q.set('kind', kind)
+  return fetch(`${kno}?${q}`).then(j<import('./types').KnowledgeList>)
+}
+export const searchKnowledge = (q: string, kind?: string) => {
+  const p = new URLSearchParams({ q, limit: '30' })
+  if (kind) p.set('kind', kind)
+  return fetch(`${kno}/search?${p}`).then(j<{ results: import('./types').KnowledgeDocRow[] }>)
+}
+export const getKnowledgeDoc = (path: string) => fetch(`${kno}/doc?path=${encodeURIComponent(path)}`).then(j<import('./types').KnowledgeDoc>)
+export const getKnowledgeIndex = (kind?: string | null) => fetch(`${kno}/index${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`).then(j<import('./types').KnowledgeIndex>)
+export const getKnowledgeRevisions = (path: string) =>
+  fetch(`${kno}/revisions?path=${encodeURIComponent(path)}`).then(j<{ path: string; revisions: import('./types').KnowledgeRevision[] }>)
+export const getKnowledgeRevision = (path: string, rev: number) =>
+  fetch(`${kno}/revisions?path=${encodeURIComponent(path)}&rev=${rev}`).then(j<import('./types').KnowledgeRevisionView>)
+export const saveKnowledge = (body: { path: string; content: string; base_rev: number }) =>
+  req(`${kno}/doc`, 'PUT', body).then(j<import('./types').KnowledgeDoc>)
+export const restoreKnowledge = (path: string, rev: number, baseRev: number) =>
+  req(`${kno}/restore`, 'POST', { path, rev, base_rev: baseRev }).then(j<import('./types').KnowledgeDoc>)
