@@ -252,6 +252,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   repos page with the repo choice and the write-only forge token. Issue text is drawn as plain text only. English and
   German. `GET /api/firm/issues` also returns the footer, the server clock and the trust of each reporter. See
   `docs/firm-issues-view.md`.
+- **Updates view (`#/updates`, entry U3 of the company plan, behind `AIWERKSTATT_FIRM` and the area switch
+  `AIWERKSTATT_FIRM_UPDATE_WATCH`).** A card for AIWerkstatt itself (version, newer version, "Open the updater" opens the
+  one-click updater dialog from any page) and one card per watched container: state (up to date, maturing, ready, blocked,
+  on hold, skipped, updating, checking, rolling back, ...), installed tag, what is available, mature from, mode and the last
+  run with its before/after summary; filters for waiting updates, trouble, observing and applying. One container opens as a
+  detail page with the facts (image, compose project, builds, maturity time, window, health, probe, last check), the actions,
+  and the before/after table of any run (health, probe, restarts, errors per minute; what got worse is marked) with the
+  reasons for a rollback and the protocol. Actions (admin, each with a fresh confirmation): **Apply now** (skips maturity
+  time, window and mode, bound to the exact build the person saw, lapses after two hours, refused while held, skipped,
+  blocked or without a newer build), **Hold** (open end or 1 to 90 days; keeps automatic updates back), **Skip this version**
+  (a newer build ends the skip; also hides a reported newer tag), switch the **mode**, check one item now, and the
+  **emergency stop** of the update watch with the own PIN. New routes: `POST /api/firm/update-watch/items/<id>/apply-now`,
+  `.../hold`, `.../skip` and `GET /api/firm/update-watch/runs/<id>` (washed protocol; a coordinator token may read it).
+  The web app only writes the request; the firm worker still does everything on Docker. Texts in English and German; walk-through
+  `scripts/updates_rundgang.py`. See `docs/firm-updates.md`.
 - **Secret washing and a write-only credential mask for the company part (area `secrets` of `AIWERKSTATT_FIRM`, default on
   while the master switch is on).** Chat (title, request and follow-ups, also what the agent is handed), the task timeline,
   the live feed, the knowledge notes and event payloads are washed before they are stored or shown: a finding becomes

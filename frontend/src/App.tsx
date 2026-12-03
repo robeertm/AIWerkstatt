@@ -25,6 +25,7 @@ import { FirmFlowView } from './views/FirmFlow'
 import { ReleasesView } from './views/Releases'
 import { FirmCapacityView } from './views/FirmCapacity'
 import { Plans } from './views/Plans'
+import { Updates } from './views/Updates'
 import { flowTabFromSub } from './flow'
 import { ProvidersModal, RenewBanner } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
@@ -83,6 +84,7 @@ export default function App() {
   const plansOn = firm && !!me.firm?.features.some((f) => f.key === 'plans' && f.enabled)
   // releases view: only while the company switch and the trains area are on
   const releasesOn = firm && route.page === 'firm' && route.area === 'releases' && !!me.firm?.features.some((f) => f.key === 'trains' && f.enabled)
+  const updatesOn = firm && !!me.firm?.features.some((f) => f.key === 'update_watch' && f.enabled)
   const guest = user.role === 'guest'
   // knowledge: the switch decides inside the view (a 404 shows "off"); guests see a short note, never the store
   const knowledgeOn = firm && route.page === 'firm' && route.area === 'knowledge'
@@ -107,12 +109,13 @@ export default function App() {
       {route.page === 'firm' && route.area === 'reports' && <Reports isAdmin={isAdmin} sub={route.sub} />}
       {plansOn && route.page === 'firm' && route.area === 'plans' && <Plans isAdmin={isAdmin} sub={route.sub} />}
       {releasesOn && <ReleasesView isAdmin={isAdmin} />}
+      {updatesOn && route.page === 'firm' && route.area === 'updates' && <Updates isAdmin={isAdmin} sub={route.sub} />}
       {route.page === 'firm' && route.area === 'issues' && <Issues isAdmin={isAdmin} sub={route.sub} />}
       {knowledgeOn && <Knowledge role={user.role} sub={route.sub} />}
       {chatOn && <Chat me={user.name} isAdmin={isAdmin} onOpenMask={() => setShowProviders(true)} />}
       {flowTab === 'flow' && <FirmFlowView />}
       {flowTab === 'capacity' && <FirmCapacityView />}
-      {route.page === 'firm' && route.area !== 'reports' && route.area !== 'issues' && route.area !== 'knowledge' && route.area !== 'chat' && !(plansOn && route.area === 'plans') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area !== 'reports' && route.area !== 'issues' && route.area !== 'knowledge' && route.area !== 'chat' && !(plansOn && route.area === 'plans') && !(updatesOn && route.area === 'updates') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (

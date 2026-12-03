@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { UpdateInfo, UpdateGuard } from '../types'
 import * as api from '../api'
 import { parseNotes } from '../releaseNotes'
+import { OPEN_UPDATER_EVENT } from '../updates'
 
 import { Working } from '../ui'
 import { t } from '../i18n'
@@ -120,6 +121,12 @@ export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; 
     }).catch(() => { if (++tries > 200) { setState('error'); return } setTimeout(poll, 3000) })
     setTimeout(poll, 6000)
   }
+  // The updates view (own stack card) asks for this dialog: "Open the updater" works from every page.
+  useEffect(() => {
+    const open = () => { setHidden(false); if (u?.update_available) setDialog(true); else void check() }
+    window.addEventListener(OPEN_UPDATER_EVENT, open)
+    return () => window.removeEventListener(OPEN_UPDATER_EVENT, open)
+  })
   const cancelScheduled = async () => {
     try { await api.cancelUpdate() } catch { /* already started or gone: the status poll shows it */ }
     api.getUpdateStatus().then(setGuard).catch(() => setGuard(null))

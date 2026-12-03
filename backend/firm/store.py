@@ -306,6 +306,15 @@ ADDED_COLUMNS = (
     ("issue_drafts", "kind", "TEXT NOT NULL DEFAULT ''"),
     ("issue_drafts", "way", "TEXT NOT NULL DEFAULT ''"),
     ("issue_drafts", "proof_id", "INTEGER"),
+    # update watch, entry U3: operator decisions on one item (hold, skipped version, "apply now" request)
+    ("watch_items", "held", "INTEGER NOT NULL DEFAULT 0"),
+    ("watch_items", "held_until", "REAL"),
+    ("watch_items", "held_by", "TEXT"),
+    ("watch_items", "skipped_digest", "TEXT"),
+    ("watch_items", "skipped_tag", "TEXT"),
+    ("watch_items", "apply_now_digest", "TEXT"),
+    ("watch_items", "apply_now_by", "TEXT"),
+    ("watch_items", "apply_now_at", "REAL"),
 )
 
 

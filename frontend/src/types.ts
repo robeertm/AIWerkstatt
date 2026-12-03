@@ -427,3 +427,34 @@ export type KnowledgeDoc = KnowledgeDocRow & {
 export type KnowledgeRevision = { rev: number; at: string; by: string; sha256: string; size: number; kept?: boolean; deleted?: boolean; washed?: string[] }
 export type KnowledgeRevisionView = { path: string; rev: number; sha256: string; washed: string[]; content: string }
 export type KnowledgeIndex = { path: string; kind: string | null; content: string }
+// ---------- updates view (firm feature "update_watch", docs/update-watch.md and docs/firm-updates.md) ----------
+export type WatchSample = {
+  at?: number; present?: boolean; status?: string | null; health?: string | null; restarts?: number; minutes?: number
+  errors?: number; log_read?: boolean; probe_ok?: boolean | null; image_ok?: boolean
+}
+export type WatchRunSummary = {
+  id: string; phase: string; started: number; finished: number | null; from_digest: string | null; to_digest: string | null
+  before: WatchSample | null; after: WatchSample | null; reasons: string[]; detail: string
+}
+export type WatchItem = {
+  id: string; kind: 'own' | 'label' | 'project'; name: string; project: string | null; service: string | null
+  image: string | null; status: string | null; health: string | null; present: boolean; state: string
+  mode: 'observe' | 'apply'; settings: { mode: string; probe: string; window: string; maturity_days: number | null }
+  effective: { maturity_days: number; window: string; probe: string }
+  check: { state: string; error: string | null; last: number | null; requested: boolean }
+  current_digest: string | null; candidate_digest: string | null; candidate_seen: number | null; mature_at: number | null
+  newer_tag: string | null; blocked_digest: string | null; apply_blocker: string | null; active_run: string | null
+  detail: string; last_seen: number | null
+  hold: { on: boolean; until: number | null; by: string | null }
+  skipped: boolean; skipped_tag: boolean
+  apply_now: { pending: boolean; blocker: string | null }
+  window_open: boolean; last_run: WatchRunSummary | null
+}
+export type WatchRun = WatchRunSummary & { item_id: string; key: string }
+export type UpdateWatchView = {
+  items: WatchItem[]; runs: WatchRun[]; projects: { project: string; added_by: string; added: number }[]
+  registries: { host: string; username: string; fingerprint: string }[]; kill_switch: boolean
+  own: { version: string; managed_by: string }
+  defaults: { maturity_days: number; window: string; check_hours: number; settle_s: number }
+}
+export type WatchProtocol = WatchRunSummary & { key: string; image: string; steps: { at: number; kind: string; detail: string; reasons: string[] }[] }

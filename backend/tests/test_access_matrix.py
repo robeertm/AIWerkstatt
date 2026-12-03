@@ -17,6 +17,7 @@ PIN = "482916"
 # Release trains (docs/release-train.md): a coordinator reads the register and the trains; every train write is admin-only.
 # Decision register and request book (docs/firm-book.md): a coordinator reads the lists.
 COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", "firm_update_watch_get",
+                     "firm_update_watch_run",
                      "firm_repos_list", "firm_trains_list", "firm_train_get", "firm_releases_get",
                      "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                      "firm_proposals_list", "firm_related_get", "firm_plans_list", "firm_plan_get",
@@ -55,7 +56,7 @@ MEMBER_CHAT_OTHER = {"chat_attachment": 404, "chat_read": 400, "chat_post": 400,
 QUERY_READS = {"firm_knowledge_get", "firm_knowledge_revisions", "chief_knowledge_show"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
 # an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
-OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get", "firm_plan_schedule",
+OBJECT_READS = {"firm_update_watch_run", "firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get", "firm_plan_schedule",
                 "firm_plan_diff", "firm_report_get",
                 "firm_issue_case_get"}
 

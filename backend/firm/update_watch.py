@@ -43,7 +43,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import audit, events, register, registry, secret_mask, store, switches
+from . import audit, events, register, registry, secret_mask, store, switches, wash
 
 NAME = "update-watch"
 AREA = "update_watch"
@@ -60,6 +60,8 @@ EARLY_RED_RESTARTS = 3        # this many restarts during the settle time end th
 PROBE_TIMEOUT_S = 5
 RETRY_FAILED_S = 6 * 3600     # a failed apply (nothing changed) is tried again after this time
 RETRY_BUSY_S = 600            # the own updater was busy
+APPLY_NOW_TTL_S = 2 * 3600    # an "apply now" request the worker could not start lapses after this time
+HOLD_MAX_DAYS = 90
 ACTIVE_PHASES = ("applying", "verifying", "rolling_back")
 _ERROR_LINE = re.compile(r"(?i)\b(error|fatal|panic|exception|traceback|critical)\b")
 _PROJECT = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
@@ -373,6 +375,47 @@ def apply_blocker(it):
     return None
 
 
+def held(it, now=None):
+    """True while the operator keeps this item on hold (open end, or until ``held_until``)."""
+    if not it.get("held"):
+        return False
+    until = it.get("held_until")
+    return until is None or (time.time() if now is None else now) < float(until)
+
+
+def skipped(it):
+    """True while the candidate is the digest the operator chose to skip (a new digest ends the skip)."""
+    return bool(it.get("candidate_digest")) and it.get("candidate_digest") == it.get("skipped_digest")
+
+
+def apply_now_pending(it, now=None):
+    """The operator asked to apply the candidate right now and the worker has not started it yet."""
+    t = time.time() if now is None else now
+    return bool(it.get("apply_now_digest")) and it.get("apply_now_digest") == it.get("candidate_digest") \
+        and t - float(it.get("apply_now_at") or 0) < APPLY_NOW_TTL_S
+
+
+def apply_now_blocker(it, now=None):
+    """Why "apply now" is not possible for this item right now (None when it is)."""
+    t = time.time() if now is None else now
+    why = apply_blocker(it)
+    if why:
+        return why
+    if not it.get("present"):
+        return "the container is not there"
+    if it.get("active_run") or state(it, t) in ACTIVE_PHASES:
+        return "an update of this container is running"
+    if not it.get("candidate_digest") or it.get("check_state") != "update":
+        return "there is no newer version to apply"
+    if it.get("candidate_digest") == it.get("blocked_digest"):
+        return "this version was rolled back and is blocked"
+    if skipped(it):
+        return "this version is skipped; take the skip back first"
+    if held(it, t):
+        return "this container is on hold; release the hold first"
+    return None
+
+
 def state(it, now=None):
     """Display state of an item."""
     t = time.time() if now is None else now
@@ -388,15 +431,36 @@ def state(it, now=None):
     if cs == "update":
         if it.get("candidate_digest") and it.get("candidate_digest") == it.get("blocked_digest"):
             return "blocked"
+        if skipped(it):
+            return "skipped"
+        if held(it, t):
+            return "held"
         m = mature_at(it)
         return "maturing" if m and t < m else "ready"
     return cs
+
+
+def last_runs():
+    """{item id: newest run} in one query."""
+    rows = store.query_all("SELECT * FROM watch_runs WHERE rowid IN "
+                           "(SELECT MAX(rowid) FROM watch_runs GROUP BY item_id)")
+    return {r["item_id"]: _run(r) for r in rows}
+
+
+def run_summary(r):
+    """The short form of a run for the list (the washed protocol is fetched per run)."""
+    if not r:
+        return None
+    return {"id": r["id"], "phase": r["phase"], "started": r["started"], "finished": r["finished"],
+            "from_digest": r["from_digest"], "to_digest": r["to_digest"], "before": r["before"], "after": r["after"],
+            "reasons": r["reasons"] or [], "detail": wash.clean(r["detail"], limit=300, multiline=False)}
 
 
 def view(now=None):
     """Everything the API shows; never a credential."""
     t = time.time() if now is None else now
     out = []
+    lasts = last_runs()
     for it in items():
         e = effective(it)
         m = mature_at(it)
@@ -411,7 +475,48 @@ def view(now=None):
             "current_digest": (it["local_digests"] or [None])[0], "candidate_digest": it["candidate_digest"],
             "candidate_seen": it["candidate_seen"], "mature_at": m, "newer_tag": it["newer_tag"],
             "blocked_digest": it["blocked_digest"], "apply_blocker": apply_blocker(it),
-            "active_run": it["active_run"], "detail": it["detail"], "last_seen": it["last_seen"]})
+            "active_run": it["active_run"], "detail": wash.clean(it["detail"], limit=300, multiline=False),
+            "last_seen": it["last_seen"],
+            "hold": {"on": held(it, t), "until": it.get("held_until") if held(it, t) else None,
+                     "by": it.get("held_by") if held(it, t) else None},
+            "skipped": skipped(it), "skipped_tag": bool(it.get("newer_tag")) and it.get("newer_tag") == it.get("skipped_tag"),
+            "apply_now": {"pending": apply_now_pending(it, t), "blocker": apply_now_blocker(it, t)},
+            "window_open": _window_open(it, t), "last_run": run_summary(lasts.get(it["id"]))})
+    return out
+
+
+def _window_open(it, now):
+    try:
+        return in_window(effective(it)["window"], now)
+    except WatchError:
+        return False
+
+
+def run_protocol(rid):
+    """The washed protocol of one run: the steps from the events, the before/after samples and the reasons.
+    Everything passes ``wash`` (the executor's text can quote a registry error with a credential in it)."""
+    r = get_run(rid) if isinstance(rid, str) and re.fullmatch(r"[0-9a-f]{16}", rid) else None
+    if not r:
+        return None
+    steps = []
+    try:
+        rows = store.query_all("SELECT kind, payload, created_ts FROM firm_events WHERE kind LIKE 'update_watch.%' "
+                               "AND payload LIKE ? ORDER BY id LIMIT 50", ("%" + rid + "%",))
+    except Exception:
+        rows = []
+    for e in rows:
+        try:
+            p = json.loads(e["payload"])
+        except ValueError:
+            continue
+        if p.get("run") != rid:
+            continue
+        steps.append({"at": e["created_ts"], "kind": e["kind"].split(".", 1)[1],
+                      "detail": wash.clean(p.get("detail") or "", limit=300, multiline=False),
+                      "reasons": [wash.clean(x, limit=200, multiline=False) for x in (p.get("reasons") or [])][:10]})
+    out = run_summary(r)
+    out.update(key=r["key"], image=wash.clean(r["image_ref"], limit=300, multiline=False), steps=steps,
+               reasons=[wash.clean(x, limit=200, multiline=False) for x in (r["reasons"] or [])][:10])
     return out
 
 
@@ -459,6 +564,80 @@ def set_item(iid, data, actor):
         raise WatchError("the AIWerkstatt stack is updated by its own updater")
     _update_item(iid, **fields)
     _audit(actor, "update_watch.settings", it["key"], {k: v for k, v in fields.items()})
+    return get_item(iid)
+
+
+def _own_guard(it):
+    if it["kind"] == "own":
+        raise WatchError("the AIWerkstatt stack is updated by its own updater")
+
+
+def hold_item(iid, on, days, actor, now=None):
+    """Keep an item from being applied automatically (``days`` = None: until released). Returns the new row."""
+    it = get_item(iid)
+    if not it:
+        raise WatchError("unknown item")
+    _own_guard(it)
+    if not on:
+        _update_item(iid, held=0, held_until=None, held_by=None)
+        _audit(actor, "update_watch.hold", it["key"], "released")
+        return get_item(iid)
+    until = None
+    if days not in (None, ""):
+        try:
+            days = float(days)
+        except (TypeError, ValueError):
+            raise WatchError("days must be a number")
+        if not 0 < days <= HOLD_MAX_DAYS:
+            raise WatchError("a hold lasts between a day and %d days" % HOLD_MAX_DAYS)
+        until = (time.time() if now is None else now) + days * 86400
+    _update_item(iid, held=1, held_until=until, held_by=_actor(actor), apply_now_digest=None, apply_now_by=None,
+                 apply_now_at=None)
+    _audit(actor, "update_watch.hold", it["key"], {"days": days if until else "open"})
+    return get_item(iid)
+
+
+def skip_item(iid, on, actor):
+    """Skip the version that is waiting now (the candidate digest, or the newer tag when there is no candidate)."""
+    it = get_item(iid)
+    if not it:
+        raise WatchError("unknown item")
+    _own_guard(it)
+    if not on:
+        _update_item(iid, skipped_digest=None, skipped_tag=None)
+        _audit(actor, "update_watch.skip", it["key"], "taken back")
+        return get_item(iid)
+    fields = {}
+    if it.get("check_state") == "update" and it.get("candidate_digest"):
+        if it["candidate_digest"] == it.get("blocked_digest"):
+            raise WatchError("this version was rolled back and is blocked already")
+        fields.update(skipped_digest=it["candidate_digest"], apply_now_digest=None, apply_now_by=None, apply_now_at=None)
+    if it.get("newer_tag"):
+        fields["skipped_tag"] = it["newer_tag"]
+    if not fields:
+        raise WatchError("there is no newer version to skip")
+    _update_item(iid, **fields)
+    _audit(actor, "update_watch.skip", it["key"], {"digest": fields.get("skipped_digest"), "tag": fields.get("skipped_tag")})
+    return get_item(iid)
+
+
+def request_apply_now(iid, actor, digest=None, now=None):
+    """Ask the worker to apply the waiting version at once (no maturity time, no window). The request is bound to
+    the digest the person saw: if the tag moves before the worker starts it, nothing is applied. Nothing is
+    started here; Docker belongs to the worker."""
+    t = time.time() if now is None else now
+    it = get_item(iid)
+    if not it:
+        raise WatchError("unknown item")
+    why = apply_now_blocker(it, t)
+    if why:
+        raise WatchError("apply now is not possible: %s" % why)
+    if digest and digest != it["candidate_digest"]:
+        raise WatchError("the waiting version changed; look at it again")
+    if register.is_off(NAME):
+        raise WatchError("the kill switch is on; nothing is applied")
+    _update_item(iid, apply_now_digest=it["candidate_digest"], apply_now_by=_actor(actor), apply_now_at=t)
+    _audit(actor, "update_watch.apply_now", it["key"], {"to": it["candidate_digest"]})
     return get_item(iid)
 
 
@@ -820,28 +999,47 @@ class UpdateWatch:
         return "rolling_back"
 
     def maybe_start(self, now):
-        """Start at most one apply: mode apply, ready, inside the window, not blocked, nothing else running."""
+        """Start at most one apply: an "apply now" request first, then mode apply, ready, inside the window, not
+        blocked, not on hold, not skipped, nothing else running."""
         if store.query_one("SELECT 1 FROM watch_runs WHERE phase IN ('applying','verifying','rolling_back')"):
             return None
         if own_updater_busy():
             return None
-        for it in items():
-            if it["mode"] != "apply" or not it["present"] or it["kind"] == "own":
+        todo = items()
+        for it in todo:
+            if it.get("apply_now_digest") and not apply_now_pending(it, now):
+                # stale: lapsed, or the tag moved on to another digest since the person looked
+                _update_item(it["id"], apply_now_digest=None, apply_now_by=None, apply_now_at=None)
+                it["apply_now_digest"] = None
+        now_first = sorted(todo, key=lambda x: 0 if x.get("apply_now_digest") else 1)
+        for it in now_first:
+            if not it["present"] or it["kind"] == "own" or apply_blocker(it):
                 continue
-            if state(it, now) != "ready" or apply_blocker(it):
-                continue
-            if it.get("retry_after") and now < float(it["retry_after"]):
-                continue
+            manual = bool(it.get("apply_now_digest"))
+            if manual:
+                if apply_now_blocker(it, now):
+                    _update_item(it["id"], apply_now_digest=None, apply_now_by=None, apply_now_at=None)
+                    continue
+            else:
+                if it["mode"] != "apply" or state(it, now) != "ready":
+                    continue
+                if it.get("retry_after") and now < float(it["retry_after"]):
+                    continue
             if not it.get("image_id") or not it.get("candidate_digest"):
                 continue
-            try:
-                if not in_window(effective(it)["window"], now):
+            if not manual:
+                try:
+                    if not in_window(effective(it)["window"], now):
+                        continue
+                except WatchError:
                     continue
-            except WatchError:
-                continue
             if not self.executor.available():
                 _update_item(it["id"], detail="waiting: the updater container is not running")
                 return None
+            if manual:
+                _update_item(it["id"], apply_now_digest=None, apply_now_by=None, apply_now_at=None)
+                _audit(it.get("apply_now_by") or NAME, "update_watch.apply_now.start", it["key"],
+                       {"to": it["candidate_digest"]})
             return self.start_run(it, now)
         return None
 
