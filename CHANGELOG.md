@@ -6,6 +6,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Knowledge store for the company part (entry M1, area `knowledge` of `AIWERKSTATT_FIRM`, default on while the master
+  switch is on).** Markdown files in the new `knowledge` volume are the source (`memory/`, `lessons/`, `handover/`,
+  `projects/<slug>.md`, `notes/`; the common agent memory front matter `name`, `description`, `metadata.type`); the
+  database is only an index: FTS5 search (`unicode61 remove_diacritics 2`), `[[name]]` and markdown links with backlinks,
+  an automatic `INDEX.md` (newest first, at most 150 lines) plus one topic index per kind. Every save keeps an append-only
+  copy under `.history/` (restore writes a new revision, deleted documents come back), checks the revision the caller
+  edited, and is washed first: a credential refuses the save with the rule name, never the value. The company worker
+  watches the folder (polling, no inotify needed) and picks up changes made outside the app with their own revision. The
+  old places (`<vault>/<slug>/knowledge.md`, `AIWERKSTATT_KNOWLEDGE_DIR`, `AIWERKSTATT_MEMORY_DIR`) are adopted once, byte
+  for byte, never overwriting. Zip export and import with checks for `../`, links, size and washing; importing twice
+  changes nothing. Routes under `/api/firm/knowledge`: members read, admins write, guests have no access; every write is
+  in the audit chain. The night report now writes into the store (`notes/reports/`). See `docs/knowledge-store.md`.
+
 ### Fixed
 - The night report worker test pins the clock to its test day; it only passed on the calendar day of its fixed timestamp.
 

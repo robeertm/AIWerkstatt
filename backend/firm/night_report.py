@@ -135,7 +135,9 @@ def build(now=None, since=None, tz=None):
 # ---------------------------------------------------------------- storage and document
 
 def knowledge_dir():
-    return os.path.join(os.path.dirname(store.data_dir()), "knowledge", "notes", "reports")
+    """``notes/reports`` in the knowledge store (docs/knowledge-store.md); indexed there like every other note."""
+    from . import knowledge
+    return os.path.join(knowledge.root(), "notes", "reports")
 
 
 def doc_path(day):

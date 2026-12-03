@@ -31,7 +31,11 @@ CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400}   # an empty
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
-MEMBER_READS = {"firm_view_get", "firm_related_get", "firm_flow_get", "firm_capacity_get"}
+MEMBER_READS = {"firm_view_get", "firm_related_get", "firm_flow_get", "firm_capacity_get",
+                "firm_knowledge_list", "firm_knowledge_search", "firm_knowledge_get", "firm_knowledge_revisions",
+                "firm_knowledge_export"}
+# Reads that name their object in the query (?path=): without it the route is reached and answers 400, still no 401/403
+QUERY_READS = {"firm_knowledge_get", "firm_knowledge_revisions"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
 # an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
 OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get", "firm_plan_schedule",
@@ -106,7 +110,7 @@ class Matrix(FreshStore):
         for method, url, ep in self.routes():
             code = self.call("member", method, url).status_code
             if method == "GET" and ep in MEMBER_READS:
-                self.assertEqual(code, 200, (method, url))
+                self.assertEqual(code, 400 if ep in QUERY_READS else 200, (method, url))
             else:
                 self.assertEqual(code, 403, (method, url, code))
 

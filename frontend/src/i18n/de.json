@@ -1018,6 +1018,7 @@
   "err.emptyProjectsGuest.now": "Projekte erscheinen hier, sobald ein Mitglied oder Admin eines anlegt.",
   "err.emptyProjectsGuest.what": "Noch keine Projekte.",
   "firm.feature.secrets": "Geheimnis-Wäsche",
+  "firm.feature.knowledge": "Wissen",
   "firm.feature.security": "Anmeldeschutz",
   "guest.chip": "Gast (nur lesen)",
   "guest.chipShort": "Gast",

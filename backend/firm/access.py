@@ -186,6 +186,12 @@ RULES.update(_firm("issues", reads=("firm_issues_get", "firm_issue_case_get", "f
                             "firm_issue_reporter_set": "settings", "firm_issue_policy_set": "settings",
                             "firm_issue_repo_save": "settings", "firm_issue_repo_delete": "settings",
                             "firm_issue_draft_decide": "issue.post"}))
+# knowledge store (docs/knowledge-store.md): members read, admins write, guests have no access to knowledge at all
+RULES.update({ep: _r("member", "read", area="knowledge")
+              for ep in ("firm_knowledge_list", "firm_knowledge_search", "firm_knowledge_get",
+                         "firm_knowledge_revisions", "firm_knowledge_export")})
+RULES.update(_firm("knowledge", writes=("firm_knowledge_save", "firm_knowledge_delete", "firm_knowledge_restore",
+                                        "firm_knowledge_import", "firm_knowledge_adopt", "firm_knowledge_rebuild")))
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 

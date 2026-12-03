@@ -11,6 +11,7 @@ docker-compose.yml), so background work no longer has to live inside ``import ap
   firm-plans             project plans: read finished entries, file ready ones (every minute, docs/firm-plans.md)
   firm-notify            events to messages by level, delivery with quiet hours and bundling (every 30 seconds)
   firm-night-report      builds the night report once its time has come (every minute, docs/notify.md)
+  firm-knowledge         file watcher of the knowledge store: index, revisions, INDEX.md (every tick, docs/knowledge-store.md)
 
 Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
 switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
@@ -92,6 +93,11 @@ def _plans():
     return plans.job()
 
 
+def _knowledge():
+    from . import knowledge   # lazy: the store is loaded only while the knowledge area is on
+    return knowledge.job()
+
+
 def default_jobs():
     return [
         Job(NAME, "Company worker", "Runs the company schedulers and reports its heartbeat here",
@@ -112,6 +118,9 @@ def default_jobs():
         Job("firm-notify", "Notifier",
             "Turns events into messages by level (A now, B bundled, C report only, D counted) and delivers them "
             "outside quiet hours", 30, "notify", notify.run),
+        Job("firm-knowledge", "Knowledge index",
+            "Watches the knowledge folder: re-indexes changed files, keeps their revisions and INDEX.md; adopts the old "
+            "knowledge folders once", None, "knowledge", _knowledge),
         Job("firm-night-report", "Night report",
             "Builds the report from every registered section at the set time and announces it", 60, "reports",
             night_report.run_due),

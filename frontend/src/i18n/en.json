@@ -1018,6 +1018,7 @@
   "err.emptyProjectsGuest.now": "Projects appear here as soon as a member or admin creates one.",
   "err.emptyProjectsGuest.what": "No projects yet.",
   "firm.feature.secrets": "Secret washing",
+  "firm.feature.knowledge": "Knowledge",
   "firm.feature.security": "Sign-in security",
   "guest.chip": "Read-only guest",
   "guest.chipShort": "Guest",

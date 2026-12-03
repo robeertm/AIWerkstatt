@@ -44,6 +44,7 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
                   view as firm_view)
 import quota_source
 import issue_api
+import knowledge_api
 import release_api
 import security_api
 from firm import auth as firm_auth
@@ -2120,6 +2121,9 @@ API_ENDPOINTS["coordinator"] |= set(release_api.install(app, admin_required, _fi
 
 # ---- issue watch (docs/issue-watch.md): admin writes, admin or coordinator token reads; nothing posts without a click ----
 API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm_reader, current_user))
+
+# ---- knowledge store (docs/knowledge-store.md): members read, admins write; no token profile reaches it yet ----
+knowledge_api.install(app, admin_required, current_user)
 
 
 @app.put("/api/firm/prices")

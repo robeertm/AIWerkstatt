@@ -46,6 +46,8 @@ AREAS = (
     ("secrets", "Secret washing",
      "Credentials in chat, live feed, knowledge, events and reports are replaced before they are stored or shown; "
      "credentials are entered through a write-only mask that answers with a fingerprint"),
+    ("knowledge", "Knowledge",
+     "Markdown files as the source with an automatic index, full-text search, links, revisions and washing on save"),
     ("security", "Sign-in security", "Guest role, passkeys and authenticator codes, fresh confirmation, CSRF, rate limits"),
 )
 _KEYS = tuple(a[0] for a in AREAS)

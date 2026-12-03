@@ -98,6 +98,8 @@ services:
       AIWERKSTATT_ISSUE_ANSWER_H_OTHERS: ${AIWERKSTATT_ISSUE_ANSWER_H_OTHERS:-0}
       # Sign-in security (docs/sign-in-security.md): area switch, passkey origins/relying party, proxy trust.
       AIWERKSTATT_FIRM_SECURITY: ${AIWERKSTATT_FIRM_SECURITY:-on}
+      # Knowledge store (docs/knowledge-store.md): markdown files in the `knowledge` volume, index in the database.
+      AIWERKSTATT_KNOWLEDGE_ROOT: /knowledge-store
       AIWERKSTATT_PUBLIC_ORIGIN: ${AIWERKSTATT_PUBLIC_ORIGIN:-}
       AIWERKSTATT_RP_ID: ${AIWERKSTATT_RP_ID:-}
       AIWERKSTATT_TRUST_PROXY: ${AIWERKSTATT_TRUST_PROXY:-}
@@ -110,6 +112,8 @@ services:
       - inbox:/inbox
       # 📚 Persistent per-project knowledge base the agents read/append across runs.
       - vault:/vault
+      # Knowledge store of the company part (markdown files are the source; readable and editable outside the app).
+      - knowledge:/knowledge-store
       # Optional, for the context pack: mount your own folders read-only and point
       # AIWERKSTATT_KNOWLEDGE_DIR / AIWERKSTATT_MEMORY_DIR at the paths on the right.
       # - ./my-knowledge:/knowledge:ro
@@ -156,6 +160,12 @@ services:
       AIWERKSTATT_ISSUE_ANSWER_H: ${AIWERKSTATT_ISSUE_ANSWER_H:-24}
       AIWERKSTATT_ISSUE_ANSWER_H_OTHERS: ${AIWERKSTATT_ISSUE_ANSWER_H_OTHERS:-0}
       AIWERKSTATT_FIRM_SECURITY: ${AIWERKSTATT_FIRM_SECURITY:-on}
+      # Knowledge store: the worker watches the folder (index, revisions, INDEX.md) and adopts the old places once.
+      AIWERKSTATT_FIRM_KNOWLEDGE: ${AIWERKSTATT_FIRM_KNOWLEDGE:-on}
+      AIWERKSTATT_KNOWLEDGE_ROOT: /knowledge-store
+      AIWERKSTATT_KNOWLEDGE_DIR: ${AIWERKSTATT_KNOWLEDGE_DIR:-}
+      AIWERKSTATT_MEMORY_DIR: ${AIWERKSTATT_MEMORY_DIR:-}
+      AIWERKSTATT_VAULT_DIR: /vault
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
       # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.
@@ -169,6 +179,11 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - data:/data
+      - knowledge:/knowledge-store
+      # Read only: the per-project knowledge files and your optional folders are adopted once (byte for byte).
+      - vault:/vault:ro
+      # - ./my-knowledge:/knowledge:ro
+      # - ./my-memory:/memory:ro
     # The image's own check probes the web port; the worker has none and checks its heartbeat file.
     healthcheck:
       test: ["CMD", "python", "-m", "firm.worker", "--health"]
@@ -279,5 +294,7 @@ volumes:
     name: aiwerkstatt-inbox
   vault:
     name: aiwerkstatt-vault
+  knowledge:
+    name: aiwerkstatt-knowledge
   tls-data:
     name: aiwerkstatt-tls-data

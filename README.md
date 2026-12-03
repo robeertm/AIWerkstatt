@@ -277,6 +277,12 @@ folder (`AIW_KNOWLEDGE_DIR` = `/vault/<project>`; the memory folder stays in the
 only through the context pack), and each run ends with an evidence line: knowledge read, knowledge updated, number of
 subagents.
 
+**Knowledge store (company part, `AIWERKSTATT_FIRM=on`).** With the company part switched on, knowledge also lives in
+its own `knowledge` volume as plain markdown files (memory, lessons, handover, one document per project, notes) with an
+automatic `INDEX.md`, full-text search, links and backlinks, revisions and washing on save. The folders above and every
+project's `knowledge.md` are copied in once, byte for byte, and never overwritten. See
+[docs/knowledge-store.md](docs/knowledge-store.md).
+
 More detail: [docs/architecture.md](docs/architecture.md) · [docs/providers.md](docs/providers.md) · [docs/security.md](docs/security.md)
 
 ## 🔐 Security

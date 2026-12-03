@@ -5,12 +5,14 @@ The canary values are assembled at run time. Where a credential is stored on pur
 the test checks that no OTHER table, file or log holds it.
 """
 import hashlib
+import io
 import json
 import logging
 import os
 import re
 import sqlite3
 import unittest
+import zipfile
 from unittest import mock
 
 from tests.test_firm_core import FreshStore  # noqa: E402  (sets up the temporary data dirs)
@@ -150,7 +152,11 @@ class Routes(FreshStore):
             if "GET" not in rule.methods or rule.arguments or not rule.rule.startswith("/api/"):
                 continue
             r = self.c.get(rule.rule)
-            self.assertNotIn(CANARY, r.get_data(as_text=True), rule.rule)
+            body = r.get_data()
+            if r.mimetype == "application/zip":      # an archive (knowledge export): look inside every member
+                z = zipfile.ZipFile(io.BytesIO(body))
+                body = b"".join(z.read(n) for n in z.namelist())
+            self.assertNotIn(CANARY.encode("utf-8"), body, rule.rule)
             seen += 1
         self.assertGreater(seen, 30)
         for url in ("/api/firm/notify", "/api/firm/issues", "/api/firm/update-watch", "/api/firm/accounts",
