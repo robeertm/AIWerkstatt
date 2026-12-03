@@ -113,7 +113,7 @@ API_ENDPOINTS["coordinator"] |= {"firm_register_list", "firm_events_list", "firm
 # flow and capacity views (docs/firm-flow.md): a coordinator reads both, the department switch is sign-in only
 API_ENDPOINTS["coordinator"] |= {"firm_flow_get", "firm_capacity_get"}
 # update watch (docs/update-watch.md): a coordinator may read the watch list, never change it
-API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get", "firm_related_get"}
+API_ENDPOINTS["coordinator"] |= {"firm_update_watch_get", "firm_update_watch_run", "firm_related_get"}
 # night report (docs/notify.md): a coordinator reads the reports; ticking, running and the notifier settings are sign-in only
 API_ENDPOINTS["coordinator"] |= {"firm_reports_list", "firm_report_get"}
 # decision register and request book (docs/firm-book.md): a coordinator reads and PROPOSES, an admin decides
@@ -2724,6 +2724,54 @@ def firm_update_watch_item(iid):
     if err:
         return err if firm_watch.get_item(iid) else (jsonify(error="unknown item"), 404)
     return jsonify(ok=True, item=next((x for x in firm_watch.view() if x["id"] == it["id"]), None))
+
+
+@app.get("/api/firm/update-watch/runs/<rid>")
+@_firm_gate("update_watch")
+@_firm_reader
+def firm_update_watch_run(rid):
+    """The washed protocol of one run (steps, before/after samples, reasons)."""
+    p = firm_watch.run_protocol(rid)
+    if not p:
+        return jsonify(error="unknown run"), 404
+    return jsonify(p)
+
+
+def _watch_item_action(iid, fn):
+    """Run one operator action on an item and answer with the fresh item row (400 text from the watch, 404 unknown)."""
+    if not firm_watch.get_item(iid):
+        return jsonify(error="unknown item"), 404
+    it, err = _watch_call(fn)
+    if err:
+        return err
+    return jsonify(ok=True, item=next((x for x in firm_watch.view() if x["id"] == it["id"]), None))
+
+
+@app.post("/api/firm/update-watch/items/<iid>/apply-now")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_apply_now(iid):
+    d = request.get_json(force=True, silent=True) or {}
+    digest = d.get("digest") if isinstance(d.get("digest"), str) else None
+    return _watch_item_action(iid, lambda: firm_watch.request_apply_now(iid, current_user()["name"], digest))
+
+
+@app.post("/api/firm/update-watch/items/<iid>/hold")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_hold(iid):
+    d = request.get_json(force=True, silent=True) or {}
+    return _watch_item_action(iid, lambda: firm_watch.hold_item(iid, d.get("hold") is not False, d.get("days"),
+                                                                current_user()["name"]))
+
+
+@app.post("/api/firm/update-watch/items/<iid>/skip")
+@_firm_gate("update_watch")
+@admin_required
+def firm_update_watch_skip(iid):
+    d = request.get_json(force=True, silent=True) or {}
+    return _watch_item_action(iid, lambda: firm_watch.skip_item(iid, d.get("skip") is not False,
+                                                                current_user()["name"]))
 
 
 @app.post("/api/firm/update-watch/check")

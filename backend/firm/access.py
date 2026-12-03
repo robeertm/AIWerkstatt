@@ -161,11 +161,14 @@ RULES.update(_firm("plans", reads=("firm_plans_list", "firm_plan_get", "firm_pla
                            "firm_plan_withdraw", "firm_plan_pause", "firm_plan_resume", "firm_plan_priority",
                            "firm_plan_entry", "firm_plans_settings_set"),
                    confirm={"firm_plan_approve": "plan.approve", "firm_plans_settings_set": "settings"}))
-RULES.update(_firm("update_watch", reads=("firm_update_watch_get",),
+RULES.update(_firm("update_watch", reads=("firm_update_watch_get", "firm_update_watch_run"),
                    writes=("firm_update_watch_item", "firm_update_watch_check", "firm_update_watch_project_add",
                            "firm_update_watch_project_remove", "firm_update_watch_registry_put",
-                           "firm_update_watch_registry_delete"),
+                           "firm_update_watch_registry_delete", "firm_update_watch_apply_now",
+                           "firm_update_watch_hold", "firm_update_watch_skip"),
                    confirm={"firm_update_watch_item": "settings", "firm_update_watch_project_add": "settings",
+                            "firm_update_watch_apply_now": "update", "firm_update_watch_hold": "settings",
+                            "firm_update_watch_skip": "settings",
                             "firm_update_watch_project_remove": "settings",
                             "firm_update_watch_registry_put": "secrets",
                             "firm_update_watch_registry_delete": "secrets"}))

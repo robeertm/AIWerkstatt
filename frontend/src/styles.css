@@ -1190,3 +1190,38 @@ span.chatmode { cursor: default; }
   .worksum { cursor: default; pointer-events: none; }
   .workcaret { display: none; }
 }
+
+/* ---- updates view (docs/firm-updates.md) ---- */
+.updgrid { align-items: stretch; }
+.updcard { display: flex; flex-direction: column; gap: .5rem; text-decoration: none; color: inherit; }
+.updimg { overflow-wrap: anywhere; }
+.updfacts { margin: 0; display: grid; gap: .5rem 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.updfacts dt { font-size: .72rem; }
+.updfacts dd { margin: 0; font-weight: 600; font-size: .85rem; overflow-wrap: anywhere; }
+.updmini { font-size: .76rem; overflow-wrap: anywhere; }
+.updstate, .updmode { cursor: default; min-height: 0; padding: .15rem .6rem; font-size: .75rem; }
+.updstate[data-tone="good"] { color: var(--good); border-color: color-mix(in srgb, var(--good) 55%, transparent); }
+.updstate[data-tone="accent"] { color: var(--ink-accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.updstate[data-tone="warn"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.updstate[data-tone="bad"] { color: var(--ink-bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.updkill .btn { flex: none; min-height: 44px; }
+.updownhead { flex-wrap: wrap; }
+.updcmp { table-layout: fixed; }
+.updcmp td, .updcmp th { overflow-wrap: anywhere; }
+.updworse { margin-left: .4rem; cursor: default; min-height: 0; padding: .1rem .5rem; font-size: .7rem; color: var(--ink-bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.updsteps { overflow-wrap: anywhere; }
+.updlog { overflow-wrap: anywhere; }
+.updactions .btn { min-height: 44px; }
+.updhold { flex-wrap: wrap; }
+@media (min-width: 720px) {
+  .updgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .updgrid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .updcmp thead { display: table-header-group; }
+  .updcmp, .updcmp tbody, .updcmp tr, .updcmp td { display: revert; }
+  .updcmp td::before { content: none; }
+  .updcmp tr { border: 0; padding: 0; margin: 0; background: transparent; border-radius: 0; }
+  .updcmp td { padding: .45rem .4rem .45rem 0; border-bottom: 1px solid var(--border); text-align: left; }
+  .updcmp thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+}

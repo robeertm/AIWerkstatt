@@ -3,7 +3,7 @@
 > Company feature (blueprint [firm-blueprint.md](firm-blueprint.md), section 4.8 and decision AD-10, entry U1).
 > **Off by default:** it runs only while the master switch `AIWERKSTATT_FIRM=on` is set; the area switch
 > `AIWERKSTATT_FIRM_UPDATE_WATCH` (default `on`) turns just this part off. Even switched on it **only observes** until an
-> admin sets a container to `apply`. The page for it (entry U3) comes later; this entry is the engine and its API.
+> admin sets a container to `apply`. The page for it is described in [firm-updates.md](firm-updates.md) (entry U3).
 
 ## What it looks at — and what never
 

@@ -400,3 +400,14 @@ export const setupChief = (mode: string, daily_actions: number) => req('/api/fir
 export const getChiefWork = () => fetch('/api/firm/chat/work').then(j<import('./chiefWork').WorkView>)
 export const setChiefModel = (model: string, effort: string) => req('/api/firm/chat/model', 'PUT', { model, effort }).then(j<unknown>)
 export const setChatMemberWrite = (member_write: boolean) => req('/api/firm/chat/settings', 'PUT', { member_write }).then(j<{ member_write: boolean }>)
+// updates view (docs/firm-updates.md): read for admins; every write is an admin session and asks for a fresh confirmation
+const wUrl = (id: string, rest: string) => `/api/firm/update-watch/items/${encodeURIComponent(id)}/${rest}`
+type WatchItemAnswer = { ok: boolean; item: import('./types').WatchItem | null }
+export const getUpdateWatch = () => fetch('/api/firm/update-watch').then(j<import('./types').UpdateWatchView>)
+export const getWatchRun = (id: string) => fetch(`/api/firm/update-watch/runs/${encodeURIComponent(id)}`).then(j<import('./types').WatchProtocol>)
+export const watchCheck = (item?: string) => req('/api/firm/update-watch/check', 'POST', item ? { item } : {}).then(j<{ ok: boolean; requested: number }>)
+export const watchApplyNow = (id: string, digest: string | null) => req(wUrl(id, 'apply-now'), 'POST', { digest }).then(j<WatchItemAnswer>)
+export const watchHold = (id: string, hold: boolean, days?: number) => req(wUrl(id, 'hold'), 'POST', { hold, days: days || null }).then(j<WatchItemAnswer>)
+export const watchSkip = (id: string, skip: boolean) => req(wUrl(id, 'skip'), 'POST', { skip }).then(j<WatchItemAnswer>)
+export const watchMode = (id: string, mode: string) =>
+  req(`/api/firm/update-watch/items/${encodeURIComponent(id)}`, 'PATCH', { mode }).then(j<WatchItemAnswer>)

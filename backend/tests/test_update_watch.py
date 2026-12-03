@@ -765,6 +765,173 @@ class Apply(WatchBase):
         self.assertEqual(self.executor.starts, [])
 
 
+class Actions(WatchBase):
+    """U3: hold, skip a version, apply now, and the fields the Updates view shows."""
+
+    def candidate(self, mode=None):
+        """An opted-in app with a candidate that has not matured yet; returns (item id, time of the check)."""
+        self.add_app()
+        self.watch.run_once(self.t0)
+        iid = self.item()["id"]
+        if mode:
+            uw.set_item(iid, {"mode": mode}, "admin")
+        self.publish(D_NEW)
+        uw.request_check(iid)
+        self.watch.run_once(self.t0 + 60)
+        return iid, self.t0 + 60
+
+    def test_apply_now_skips_maturity_window_and_mode(self):
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_UPDATE_WATCH_WINDOW": "sat 01:00-02:00"}):
+            iid, t = self.candidate()                      # observe mode, not mature, outside the window
+            self.assertEqual(uw.state(self.item(), t), "maturing")
+            uw.request_apply_now(iid, "admin", D_NEW, now=t)
+            self.assertTrue(uw.view(t)[0]["apply_now"]["pending"])
+            self.watch.run_once(t + 1)
+            self.assertEqual([s[0] for s in self.executor.starts], ["apply"])
+            it = self.item()
+            self.assertIsNone(it["apply_now_digest"], "one request, one run")
+            self.assertIn("update_watch.apply_now", [a["action"] for a in audit.recent()])
+            self.watch.run_once(t + 100)
+            self.assertEqual(uw.runs()[0]["phase"], "done")
+            self.assertEqual(self.item()["mode"], "observe", "apply now does not switch the mode")
+
+    def test_apply_now_is_bound_to_the_digest_the_person_saw(self):
+        iid, t = self.candidate()
+        uw.request_apply_now(iid, "admin", D_NEW, now=t)
+        self.publish(D_NEWER)                              # the tag moves before the worker starts
+        uw.request_check(iid)
+        self.watch.run_once(t + 10)
+        self.assertEqual(self.executor.starts, [])
+        self.assertIsNone(self.item()["apply_now_digest"], "a stale request is dropped")
+        with self.assertRaises(uw.WatchError):
+            uw.request_apply_now(iid, "admin", D_NEW, now=t + 11)   # the person looked at the old one
+
+    def test_apply_now_lapses_and_waits_for_a_busy_updater(self):
+        iid, t = self.candidate()
+        uw.request_apply_now(iid, "admin", None, now=t)
+        with mock.patch.object(uw, "own_updater_busy", lambda: True):
+            self.watch.run_once(t + 5)
+        self.assertEqual(self.executor.starts, [])
+        self.assertIsNotNone(self.item()["apply_now_digest"], "kept while the updater is busy")
+        self.watch.run_once(t + uw.APPLY_NOW_TTL_S + 10)
+        self.assertEqual(self.executor.starts, [], "an old request never starts a surprise update")
+
+    def test_apply_now_refusals(self):
+        iid, t = self.candidate()
+        uw.hold_item(iid, True, None, "admin")
+        with self.assertRaisesRegex(uw.WatchError, "hold"):
+            uw.request_apply_now(iid, "admin", None, now=t)
+        uw.hold_item(iid, False, None, "admin")
+        uw.skip_item(iid, True, "admin")
+        with self.assertRaisesRegex(uw.WatchError, "skipped"):
+            uw.request_apply_now(iid, "admin", None, now=t)
+        uw.skip_item(iid, False, "admin")
+        with mock.patch.object(uw.register, "is_off", lambda n: True):
+            with self.assertRaisesRegex(uw.WatchError, "kill switch"):
+                uw.request_apply_now(iid, "admin", None, now=t)
+        uw.request_apply_now(iid, "admin", None, now=t)    # now it works
+        with self.assertRaises(uw.WatchError):
+            uw.request_apply_now("nope", "admin")
+
+    def test_apply_now_never_for_the_own_stack_or_without_candidate(self):
+        self.docker.add("aiwerkstatt-web", "ghcr.io/o/aiwerkstatt:1", IMG_OLD, [D_OLD], project="aiwerkstatt",
+                        service="web", labels={})
+        self.add_app()
+        self.watch.run_once(self.t0)
+        own = next(i for i in uw.items() if i["kind"] == "own")
+        for fn in (lambda: uw.request_apply_now(own["id"], "admin"), lambda: uw.hold_item(own["id"], True, None, "a"),
+                   lambda: uw.skip_item(own["id"], True, "a"), lambda: uw.request_apply_now(self.item()["id"], "a")):
+            with self.assertRaises(uw.WatchError):
+                fn()
+
+    def test_hold_keeps_automatic_apply_back_until_released_or_over(self):
+        t = self.ready_in_apply_mode()
+        iid = self.item()["id"]
+        uw.hold_item(iid, True, 2, "admin", now=t)
+        self.assertEqual(uw.state(self.item(), t), "held")
+        v = uw.view(t)[0]
+        self.assertTrue(v["hold"]["on"])
+        self.assertEqual(v["hold"]["by"], "admin")
+        self.watch.run_once(t)
+        self.assertEqual(self.executor.starts, [], "held: no automatic apply")
+        uw.hold_item(iid, False, None, "admin")
+        self.assertEqual(uw.state(self.item(), t), "ready")
+        uw.hold_item(iid, True, 1, "admin", now=t)         # one day
+        self.watch.run_once(t + 2 * DAY)                   # the hold is over by itself
+        self.assertEqual([s[0] for s in self.executor.starts], ["apply"])
+
+    def test_hold_checks_its_input(self):
+        iid, t = self.candidate()
+        for bad in (0, -1, 1000, "x"):
+            with self.assertRaises(uw.WatchError):
+                uw.hold_item(iid, True, bad, "admin")
+        self.assertEqual(self.item()["held"], 0)
+
+    def test_skip_one_version_and_a_new_digest_ends_the_skip(self):
+        t = self.ready_in_apply_mode()
+        iid = self.item()["id"]
+        uw.skip_item(iid, True, "admin")
+        self.assertEqual(uw.state(self.item(), t), "skipped")
+        self.assertTrue(uw.view(t)[0]["skipped"])
+        self.watch.run_once(t)
+        self.assertEqual(self.executor.starts, [])
+        self.publish(D_NEWER)                              # the next version is not skipped
+        uw.request_check(iid)
+        self.watch.run_once(t + 10)
+        self.assertEqual(uw.state(self.item(), t + 10), "maturing")
+        self.assertFalse(uw.view(t + 10)[0]["skipped"])
+        uw.skip_item(iid, True, "admin")
+        uw.skip_item(iid, False, "admin")                  # taken back
+        self.assertEqual(uw.state(self.item(), t + 10), "maturing")
+        with self.assertRaises(uw.WatchError):
+            uw.skip_item("nope", True, "admin")
+
+    def test_skip_the_newer_tag_when_there_is_no_candidate(self):
+        self.add_app()
+        self.reg.tags["probe/app"] = ["1.0", "1.1"]
+        self.watch.run_once(self.t0)
+        iid = self.item()["id"]
+        uw.request_check(iid)
+        self.watch.run_once(self.t0 + 60)
+        self.assertEqual(self.item()["newer_tag"], "1.1")
+        uw.skip_item(iid, True, "admin")
+        self.assertTrue(uw.view(self.t0 + 61)[0]["skipped_tag"])
+        uw.skip_item(iid, False, "admin")
+        self.assertFalse(uw.view(self.t0 + 61)[0]["skipped_tag"])
+        with self.assertRaisesRegex(uw.WatchError, "no newer version"):
+            self.reg.tags["probe/app"] = ["1.0"]
+            uw.request_check(iid)
+            self.watch.run_once(self.t0 + 120)
+            uw.skip_item(iid, True, "admin")
+
+    def test_view_carries_the_last_run_and_the_washed_protocol(self):
+        t = self.ready_in_apply_mode()
+        self.watch.run_once(t)
+        self.watch.run_once(t + 100)
+        v = uw.view(t + 100)[0]
+        lr = v["last_run"]
+        self.assertEqual((lr["phase"], lr["from_digest"], lr["to_digest"]), ("done", D_OLD, D_NEW))
+        self.assertEqual(lr["before"]["health"], "healthy")
+        self.assertTrue(lr["after"]["image_ok"])
+        p = uw.run_protocol(lr["id"])
+        self.assertEqual([x["kind"] for x in p["steps"]], ["applying", "applied"])
+        self.assertIsNone(uw.run_protocol("nothex"))
+        self.assertIsNone(uw.run_protocol("0" * 16))
+
+    def test_protocol_is_washed(self):
+        t = self.ready_in_apply_mode()
+        self.executor.apply_code = "pull_failed"
+        leak = "ghp_" + "A1b2C3d4" * 5                    # assembled at run time: never a literal credential
+        with mock.patch.object(self.executor, "start", lambda a, r, args: (self.executor.results.__setitem__(
+                r, "pull_failed %d denied for token %s" % (int(time.time()), leak)) or None)):
+            self.watch.run_once(t)
+        run = uw.runs()[0]
+        p = uw.run_protocol(run["id"])
+        text = json.dumps(p) + json.dumps(uw.view(t)[0])
+        self.assertNotIn(leak, text)
+        self.assertIn("redacted", text)
+
+
 class KillSwitch(WatchBase):
     def test_kill_switch_stops_everything(self):
         t = self.ready_in_apply_mode()
@@ -991,7 +1158,9 @@ class Api(FreshStore):
         urls = (("get", "/api/firm/update-watch"), ("patch", "/api/firm/update-watch/items/i1"),
                 ("post", "/api/firm/update-watch/check"), ("post", "/api/firm/update-watch/projects"),
                 ("delete", "/api/firm/update-watch/projects/x"),
-                ("put", "/api/firm/update-watch/registries/ghcr.io/secret"))
+                ("put", "/api/firm/update-watch/registries/ghcr.io/secret"),
+                ("post", "/api/firm/update-watch/items/i1/apply-now"), ("post", "/api/firm/update-watch/items/i1/hold"),
+                ("post", "/api/firm/update-watch/items/i1/skip"), ("get", "/api/firm/update-watch/runs/" + "0" * 16))
         with mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM": "off"}):
             for c, h in ((self.admin, {}), (self.member, {}), (self.anon, {}), (self.anon, self.bearer(self.coord))):
                 for m, u in urls:
@@ -1013,7 +1182,9 @@ class Api(FreshStore):
         for m, u in (("patch", "/api/firm/update-watch/items/i1"), ("post", "/api/firm/update-watch/check"),
                      ("post", "/api/firm/update-watch/projects"), ("delete", "/api/firm/update-watch/projects/x"),
                      ("put", "/api/firm/update-watch/registries/ghcr.io/secret"),
-                     ("delete", "/api/firm/update-watch/registries/ghcr.io/secret")):
+                     ("delete", "/api/firm/update-watch/registries/ghcr.io/secret"),
+                     ("post", "/api/firm/update-watch/items/i1/apply-now"), ("post", "/api/firm/update-watch/items/i1/hold"),
+                     ("post", "/api/firm/update-watch/items/i1/skip")):
             self.assertEqual(getattr(self.member, m)(u, json={}).status_code, 403, u)
             self.assertEqual(getattr(self.anon, m)(u, json={}).status_code, 401, u)
             self.assertIn(getattr(self.anon, m)(u, json={"mode": "apply"}, headers=self.bearer(self.coord)).status_code,
@@ -1044,6 +1215,45 @@ class Api(FreshStore):
         self.assertEqual(self.admin.delete("/api/firm/update-watch/projects/media").status_code, 200)
         self.assertEqual(self.admin.delete("/api/firm/update-watch/projects/media").status_code, 404)
         self.assertIn("update_watch.settings", [a["action"] for a in audit.recent()])
+
+    def test_item_actions(self):
+        self.seed()
+        now = time.time()
+        with store.tx() as c:
+            c.execute("UPDATE watch_items SET present=1, check_state='update', candidate_digest=?, candidate_seen=? "
+                      "WHERE id='i1'", (D_NEW, now))
+        base = "/api/firm/update-watch/items/%s/"
+        r = self.admin.post(base % "i1" + "hold", json={"days": 3})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(r.get_json()["item"]["state"], "held")
+        self.assertEqual(self.admin.post(base % "i1" + "apply-now", json={}).status_code, 400)
+        self.assertEqual(self.admin.post(base % "i1" + "hold", json={"hold": False}).get_json()["item"]["state"],
+                         "maturing")
+        r = self.admin.post(base % "i1" + "apply-now", json={"digest": D_NEWER})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("changed", r.get_json()["error"])
+        r = self.admin.post(base % "i1" + "apply-now", json={"digest": D_NEW})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertTrue(r.get_json()["item"]["apply_now"]["pending"])
+        self.assertEqual(self.admin.post(base % "i1" + "skip", json={}).status_code, 200)
+        self.assertEqual(self.admin.get("/api/firm/update-watch").get_json()["items"][0]["state"], "skipped")
+        self.assertEqual(self.admin.post(base % "nope" + "skip", json={}).status_code, 404)
+        self.assertEqual(self.admin.post(base % "i2" + "hold", json={"days": 0}).status_code, 400)
+        acts = [a["action"] for a in audit.recent()]
+        for a in ("update_watch.apply_now", "update_watch.hold", "update_watch.skip"):
+            self.assertIn(a, acts)
+
+    def test_run_protocol_route(self):
+        self.seed()
+        rid = "ab" * 8
+        with store.tx() as c:
+            c.execute("INSERT INTO watch_runs (id, item_id, key, phase, started, phase_at, image_ref, detail) VALUES "
+                      "(?,?,?,?,?,?,?,?)", (rid, "i1", "compose:stack/app", "done", 1.0, 2.0, "ghcr.io/o/app:1", "ok"))
+        r = self.admin.get("/api/firm/update-watch/runs/" + rid)
+        self.assertEqual((r.status_code, r.get_json()["phase"]), (200, "done"))
+        self.assertEqual(self.anon.get("/api/firm/update-watch/runs/" + rid, headers=self.bearer(self.coord)).status_code, 200)
+        self.assertEqual(self.member.get("/api/firm/update-watch/runs/" + rid).status_code, 403)
+        self.assertEqual(self.admin.get("/api/firm/update-watch/runs/nothex").status_code, 404)
 
     def test_registry_credential_is_write_only(self):
         r = self.admin.put("/api/firm/update-watch/registries/ghcr.io/secret",

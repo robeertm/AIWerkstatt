@@ -122,3 +122,4 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 
 | Related apps (`firm/related.py`, `/api/firm/related`, tile on `#/company`) | generic, no private counterpart | `docs/related-apps.md` |
 | Releases view (`firm/release_view.py`, `/api/firm/releases`, `#/releases`) | generic, no private counterpart | `docs/release-view.md` |
+| Updates view (`#/updates`, `firm/update_watch.py` actions, `/api/firm/update-watch/items/<id>/{apply-now,hold,skip}`) | generic, no private counterpart (the private side has update watches of two specific houses) | `docs/firm-updates.md` |
