@@ -44,8 +44,6 @@ SERVICES = [
      "purpose": "Checks opted-in containers for new images; observe by default, apply with before/after check and rollback",
      "state": "ok", "last_run": _iso(-1), "next_run": _iso(0.5), "stale": False, "off": False,
      "detail": "5 watched", "reports_to": "chief"},
-    {"name": "chief", "title": "Chief agent", "purpose": "Collects events, wakes the Chief once per batch", "state": "ok",
-     "last_run": _iso(-0.2), "next_run": _iso(0.3), "stale": False, "off": False, "detail": "asleep", "reports_to": "chief"},
 ]
 
 
