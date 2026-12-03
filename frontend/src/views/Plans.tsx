@@ -4,7 +4,7 @@ import * as api from '../api'
 import { ErrMsg, relTime } from '../ui'
 import { t, fmtNum } from '../i18n'
 import {
-  PLAN_FILTERS, PRIORITIES, SLOT_CHOICES, applyFilter, authorKey, axisTicks, barBox, byProject, countOf, diffSize,
+  PLAN_FILTERS, PRIORITIES, SLOT_CHOICES, applyFilter, authorKey, axisTicks, barBox, byProject, countOf, depLabel, diffSize,
   entryId, entryProject, entryStateKey, entryTone, fieldKey, planFromSub, planStateOf, plansHash, progress, runwayLow, sortPlans,
   tierOf, valueText, type PlanFilter, type PlanStateId,
 } from '../plans'
@@ -201,7 +201,7 @@ function EntryTable({ p, sched, admin, onOption }: { p: PlanSummary; sched: Plan
                 <td data-label={t('plans.col.tier')}>{tier || '–'}</td>
                 <td data-label={t('plans.col.hours')} className="plnum tnum">{fmtNum(r.hours, { maximumFractionDigits: 1 })}</td>
                 <td data-label={t('plans.col.depends')}>{r.depends_on.length
-                  ? r.depends_on.map((k) => (entryProject(k) && entryProject(k) !== r.project ? `${entryProject(k)}/` : '') + entryId(k)).join(', ') : '–'}</td>
+                  ? r.depends_on.map((k) => depLabel(k, r.project)).join(', ') : '–'}</td>
                 <td data-label={t('plans.col.state')}>
                   <span className="plstatewrap">
                     <span className="chip nowrap plentry" data-tone={entryTone(r.state)}>{t(entryStateKey(r.state)) /* i18n-ok: key from plans.ts */}</span>
@@ -244,7 +244,7 @@ function DiffPanel({ c }: { c: PlanCompare | null }) {
                   <li key={f.field}><b>{t(fieldKey(f.field)) /* i18n-ok: key from plans.ts */}</b>{' '}
                     {f.field === 'prompt'
                       ? <span className="muted">{t('plans.diff.promptLines', { old: Number(f.old) || 0, new: Number(f.new) || 0 })}</span>
-                      : <><span className="pldold">{valueText(f.old, yes, no)}</span> → <span className="pldnew">{valueText(f.new, yes, no)}</span></>}
+                      : <><span className="pldold">{valueText(f.old, yes, no, entryProject(x.key))}</span> → <span className="pldnew">{valueText(f.new, yes, no, entryProject(x.key))}</span></>}
                   </li>
                 ))}
               </ul>

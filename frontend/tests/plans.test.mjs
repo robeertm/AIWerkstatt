@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   planStateOf, applyFilter, countOf, sortPlans, progress, entryStateKey, entryTone, tierOf, entryId, entryProject, barBox, axisTicks,
-  byProject, fieldKey, valueText, diffSize, authorKey, runwayLow, planFromSub, plansHash, isDone,
+  byProject, depLabel, fieldKey, valueText, diffSize, authorKey, runwayLow, planFromSub, plansHash, isDone,
 } from '../src/plans.ts'
 import { parseRoute, formatRoute } from '../src/router.ts'
 
@@ -82,6 +82,13 @@ test('diff helpers', () => {
   assert.equal(valueText(['A1', 'A2'], 'yes', 'no'), 'A1, A2')
   assert.equal(valueText([], 'yes', 'no'), '–')
   assert.equal(valueText(3, 'yes', 'no'), '3')
+  // dependencies read like in the entry table: the id, the project only when it is another one, never the raw key
+  assert.equal(valueText(['shop/W0'], 'yes', 'no', 'shop'), 'W0')
+  assert.equal(valueText(['shop/W0', 'other/X1'], 'yes', 'no', 'shop'), 'W0, other/X1')
+  assert.equal(valueText([], 'yes', 'no', 'shop'), '–')
+  assert.equal(depLabel('shop/A2', 'shop'), 'A2')
+  assert.equal(depLabel('shop/A2', 'other'), 'shop/A2')
+  assert.equal(depLabel('A2'), 'A2')
   assert.equal(diffSize(null), 0)
   assert.equal(diffSize({ same: false, plan: [{}], added: ['a'], removed: [], changed: [{}, {}], hours: { old: 1, new: 2 } }), 4)
 })
