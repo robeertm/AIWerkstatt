@@ -28,8 +28,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ingest and orchestrator loops for the whole run; they raced with tests that point the event and queue folders at a
   temporary directory (stall guard tests failed now and then). That import keeps the background threads off.
 
-## 0.64.0 — 2026-12-03
-
 ### Added
 - **Chief runtime (company, behind `AIWERKSTATT_FIRM`).** The Chief is a hidden system project with one thread and no
   permanent process: the company worker collects events with its own cursor, bundles them (2 minutes quiet, at most
@@ -43,6 +41,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (never argv, environment or a shared volume) and a network that reaches the app but not the Docker proxy; the new
   `aiw` command is its only way to act. New area switch `AIWERKSTATT_FIRM_CHIEF`, routes `/api/firm/chief…`, the
   company-view card shows mode, model, last wake and open items. See `docs/chief-runtime.md`.
+
+## 0.64.0 — 2026-12-03
+
+### Added
 - **Connect a Claude subscription in one click, no terminal.** ⚙️ Providers → *Connect my Claude subscription* opens three
   illustrated steps: open Claude's own sign-in page, paste the code it shows, done. AIWerkstatt starts the unmodified CLI
   (`claude setup-token`) in a short-lived, unprivileged agent-runner container, shows the link the CLI prints and types the

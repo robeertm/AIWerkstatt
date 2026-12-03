@@ -124,6 +124,9 @@ def main():
                             return r.fulfill(status=200, content_type="application/json", body=json.dumps(me))
                         if path == "/api/firm":
                             return r.fulfill(status=200, content_type="application/json", body=json.dumps(view))
+                        if path == "/api/firm/related":   # the "related apps" card loads it (empty list: card stays quiet)
+                            return r.fulfill(status=200, content_type="application/json",
+                                             body=json.dumps({"items": [], "apps": [], "can_edit": False}))
                         if path.startswith("/api/firm/services/") and r.request.method == "POST":
                             body = json.loads(r.request.post_data or "{}")
                             sent.append((path, body))
