@@ -33,7 +33,7 @@ CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400}   # an empty
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
 MEMBER_READS = {"firm_view_get", "firm_related_get", "firm_flow_get", "firm_capacity_get",
                 "firm_knowledge_list", "firm_knowledge_search", "firm_knowledge_get", "firm_knowledge_revisions",
-                "firm_knowledge_export"}
+                "firm_knowledge_export", "firm_knowledge_index"}
 # Reads that name their object in the query (?path=): without it the route is reached and answers 400, still no 401/403
 QUERY_READS = {"firm_knowledge_get", "firm_knowledge_revisions"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.

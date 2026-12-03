@@ -886,7 +886,6 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .isbooklist li { display: flex; flex-wrap: wrap; gap: .2rem .8rem; overflow-wrap: anywhere; }
 .isrepos .isactions { margin-top: auto; }
 
-<<<<<<< HEAD
 /* ---------- guided subscription sign-in (dialogs/SubscriptionSignin.tsx) ---------- */
 .si-big { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px;
   font-size: 1rem; font-weight: 600; text-decoration: none; text-align: center; }
@@ -940,7 +939,7 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 @keyframes si-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 @media (max-width: 560px) { .si-pic { width: 48px; height: 36px; } .si-step { gap: .55rem; padding: .55rem; } }
-=======
+
 /* knowledge view (docs/knowledge-view.md): list and sheet reuse .rp-split; markdown is drawn from elements, never from HTML */
 .kn-list { gap: .6rem; }
 .kn-kinds { gap: .4rem; }
@@ -1014,4 +1013,3 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .kn-dl.del .kn-sign { color: var(--ink-bad); }
 .linkchip { text-decoration: none; display: inline-flex; align-items: center; }
 .kn-linklist a { display: inline-flex; align-items: center; min-height: 44px; }
->>>>>>> 6a028c9 (Knowledge view: search, tree by kind, safe markdown reader, backlinks, history with line diff and restore (fresh confirmation), editor with front matter form and preview, index page (behind AIWERKSTATT_FIRM))
