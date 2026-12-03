@@ -97,11 +97,17 @@ const FIELDS = ['title', 'date', 'track', 'model', 'effort', 'hours', 'priority'
 /** Catalog key of a changed field; an unknown field never shows a raw id. */
 export const fieldKey = (f: string): string => `${FIELD_KEYS}.${FIELDS.includes(f) ? f : 'other'}`
 
-/** A value of the diff as text; `yes`/`no` are the translated words, structures are joined, nothing is raw JSON for simple cases. */
-export function valueText(v: unknown, yes: string, no: string): string {
+/** A dependency for display: the id (`A1`), with the project in front only when it is another project than `own` (never `shop/A1` for the same one). */
+export const depLabel = (key: string, own = ''): string => (entryProject(key) && entryProject(key) !== own ? `${entryProject(key)}/` : '') + entryId(key)
+
+/**
+ * A value of the diff as text; `yes`/`no` are the translated words, lists are joined, empty is a dash.
+ * `own` is the project of the entry: strings of a dependency list are shown like in the entry table (`depLabel`).
+ */
+export function valueText(v: unknown, yes: string, no: string, own?: string): string {
   if (v === null || v === undefined || v === '') return '–'
   if (typeof v === 'boolean') return v ? yes : no
-  if (Array.isArray(v)) return v.length ? v.map((x) => valueText(x, yes, no)).join(', ') : '–'
+  if (Array.isArray(v)) return v.length ? v.map((x) => (own !== undefined && typeof x === 'string' ? depLabel(x, own) : valueText(x, yes, no))).join(', ') : '–'
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
 }

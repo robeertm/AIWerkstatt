@@ -221,6 +221,14 @@ def main():
                     if bad:
                         problems.append("%s %d %s: tap targets under 44 px %r" % (label, b, farbe, bad))
 
+                def reopen(hash_, selector):
+                    """Full reload on a hash route and wait for the page: a hash-only goto does not reload, and a goto that
+                    interrupts a running reload left the member scene without a page once on the NAS."""
+                    p.goto(root + "/" + hash_)
+                    p.reload(wait_until="load")
+                    p.wait_for_selector(".hdr", timeout=30000)
+                    p.wait_for_selector(selector, timeout=30000)
+
                 # 1. the list
                 p.goto(root + "/#/plans")
                 p.wait_for_selector("[data-plan]")
@@ -301,31 +309,24 @@ def main():
 
                 # 8. German list, then an empty list
                 p.evaluate("localStorage.setItem('aiw_lang','de')")
-                p.goto(root + "/#/plans")
-                p.reload()
-                p.wait_for_selector("a[data-plan]")
+                reopen("#/plans", "a[data-plan]")
                 if "Vorrat" not in p.inner_text("body") or "Entzogen" not in p.inner_text("body"):
                     problems.append("list %d %s: German text missing" % (b, farbe))
                 shot("10-list-de")
                 p.evaluate("localStorage.setItem('aiw_lang','en')")
                 state["view"] = view(plans=[], low=False)
-                p.reload()
-                p.wait_for_selector("[data-view=plans]")
+                reopen("#/plans", "[data-view=plans]")
                 p.wait_for_timeout(300)
                 shot("11-list-empty")
 
                 # 9. the reserve runs low
                 state["view"] = view(low=True)
-                p.reload()
-                p.wait_for_selector("[data-runway=low]")
+                reopen("#/plans", "[data-runway=low]")
                 shot("12-list-low")
 
                 # 10. a member sees no data
                 state["role"] = "member"
-                p.goto(root + "/#/gallery")
-                p.reload()
-                p.goto(root + "/#/plans")
-                p.wait_for_selector("[data-view=plans]")
+                reopen("#/plans", "[data-view=plans]")
                 if p.locator("a[data-plan]").count() or p.locator("[data-action]").count():
                     problems.append("list %d %s: a member sees plans or controls" % (b, farbe))
                 shot("13-list-member")
