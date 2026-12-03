@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.62.0 — 2026-12-03
+
 ### Added
 - **Secret washing and a write-only credential mask for the company part (area `secrets` of `AIWERKSTATT_FIRM`, default on
   while the master switch is on).** Chat (title, request and follow-ups, also what the agent is handed), the task timeline,
