@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.64.0 — 2026-12-03
+
 ### Added
 - **Connect a Claude subscription in one click, no terminal.** ⚙️ Providers → *Connect my Claude subscription* opens three
   illustrated steps: open Claude's own sign-in page, paste the code it shows, done. AIWerkstatt starts the unmodified CLI
@@ -48,7 +50,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`backend/tests/test_no_client_impersonation.py`) fails on a CLI client id, a CLI User-Agent or an own OAuth request in
   shipped code. See `docs/security.md`, "Provider sign-in".
 - A `rate_limit_event` whose `rate_limit_info` is not an object no longer breaks the stream parser of a run.
-
 
 ## 0.63.0 — 2026-12-03
 
