@@ -25,13 +25,38 @@ def now():
 
 
 # ---------- app secret key (session cookies) ----------
+# The key that signs the sign-in cookies is a normal encrypted secret (row SESSION_KEY_ROW, see secret_box.py); the
+# plaintext ``meta.secret_key`` of older versions is moved there once and its row removed. When the secret key (file
+# or AIWERKSTATT_SECRET_KEY) is missing or different, the stored session key cannot be read: this process then signs
+# with a random key of its own (everybody signs in again after a restart, nothing else is lost) and the stored value
+# is left untouched, so the old sessions work again as soon as the key file is back.
+
+SESSION_KEY_ROW = "app:session-key"
+
 
 def get_secret_key():
-    row = db.query_one("SELECT value FROM meta WHERE key='secret_key'")
+    row = db.query_one("SELECT value FROM secrets WHERE key=?", (SESSION_KEY_ROW,))
     if row:
-        return row["value"]
-    key = pysecrets.token_hex(32)
-    db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('secret_key', ?)", (key,))
+        v = secret_box.reveal(_data_dir(), SESSION_KEY_ROW, row["value"], None)
+        if v:
+            return v
+        secret_box.warn_once("The stored session key cannot be read; sign-ins last until this process restarts. "
+                             "Restore the secret key to keep them.")
+        return pysecrets.token_hex(32)
+    legacy = db.query_one("SELECT value FROM meta WHERE key='secret_key'")
+    key = legacy["value"] if legacy and legacy["value"] else pysecrets.token_hex(32)
+    try:
+        set_secret(SESSION_KEY_ROW, key)
+    except SecretKeyError as e:   # sealed values exist that this key cannot open: keep the old state, change nothing
+        secret_box.warn_once(str(e))
+        return key
+    if legacy:
+        with db._lock:
+            c = db.conn()
+            c.execute("DELETE FROM meta WHERE key='secret_key'")
+            if c.in_transaction:
+                c.commit()
+            secret_box.scrub(c)
     return key
 
 

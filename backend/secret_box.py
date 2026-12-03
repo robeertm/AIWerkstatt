@@ -13,6 +13,12 @@ encrypted value exists yet; it is never created over encrypted values and never 
 fingerprint (HMAC of a fixed label, never the key) is kept in ``meta.secret_key_fp`` so a different key is noticed
 before anything is written with it.
 
+Further places that hold sealed values (``COLUMN_STORES``): the authenticator-app secret of a user
+(``user_auth.totp_secret``, associated data ``totp:<lower-case user name>``). They are migrated, checked, rotated and
+forgotten together with the ``secrets`` rows, in the same transaction, under the same key. The Flask session signing
+key is a normal ``secrets`` row (``app:session-key``). Forgetting an unreadable authenticator secret turns that
+factor off only on the explicit command (never by itself); everything else about the account stays.
+
 Not encrypted (on purpose): rows ``api_token:<name>``. They hold only the SHA-256 digest of a service token plus its
 profile, are read by raw SQL on every bearer request, and a digest of a 256-bit random token is not a secret worth a
 key (it cannot be turned back into the token). Legacy rows without the prefix are still read as they are (upgrade
@@ -21,13 +27,14 @@ window) and encrypted by ``migrate`` at the start of the web process.
 A missing or different key never deletes or overwrites anything: reads give the caller's default (the integration
 looks "not connected"), writes raise ``SecretKeyError``, and one line on stderr says what to restore.
 
-Command line (never prints a value):  python3 -m secret_box status | rotate | forget-undecryptable --yes
+Command line (never prints a value):  python3 -m secret_box status | probe | rotate | forget-undecryptable --yes
 """
 import base64
 import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -271,6 +278,54 @@ def reveal(data_dir, name, stored, default=None):
     return default
 
 
+# ---------------------------------------------------------------- where sealed values live
+
+class _Store:
+    """One table column that holds sealed values. ``prefix`` + the key column value is the associated data."""
+    def __init__(self, table, kcol, vcol, prefix, forget, label):
+        self.table, self.kcol, self.vcol, self.prefix, self.forget, self.label = table, kcol, vcol, prefix, forget, label
+
+    def aad(self, kval):
+        return self.prefix + str(kval)
+
+
+SECRETS = _Store("secrets", "key", "value", "", ("DELETE FROM secrets WHERE key=?",), "secrets")
+
+# (table, key column, value column, associated-data prefix, statements that forget one row, label)
+COLUMN_STORES = (
+    _Store("user_auth", "name", "totp_secret", "totp:",
+           ("UPDATE user_auth SET totp_secret=NULL, totp_created=NULL, totp_last_step=0 WHERE name=?",
+            "UPDATE user_auth SET recovery='[]' WHERE name=? AND NOT EXISTS "
+            "(SELECT 1 FROM user_passkeys p WHERE p.name=user_auth.name)"),
+           "two_factor"),
+)
+
+
+def _has_column(c, table, column):
+    try:
+        return any(r[1] == column for r in c.execute("PRAGMA table_info(%s)" % table))
+    except Exception:
+        return False
+
+
+def _stores(c):
+    """The stores that exist in this database (a table is never created here)."""
+    return [st for st in (SECRETS,) + COLUMN_STORES if _has_column(c, st.table, st.vcol)]
+
+
+def _entries(c):
+    """[(store, key value, associated data, stored value)] of every non-NULL value of every store."""
+    out = []
+    for st in _stores(c):
+        for r in c.execute("SELECT %s, %s FROM %s WHERE %s IS NOT NULL" % (st.kcol, st.vcol, st.table, st.vcol)):
+            out.append((st, r[0], st.aad(r[0]), r[1]))
+    return out
+
+
+def _sealed_entries(c):
+    return [e for e in _entries(c) if is_sealed(e[3])]
+
+
 # ---------------------------------------------------------------- database side (any sqlite3 connection)
 
 def _meta_fp(c):
@@ -287,7 +342,8 @@ def _set_meta_fp(c, fp):
 
 
 def _sealed_rows(c):
-    return [(r[0], r[1]) for r in c.execute("SELECT key, value FROM secrets WHERE value LIKE ?", (PREFIX + "%",))]
+    """[(associated data, stored value)] of every sealed value in every store."""
+    return [(e[2], e[3]) for e in _sealed_entries(c)]
 
 
 def write_key(c, data_dir):
@@ -325,25 +381,37 @@ def _begin(c):
     c.execute("BEGIN IMMEDIATE")
 
 
+def _drop_open_enrolments(c):
+    """Pending authenticator enrolments of an older version hold the new secret in the clear (``challenge`` column,
+    5 minutes of life). Drop them: the user starts the setup again. Returns the number of rows."""
+    try:
+        return c.execute("DELETE FROM auth_challenges WHERE kind='totp-enroll' AND extra NOT LIKE '%\"secret\"%'").rowcount
+    except Exception:   # no such table (the sign-in security was never used)
+        return 0
+
+
 def migrate(c, data_dir, vacuum=True):
-    """Encrypt every plaintext row in one transaction. Each new value is opened again and compared before it replaces
-    the old one; any mismatch or error rolls everything back. Idempotent: returns the number of rows encrypted (0 on
-    a second run). After a change the database is vacuumed and the WAL truncated so the old plaintext does not linger
-    in free pages (the connection should also run with ``PRAGMA secure_delete=ON``)."""
+    """Encrypt every plaintext value of every store in one transaction. Each new value is opened again and compared
+    before it replaces the old one; any mismatch or error rolls everything back. Idempotent: returns the number of
+    values encrypted (0 on a second run). After a change the database is vacuumed and the WAL truncated so the old
+    plaintext does not linger in free pages (the connection should also run with ``PRAGMA secure_delete=ON``)."""
     _begin(c)
     try:
-        plain = [(r[0], r[1]) for r in c.execute("SELECT key, value FROM secrets WHERE value IS NOT NULL")
-                 if not is_sealed(r[1]) and not exempt(r[0])]
+        plain = [e for e in _entries(c) if not is_sealed(e[3]) and not (e[0] is SECRETS and exempt(e[1]))]
+        dropped = _drop_open_enrolments(c)
         if not plain:
             c.execute("COMMIT")
+            if dropped and vacuum:
+                scrub(c)
             return 0
         key = write_key(c, data_dir)
-        for name, orig in plain:
+        for st, kval, aad, orig in plain:
             value = orig if isinstance(orig, str) else str(orig)
-            sealed = seal(key, name, value)
-            if open_sealed(key, name, sealed) != value:
+            sealed = seal(key, aad, value)
+            if open_sealed(key, aad, sealed) != value:
                 raise SecretKeyError("Encrypting the stored secrets failed a self-check; nothing was changed.")
-            cur = c.execute("UPDATE secrets SET value=? WHERE key=? AND value=?", (sealed, name, orig))
+            cur = c.execute("UPDATE %s SET %s=? WHERE %s=? AND %s=?" % (st.table, st.vcol, st.kcol, st.vcol),
+                            (sealed, kval, orig))
             if cur.rowcount != 1:
                 raise SecretKeyError("A stored secret changed during encryption; nothing was changed.")
         c.execute("COMMIT")
@@ -369,11 +437,13 @@ def scrub(c):
 
 
 def status(c, data_dir):
-    """Counts and state, never a value or key material."""
+    """Counts and state, never a value or key material. ``two_factor`` counts the authenticator secrets alone (they
+    are in the totals as well)."""
     out = {"ok": True, "reason": "", "key_source": None, "key_present": False, "fingerprint": None,
-           "stored_fingerprint": _meta_fp(c), "encrypted": 0, "plain": 0, "undecryptable": 0, "exempt": 0}
+           "stored_fingerprint": _meta_fp(c), "encrypted": 0, "plain": 0, "undecryptable": 0, "exempt": 0,
+           "two_factor": {"encrypted": 0, "plain": 0, "undecryptable": 0}}
     try:
-        rows = [(r[0], r[1]) for r in c.execute("SELECT key, value FROM secrets")]
+        rows = _entries(c)
     except Exception:
         rows = []
     key = None
@@ -385,23 +455,29 @@ def status(c, data_dir):
     except SecretKeyError as e:
         out.update(ok=False, reason=str(e))
     crypto_ok = True
-    for name, stored in rows:
-        if exempt(name):
+
+    def count(st, what):
+        out[what] += 1
+        if st is not SECRETS:
+            out[st.label][what] += 1
+
+    for st, kval, aad, stored in rows:
+        if st is SECRETS and exempt(kval):
             out["exempt"] += 1
         elif not is_sealed(stored):
-            out["plain"] += 1 if stored is not None else 0
+            count(st, "plain")
         else:
-            out["encrypted"] += 1
+            count(st, "encrypted")
             if key is None or not crypto_ok:
-                out["undecryptable"] += 1
+                count(st, "undecryptable")
                 continue
             try:
-                open_sealed(key, name, stored)
+                open_sealed(key, aad, stored)
             except CryptoUnavailable:
                 crypto_ok = False
-                out["undecryptable"] += 1
+                count(st, "undecryptable")
             except Undecryptable:
-                out["undecryptable"] += 1
+                count(st, "undecryptable")
     if not out["ok"]:
         return out
     if not crypto_ok:
@@ -428,17 +504,17 @@ def rotate(c, data_dir):
     try:
         old = write_key(c, data_dir)
         new = os.urandom(32)
-        rows = _sealed_rows(c)
-        for name, stored in rows:
+        rows = _sealed_entries(c)
+        for st, kval, aad, stored in rows:
             try:
-                value = open_sealed(old, name, stored)
+                value = open_sealed(old, aad, stored)
             except Undecryptable:
                 raise SecretKeyError("A stored secret cannot be decrypted with the current key; nothing was "
                                      "rotated.") from None
-            fresh = seal(new, name, value)
-            if open_sealed(new, name, fresh) != value:
+            fresh = seal(new, aad, value)
+            if open_sealed(new, aad, fresh) != value:
                 raise SecretKeyError("Re-encrypting failed a self-check; nothing was rotated.")
-            c.execute("UPDATE secrets SET value=? WHERE key=?", (fresh, name))
+            c.execute("UPDATE %s SET %s=? WHERE %s=?" % (st.table, st.vcol, st.kcol), (fresh, kval))
         _set_meta_fp(c, fingerprint(new))
         backup = "%s.old-%s" % (path, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
         # the new key goes to disk before the commit: a crash between the two leaves the old file under the backup
@@ -471,8 +547,10 @@ def rotate(c, data_dir):
 
 
 def forget_undecryptable(c, data_dir):
-    """Delete only the rows that cannot be opened with the key at hand (the key is lost for good) and forget the old
-    fingerprint, so a new key can be used. Never touches a readable row."""
+    """Forget only the values that cannot be opened with the key at hand (the key is lost for good) and the old
+    fingerprint, so a new key can be used. Never touches a readable value. A lost ``secrets`` row is deleted; a lost
+    authenticator secret turns that one factor off (the user signs in with a passkey or recovery code, or an admin
+    resets the factors). Returns the names, ``totp:<user>`` for the latter."""
     try:
         key, _src = load_key(data_dir)
     except SecretKeyError:
@@ -480,16 +558,16 @@ def forget_undecryptable(c, data_dir):
     _begin(c)
     try:
         gone = []
-        for name, stored in _sealed_rows(c):
+        for st, kval, aad, stored in _sealed_entries(c):
             try:
                 if key is not None:
-                    open_sealed(key, name, stored)
+                    open_sealed(key, aad, stored)
                     continue
             except Undecryptable:
                 pass
-            gone.append(name)
-        for name in gone:
-            c.execute("DELETE FROM secrets WHERE key=?", (name,))
+            for stmt in st.forget:
+                c.execute(stmt, (kval,))
+            gone.append(aad)
         if key is None or not _sealed_rows(c):
             c.execute("DELETE FROM meta WHERE key=?", (FP_META,))
         elif _meta_fp(c) != fingerprint(key):
@@ -502,16 +580,80 @@ def forget_undecryptable(c, data_dir):
     return gone
 
 
+# ---------------------------------------------------------------- probe for plaintext secrets
+
+_PROBE_MAX_FILE = 2 * 1024 * 1024
+_PROBE_MAX_CELL = 20000
+_PROBE_SKIP = ("engine.db", "engine.db-wal", "engine.db-shm", "engine.db-journal")
+
+
+def probe(c, data_dir):
+    """Look for credentials that still lie in the clear: every text cell of the database and every small text file of
+    the data folder is run through the leak scanner's rule net (``firm.wash``, the one net of the app). Reports
+    where (table.column or relative file name) and which rule, with a count; never a value. The sealed values and the
+    known stores are skipped here (``status`` counts those)."""
+    from firm import wash   # the rules of backend/scrub/rules.default.toml
+    out = {"database": {}, "files": {}, "key_files": {}, "plain_in_known_stores": 0}
+    plain_known = sum(1 for st, kval, aad, v in _entries(c)
+                      if not is_sealed(v) and not (st is SECRETS and exempt(kval)))
+    out["plain_in_known_stores"] = plain_known
+    for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+        cols = [r[1] for r in c.execute('PRAGMA table_info("%s")' % table)]
+        for col in cols:
+            hits = {}
+            try:
+                cur = c.execute('SELECT "%s" FROM "%s" WHERE typeof("%s")=\'text\'' % (col, table, col))
+            except sqlite3.Error:
+                continue
+            for (v,) in cur:
+                if not v or is_sealed(v) or len(v) > _PROBE_MAX_CELL:
+                    continue
+                for rule in wash.findings(v, strict=False):
+                    hits[rule] = hits.get(rule, 0) + 1
+            if hits:
+                out["database"]["%s.%s" % (table, col)] = hits
+    for root, dirs, files in os.walk(data_dir):
+        for name in files:
+            path = os.path.join(root, name)
+            rel = os.path.relpath(path, data_dir)
+            if rel in _PROBE_SKIP:
+                continue
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            if name == KEY_FILE or name.startswith(KEY_FILE + ".old-"):
+                out["key_files"][rel] = "%o" % (st.st_mode & 0o777)
+                continue
+            if st.st_size > _PROBE_MAX_FILE or st.st_size == 0:
+                continue
+            try:
+                with open(path, "rb") as f:
+                    raw = f.read()
+            except OSError:
+                continue
+            if b"\0" in raw[:4096]:
+                continue
+            hits = {}
+            for rule in wash.findings(raw.decode("utf-8", "replace"), strict=False):
+                hits[rule] = hits.get(rule, 0) + 1
+            if hits:
+                out["files"][rel] = hits
+    out["clean"] = not (out["database"] or out["files"] or plain_known)
+    return out
+
+
 # ---------------------------------------------------------------- command line
 
 def _main(argv):
     import argparse
-    import sqlite3
     p = argparse.ArgumentParser(prog="python3 -m secret_box", description="Encrypted secrets of the data volume "
                                 "(never prints a value).")
     p.add_argument("--db", help="database file (default: <data>/engine.db)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status", help="key source, fingerprint, counts")
+    sub.add_parser("probe", help="look for credentials still in the clear in the database and the data folder "
+                                 "(names the place and the rule, never a value)")
     sub.add_parser("rotate", help="new key file, re-encrypt every row, keep the old file as secret.key.old-<time>")
     f = sub.add_parser("forget-undecryptable", help="delete rows no key at hand can open (lost key)")
     f.add_argument("--yes", action="store_true", help="really delete them")
@@ -537,6 +679,10 @@ def _main(argv):
         if a.cmd == "status":
             print(json.dumps(status(c, data_dir), indent=2, sort_keys=True))
             return 0
+        if a.cmd == "probe":
+            res = probe(c, data_dir)
+            print(json.dumps(res, indent=2, sort_keys=True))
+            return 0 if res["clean"] else 1
         if a.cmd == "rotate":
             print(json.dumps(rotate(c, data_dir), indent=2, sort_keys=True))
             return 0

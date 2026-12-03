@@ -27,7 +27,8 @@ comes back and is rebuilt.
 **Encrypted secrets and going back.** From the version that encrypts the stored secrets on (see
 [security.md](security.md#encryption-at-rest)), the first start of the new version encrypts the existing provider keys
 and tokens once. An older version cannot read them: if an update is rolled back after the new version already started,
-or you install an older version by hand, re-enter the provider keys and tokens there. Keep `<data>/secret.key` in every
+or you install an older version by hand, re-enter the provider keys and tokens there, sign in again and set up the
+authenticator app again (the sign-in cookie key and the authenticator secrets are encrypted the same way). Keep `<data>/secret.key` in every
 backup of the data volume.
 
 ## Compose changes travel with the update

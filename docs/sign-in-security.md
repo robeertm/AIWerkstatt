@@ -43,7 +43,10 @@ read-only (the role table always applies).
 * **Second factor** per user, any number of them:
   * **Passkey** (WebAuthn, ES256 or Ed25519). Browsers offer passkeys only in a secure context: `https://` or
     `localhost`. Plain `http://` on the LAN cannot use passkeys; use the TLS profile below or TOTP.
-  * **TOTP** (RFC 6238: SHA-1, 6 digits, 30 seconds, one step of clock drift either way, each code once).
+  * **TOTP** (RFC 6238: SHA-1, 6 digits, 30 seconds, one step of clock drift either way, each code once). The secret is
+    stored **encrypted** (AES-256-GCM, same key as the provider credentials, see
+    [security.md](security.md#encryption-at-rest)). If the server's secret key is missing or different, the factor
+    stays on, the code check says so in plain words (a passkey or recovery code still works) and nothing is turned off.
   * **Recovery codes**: ten single-use codes, shown once when the first factor is added; new ones on request.
 * With a factor enrolled, `POST /api/login` answers `{second_factor: {...}}` instead of signing in; the browser then
   finishes with `POST /api/login/second` within five minutes.
@@ -106,7 +109,8 @@ While the area is on: double submit. The server keeps a random token in the sess
 must send the same value in the header `X-CSRF-Token`; otherwise 403 `{"csrf": true}` (the page fetches a fresh token and
 retries once). Requests with a service token (`Authorization: Bearer`) carry no cookie and are not affected.
 The session cookie becomes `SameSite=Strict`, and `Secure` whenever the page is served over https. Signing in starts a
-new session (no fixation).
+new session (no fixation). The key that signs the session cookie is stored encrypted as well; without the secret key a
+restart signs everybody out, nothing else is lost.
 
 ## Rate limits
 

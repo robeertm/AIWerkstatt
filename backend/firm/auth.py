@@ -14,6 +14,7 @@ import collections
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import struct
 import sys
@@ -22,6 +23,8 @@ import time
 import urllib.parse
 
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import secret_box
 
 from . import audit, store, switches, webauthn
 
@@ -42,6 +45,37 @@ ROLES = ("admin", "member", "guest")
 
 class AuthError(ValueError):
     """A refused step; the message is safe to show."""
+
+
+# Authenticator-app secrets are stored encrypted (secret_box, docs/security.md, "Encryption at rest"). A missing or different secret
+# key never turns the factor off: it stays on, the code cannot be checked, and the user is told what else works.
+MSG_TOTP_KEY = ("The authenticator code cannot be checked right now: the server's secret key is missing or "
+                "different. Use a passkey or a recovery code, or ask the administrator to restore the key file. "
+                "Nothing was changed or turned off.")
+
+
+def _data_dir():
+    return os.path.dirname(os.path.abspath(store.db_path()))
+
+
+def _seal_for(c, aad, secret):
+    """Encrypt ``secret`` inside the open transaction ``c`` (records the key fingerprint on first use; raises
+    ``secret_box.SecretKeyError`` when the key at hand does not fit what is stored)."""
+    return secret_box.seal(secret_box.write_key(c, _data_dir()), aad, secret)
+
+
+def _open_totp(aad, stored):
+    """Plain authenticator secret of a stored value (legacy plaintext is returned as it is)."""
+    if not secret_box.is_sealed(stored):
+        return stored
+    v = secret_box.reveal(_data_dir(), aad, stored, None)
+    if v is None:
+        raise AuthError(MSG_TOTP_KEY)
+    return v
+
+
+def _totp_aad(name):
+    return "totp:" + key(name)
 
 
 def enabled():
@@ -262,7 +296,9 @@ def totp_on(name):
 
 def totp_begin(name, issuer="AIWerkstatt"):
     secret = base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
-    _challenge_put(name, "totp-enroll", secret, {})
+    with store.tx() as c:   # the pending secret is encrypted as well (it is a live secret for up to CHALLENGE_TTL)
+        sealed = _seal_for(c, "totp-enroll:" + key(name), secret)
+    _challenge_put(name, "totp-enroll", webauthn.b64u(secrets.token_bytes(16)), {"secret": sealed})
     label = urllib.parse.quote("%s:%s" % (issuer, name))
     uri = "otpauth://totp/%s?secret=%s&issuer=%s&algorithm=SHA1&digits=%d&period=%d" % (
         label, secret, urllib.parse.quote(issuer), TOTP_DIGITS, TOTP_STEP)
@@ -272,30 +308,39 @@ def totp_begin(name, issuer="AIWerkstatt"):
 def totp_finish(name, code, now=None):
     """Activate the pending secret when ``code`` matches. Returns new recovery codes when this is the first factor."""
     with store.tx() as c:
-        r = c.execute("SELECT challenge, created_ts FROM auth_challenges WHERE name=? AND kind='totp-enroll' "
+        r = c.execute("SELECT challenge, extra, created_ts FROM auth_challenges WHERE name=? AND kind='totp-enroll' "
                       "ORDER BY created_ts DESC LIMIT 1", (key(name),)).fetchone()
     if not r or _now() - r["created_ts"] > CHALLENGE_TTL:
         raise AuthError("Setup expired. Start again.")
-    step = totp_match(r["challenge"], code, 0, now)
+    try:
+        sealed = json.loads(r["extra"] or "{}").get("secret")
+    except ValueError:
+        sealed = None
+    if sealed:
+        pending = _open_totp("totp-enroll:" + key(name), sealed)
+    else:       # a pending setup of an older version (the secret was the challenge itself)
+        pending = r["challenge"]
+    step = totp_match(pending, code, 0, now)
     if step is None:
         raise AuthError("The code does not match. Check the clock of your device.")
     first = not has_factor(name)
     with store.tx() as c:
         _ensure(c, name)
         c.execute("UPDATE user_auth SET totp_secret=?, totp_created=?, totp_last_step=?, updated=? WHERE name=?",
-                  (r["challenge"], store.iso(), step, store.iso(), key(name)))
+                  (_seal_for(c, _totp_aad(name), pending), store.iso(), step, store.iso(), key(name)))
         c.execute("DELETE FROM auth_challenges WHERE name=? AND kind='totp-enroll'", (key(name),))
     note(name, "auth.factor_added", "totp")
     return new_recovery_codes(name, audit_it=False) if first else None
 
 
 def totp_verify(name, code, now=None):
-    """Check and consume one TOTP code (each step once)."""
+    """Check and consume one TOTP code (each step once). Raises AuthError (and changes nothing) when the stored
+    secret cannot be decrypted: the factor stays on."""
     with store.tx() as c:
         r = c.execute("SELECT totp_secret, totp_last_step FROM user_auth WHERE name=?", (key(name),)).fetchone()
         if not r or not r["totp_secret"]:
             return False
-        step = totp_match(r["totp_secret"], code, r["totp_last_step"] or 0, now)
+        step = totp_match(_open_totp(_totp_aad(name), r["totp_secret"]), code, r["totp_last_step"] or 0, now)
         if step is None:
             return False
         c.execute("UPDATE user_auth SET totp_last_step=? WHERE name=?", (step, key(name)))
