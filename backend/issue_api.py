@@ -6,10 +6,12 @@ routes and returns the endpoints a coordinator token may read.
 Rules (every route answers 404 while ``AIWERKSTATT_FIRM`` or ``AIWERKSTATT_FIRM_ISSUES`` is off):
 
 * reading (overview, cases, one case, reporters, ledger): a signed-in admin or a coordinator token;
-* every write (repos, forge token, reporters, policy, stage, task, drafts, poll now): signed-in admins only.
+* every write (repos, forge token, reporters, policy, stage, task, drafts, poll now): signed-in admins only;
+  approving a draft (the post) also needs a fresh confirmation (purpose ``issue.post``) while sign-in security is on.
   No token profile reaches a write, so nothing is ever posted to a forge without a human's click;
 * the forge token is write-only: ``PUT`` stores it, no route returns it, the overview shows a fingerprint.
 """
+import time
 from functools import wraps
 
 from flask import jsonify, request
@@ -86,9 +88,13 @@ def install(app, admin_required, reader, current_user):
         stage = (request.args.get("stage") or "").strip() or None
         cases = iw.list_cases(repo=repo, state=state, stage=stage, only_open=request.args.get("open") == "1",
                               limit=_int("limit", 100, 1, iw.LIST_MAX), offset=_int("offset", 0, 0, 2 ** 31))
+        for c in cases["cases"]:      # the list shows "trusted" or "new" per reporter without a second call
+            rep = iw.get_reporter(c["reporter_forge"], c["reporter_id"]) if c["reporter_id"] else None
+            c["reporter_trusted"] = bool(rep and rep["trusted"])
+            c["reporter_alone"] = bool(rep and rep["alone"])
         return jsonify(overview={k: v for k, v in iw.overview().items() if k != "overdue_keys"},
                        repos=iw.list_repos(), tokens=iw.token_view(), policy=iw.policy(),
-                       stages=list(iw.STAGES), levels=list(iw.LEVELS), **cases)
+                       stages=list(iw.STAGES), levels=list(iw.LEVELS), footer=iw.AI_FOOTER, now=time.time(), **cases)
 
     @app.get("/api/firm/issues/cases/<int:cid>")
     @_gate

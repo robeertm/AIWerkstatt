@@ -291,3 +291,31 @@ export const startTrain = (repo: string) => req(`/api/firm/repos/${encodeURIComp
 export const cancelTrain = (id: number) => req(`/api/firm/trains/${id}/cancel`, 'POST', { reason: 'cancelled in the releases view' }).then(j<{ id: number }>)
 export const confirmTrain = (id: number) => req(`/api/firm/trains/${id}/confirm`, 'POST').then(j<{ token: string; expires_in: number; phrase: string }>)
 export const approveTrain = (id: number, token: string) => req(`/api/firm/trains/${id}/approve`, 'POST', { confirm: token }).then(j<{ id: number }>)
+
+// ---- issue watch (docs/issue-watch.md, docs/firm-issues-view.md): reads for admins; every write is admin-only, posting asks to confirm
+const iss = '/api/firm/issues'
+export const getIssues = (f: { repo?: string; open?: boolean } = {}) => {
+  const q = new URLSearchParams()
+  if (f.repo) q.set('repo', f.repo)
+  if (f.open) q.set('open', '1')
+  return fetch(`${iss}${q.toString() ? '?' + q : ''}`).then(j<import('./types').IssueList>)
+}
+export const getIssueCase = (id: number) => fetch(`${iss}/cases/${id}`).then(j<import('./types').IssueCaseDetail>)
+export const getIssueReporters = () => fetch(`${iss}/reporters`).then(j<{ reporters: import('./types').IssueReporter[] }>)
+export const getIssueLedger = (forge: string, userId: number) =>
+  fetch(`${iss}/ledger?forge=${encodeURIComponent(forge)}&user_id=${userId}&limit=50`).then(j<{ ledger: import('./types').IssueLedgerRow[] }>)
+export const setIssueReporter = (forge: string, userId: number, body: { trusted?: boolean; alone?: boolean; note?: string }) =>
+  req(`${iss}/reporters/${encodeURIComponent(forge)}/${userId}`, 'PUT', body).then(j<{ reporter: import('./types').IssueReporter }>)
+export const setIssueStage = (id: number, stage: string) => req(`${iss}/cases/${id}/stage`, 'POST', { stage }).then(j<{ case: import('./types').IssueCase }>)
+export const fileIssueTask = (id: number, title: string, text: string) =>
+  req(`${iss}/cases/${id}/task`, 'POST', { title, text }).then(j<{ duplicate?: boolean }>)
+export const createIssueDraft = (id: number, body: { stage: string; body: string; action: 'comment' | 'close' }) =>
+  req(`${iss}/cases/${id}/drafts`, 'POST', body).then(j<{ draft: import('./types').IssueDraft }>)
+export const decideIssueDraft = (id: number, approve: boolean) =>
+  req(`${iss}/drafts/${id}/decide`, 'POST', { approve }).then(j<{ draft: import('./types').IssueDraft }>)
+export const saveIssueRepo = (rid: string, body: { remote: string; forge_url: string; project?: string; enabled: boolean }) =>
+  req(`${iss}/repos/${encodeURIComponent(rid)}`, 'PUT', body).then(j<{ repo: import('./types').IssueRepo }>)
+export const deleteIssueRepo = (rid: string) => req(`${iss}/repos/${encodeURIComponent(rid)}`, 'DELETE').then(j<{ ok: boolean }>)
+export const pollIssueRepo = (rid: string) => req(`${iss}/repos/${encodeURIComponent(rid)}/poll`, 'POST', {}).then(j<{ result: unknown }>)
+export const putIssueToken = (forge: string, token: string) =>
+  req(`${iss}/forges/${encodeURIComponent(forge)}/token`, 'PUT', { token }).then(j<{ fingerprint?: string }>)

@@ -18,6 +18,7 @@ import Book from './Book'
 import { tabFromSub } from './book'
 import { QuotaAccounts } from './views/QuotaAccounts'
 import { Reports } from './views/Reports'
+import { Issues } from './views/Issues'
 import { FirmFlowView } from './views/FirmFlow'
 import { ReleasesView } from './views/Releases'
 import { FirmCapacityView } from './views/FirmCapacity'
@@ -93,9 +94,10 @@ export default function App() {
       {route.page === 'firm' && route.area === 'reports' && <Reports isAdmin={isAdmin} sub={route.sub} />}
       {plansOn && route.page === 'firm' && route.area === 'plans' && <Plans isAdmin={isAdmin} sub={route.sub} />}
       {releasesOn && <ReleasesView isAdmin={isAdmin} />}
+      {route.page === 'firm' && route.area === 'issues' && <Issues isAdmin={isAdmin} sub={route.sub} />}
       {flowTab === 'flow' && <FirmFlowView />}
       {flowTab === 'capacity' && <FirmCapacityView />}
-      {route.page === 'firm' && route.area !== 'reports' && !(plansOn && route.area === 'plans') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area !== 'reports' && route.area !== 'issues' && !(plansOn && route.area === 'plans') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (
