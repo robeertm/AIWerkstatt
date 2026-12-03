@@ -43,9 +43,10 @@ NEVER_CALLS = (
 class ChiefToken(FreshStore):
     @classmethod
     def setUpClass(cls):
-        global wk, appstore, engine, db, orch
+        global wk, appstore, engine, db, orch, chief_api
         try:
             import app as wk
+            import chief_api
             import store as appstore
             import engine
             import db
@@ -71,7 +72,17 @@ class ChiefToken(FreshStore):
         proj = engine.create_project("Chief target %s" % self.id().rsplit(".", 1)[-1][:12], "x", "d", "ct-admin",
                                      provider="demo")
         self.pid = proj["id"]
+        self.addCleanup(self._cleanup_projects)
         self.addCleanup(self._cleanup_tasks)
+        # the web app's executor (another module may have swapped it in this shared test process)
+        chief.set_executor(chief_api.make_executor(engine, db, wk.queue_priority, lambda: orch))
+        wk.ORCH._running.pop(chief.PROJECT, None)
+
+    def _cleanup_projects(self):
+        """Every project this test made goes again: the test process shares one database and one port range."""
+        for pid in (self.pid, chief.PROJECT):
+            engine.delete_project(pid)
+        self.assertIsNone(engine.get_project(self.pid))
 
     def _cleanup_tasks(self):
         for r in db.query_all("SELECT t.id FROM tasks t JOIN threads h ON h.id=t.thread_id WHERE h.project_id IN (?,?)",

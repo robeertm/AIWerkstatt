@@ -83,7 +83,7 @@ class Base(FreshStore):
         self.addCleanup(p.stop)
         self.done = []
         chief.set_executor(lambda action, payload, by: self.done.append((action, payload, by)) or {"ok": action})
-        self.addCleanup(chief.set_executor, None)
+        self.addCleanup(chief.set_executor, chief._executor)   # give back the web app's executor (shared process)
 
     def tick(self, t):
         return chief.run_once(now=t, eng=self.eng)
