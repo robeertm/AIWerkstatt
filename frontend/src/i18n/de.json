@@ -897,6 +897,8 @@
   "company.svc.firm-notify.title": "Melder",
   "company.svc.firm-notify.purpose": "Macht aus Ereignissen Meldungen nach Stufe und stellt sie außerhalb der Ruhezeiten zu.",
   "company.svc.firm-night-report.title": "Nachtbericht",
+  "company.svc.firm-knowledge.title": "Wissensindex",
+  "company.svc.firm-knowledge.purpose": "Beobachtet den Wissensordner: indiziert geänderte Dateien neu, führt ihre Fassungen und die INDEX.md und übernimmt die alten Wissensordner einmalig.",
   "company.svc.firm-night-report.purpose": "Erstellt den Bericht aus allen Quellen zur eingestellten Zeit.",
   "firm.feature.issues": "Issue-Wache",
   "company.svc.issue-watch.title": "Issue-Wache",

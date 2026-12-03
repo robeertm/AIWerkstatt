@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- The company view texts for the background service `firm-knowledge` (name and purpose in English and German) were missing, so the frontend test that pins every announced service failed in CI; they are added.
+
 ## 0.63.0 — 2026-12-03
 
 ### Added
