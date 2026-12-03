@@ -105,6 +105,12 @@ services:
       AIWERKSTATT_PUBLIC_ORIGIN: ${AIWERKSTATT_PUBLIC_ORIGIN:-}
       AIWERKSTATT_RP_ID: ${AIWERKSTATT_RP_ID:-}
       AIWERKSTATT_TRUST_PROXY: ${AIWERKSTATT_TRUST_PROXY:-}
+      # Chief agent (docs/chief-runtime.md): area switch, direct actions per day in leading mode, the network a Chief
+      # run joins to reach this app (never the Docker proxy) and the address it calls.
+      AIWERKSTATT_FIRM_CHIEF: ${AIWERKSTATT_FIRM_CHIEF:-on}
+      AIWERKSTATT_CHIEF_DAILY_ACTIONS: ${AIWERKSTATT_CHIEF_DAILY_ACTIONS:-20}
+      AIWERKSTATT_CHIEF_NETWORK: aiwerkstatt-chief
+      AIWERKSTATT_CHIEF_API: http://web:8095
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -124,6 +130,8 @@ services:
       - dockerproxy
     networks:
       - internal
+      # Chief runs join only this network: they reach web, never the Docker proxy (docs/chief-runtime.md)
+      - chief
 
   # Company worker: schedulers of the company core (register heartbeat, event retention, update watch).
   # Same image as web, its own entry point. Shares only the data volume (SQLite in WAL mode,
@@ -170,6 +178,17 @@ services:
       AIWERKSTATT_KNOWLEDGE_DIR: ${AIWERKSTATT_KNOWLEDGE_DIR:-}
       AIWERKSTATT_MEMORY_DIR: ${AIWERKSTATT_MEMORY_DIR:-}
       AIWERKSTATT_VAULT_DIR: /vault
+      # Chief agent (docs/chief-runtime.md): debounce and longest wait of a batch (s), nightly compaction hour (local),
+      # direct actions per day in leading mode, provider/model/effort of the Chief project when it is created.
+      AIWERKSTATT_FIRM_CHIEF: ${AIWERKSTATT_FIRM_CHIEF:-on}
+      AIWERKSTATT_CHIEF_DEBOUNCE_S: ${AIWERKSTATT_CHIEF_DEBOUNCE_S:-120}
+      AIWERKSTATT_CHIEF_MAX_WAIT_S: ${AIWERKSTATT_CHIEF_MAX_WAIT_S:-600}
+      AIWERKSTATT_CHIEF_COMPACT_HOUR: ${AIWERKSTATT_CHIEF_COMPACT_HOUR:-4}
+      AIWERKSTATT_CHIEF_DAILY_ACTIONS: ${AIWERKSTATT_CHIEF_DAILY_ACTIONS:-20}
+      AIWERKSTATT_CHIEF_PROVIDER: ${AIWERKSTATT_CHIEF_PROVIDER:-}
+      AIWERKSTATT_CHIEF_MODEL: ${AIWERKSTATT_CHIEF_MODEL:-}
+      AIWERKSTATT_CHIEF_EFFORT: ${AIWERKSTATT_CHIEF_EFFORT:-}
+      AIWERKSTATT_CHIEF_EVENTS: ${AIWERKSTATT_CHIEF_EVENTS:-}
       # Seconds between two scheduler rounds.
       AIWERKSTATT_FIRM_TICK: ${AIWERKSTATT_FIRM_TICK:-30}
       # Update watch (docs/update-watch.md): only through the proxy, only while the area is on.
@@ -283,6 +302,10 @@ services:
 
 networks:
   internal:
+    driver: bridge
+  # Web and the Chief's agent runs only (the orchestrator attaches a Chief run by this fixed name).
+  chief:
+    name: aiwerkstatt-chief
     driver: bridge
 
 # Explicit names so the orchestrator can mount the SAME volumes into the sibling

@@ -2,6 +2,8 @@
 
 Reuses the Claude stream-json parsing since demo_agent.py emits the same shapes.
 """
+import os
+
 from .claude_code import ClaudeAdapter
 from .base import RunContext, register
 
@@ -14,7 +16,7 @@ class MockAdapter(ClaudeAdapter):
 
     def build_argv(self, ctx: RunContext) -> list[str]:
         self.model = ctx.model or "demo"
-        return ["python3", "/runner/demo_agent.py"]
+        return ["python3", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "demo_agent.py")]
 
     def default_context_window(self, model: str) -> int:
         return 200_000

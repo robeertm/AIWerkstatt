@@ -208,6 +208,33 @@ SCHEMA = (
          token_sha TEXT UNIQUE, verified_ts REAL, used_ts REAL, attempts INTEGER NOT NULL DEFAULT 0)""",
     """CREATE TABLE IF NOT EXISTS firm_settings (
          key TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT, updated_by TEXT)""",
+    # Chief runtime (entry C1, docs/chief-runtime.md): events waiting for the next wake (event_id is the key, so an
+    # event reaches the Chief once), the wakes with their events, proposals, questions and the daily action count
+    """CREATE TABLE IF NOT EXISTS chief_pending (
+         event_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}',
+         created_ts REAL NOT NULL, added_ts REAL NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS chief_wakes (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, created REAL NOT NULL, reason TEXT NOT NULL, events INTEGER NOT NULL,
+         human INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'pending'
+         CHECK (state IN ('pending','filed')), thread_id INTEGER, task_id INTEGER, filed REAL)""",
+    """CREATE TABLE IF NOT EXISTS chief_wake_events (
+         event_id INTEGER PRIMARY KEY, wake_id INTEGER NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}',
+         created_ts REAL NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS chief_wake_events_wake ON chief_wake_events(wake_id)",
+    """CREATE TABLE IF NOT EXISTS chief_proposals (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}',
+         reason TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'pending'
+         CHECK (state IN ('pending','done','failed','rejected')), created REAL NOT NULL,
+         created_by TEXT NOT NULL DEFAULT '', decided_by TEXT, decided REAL, result TEXT)""",
+    "CREATE INDEX IF NOT EXISTS chief_proposals_state ON chief_proposals(state, id)",
+    """CREATE TABLE IF NOT EXISTS chief_questions (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]',
+         state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','answered')), created REAL NOT NULL,
+         created_by TEXT NOT NULL DEFAULT '', answer TEXT, answered_by TEXT, answered REAL)""",
+    """CREATE TABLE IF NOT EXISTS chief_actions (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, day TEXT NOT NULL, action TEXT NOT NULL,
+         target TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS chief_actions_day ON chief_actions(day, outcome)",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

@@ -26,8 +26,12 @@ COORDINATOR_READS = {"firm_register_list", "firm_events_list", "firm_view_get", 
                      "firm_flow_get", "firm_capacity_get"}
 # Plans (docs/firm-plans.md): the Chief token reads the same lists and WRITES drafts (and may validate a plan); nothing else.
 CHIEF_READS = {"firm_register_list", "firm_events_list", "firm_plans_list", "firm_plan_get", "firm_plan_schedule",
-               "firm_plan_diff"}
-CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400}   # an empty body: checked / refused, nothing stored
+               "firm_plan_diff",
+               # Chief runtime (docs/chief-runtime.md): the book lists, its own status and the knowledge reads
+               "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get", "firm_proposals_list",
+               "chief_status", "chief_knowledge_search", "chief_knowledge_show"}
+CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400,   # an empty body: checked / refused, nothing stored
+                "chief_act": 400, "chief_propose": 400, "chief_ask": 400, "chief_book_propose": 400}
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
@@ -35,7 +39,7 @@ MEMBER_READS = {"firm_view_get", "firm_related_get", "firm_flow_get", "firm_capa
                 "firm_knowledge_list", "firm_knowledge_search", "firm_knowledge_get", "firm_knowledge_revisions",
                 "firm_knowledge_export", "firm_knowledge_index"}
 # Reads that name their object in the query (?path=): without it the route is reached and answers 400, still no 401/403
-QUERY_READS = {"firm_knowledge_get", "firm_knowledge_revisions"}
+QUERY_READS = {"firm_knowledge_get", "firm_knowledge_revisions", "chief_knowledge_show"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
 # an entry by number that does not exist (the matrix asks for 1 on an empty store) answers 404, still no 401/403
 OBJECT_READS = {"firm_train_get", "firm_decision_get", "firm_request_get", "firm_plan_get", "firm_plan_schedule",
@@ -123,7 +127,8 @@ class Matrix(FreshStore):
                 elif profile == "coordinator" and method == "POST" and ep in COORDINATOR_PROPOSES:
                     self.assertEqual(code, 400, (profile, method, url, code))   # an empty body is refused, nothing is stored
                 elif profile == "chief" and method == "GET" and ep in CHIEF_READS:
-                    self.assertEqual(code, 404 if ep in OBJECT_READS else 200, (profile, method, url))
+                    want = 404 if ep in OBJECT_READS else (400 if ep in QUERY_READS else 200)
+                    self.assertEqual(code, want, (profile, method, url))
                 elif profile == "chief" and method == "POST" and ep in CHIEF_WRITES:
                     self.assertEqual(code, CHIEF_WRITES[ep], (profile, method, url, code))
                 else:
@@ -140,12 +145,12 @@ class Matrix(FreshStore):
         listed = {e for e in wk.API_ENDPOINTS["coordinator"] if e.startswith("firm_")}
         self.assertEqual(listed, COORDINATOR_READS | COORDINATOR_PROPOSES)
         self.assertEqual({e for e in wk.API_WRITES["coordinator"] if e.startswith("firm_")}, COORDINATOR_PROPOSES)
-        self.assertEqual({e for e in wk.API_ENDPOINTS["chief"] if e.startswith("firm_")},
-                         CHIEF_READS | set(CHIEF_WRITES))
-        self.assertEqual({e for e in wk.API_WRITES["chief"] if e.startswith("firm_")}, set(CHIEF_WRITES) - {"firm_plans_validate"})
+        firm_or_chief = lambda e: e.startswith("firm_") or e.startswith("chief_")   # noqa: E731
+        self.assertEqual({e for e in wk.API_ENDPOINTS["chief"] if firm_or_chief(e)}, CHIEF_READS | set(CHIEF_WRITES))
+        self.assertEqual({e for e in wk.API_WRITES["chief"] if firm_or_chief(e)}, set(CHIEF_WRITES) - {"firm_plans_validate"})
         for profile, eps in wk.API_ENDPOINTS.items():
             if profile not in ("coordinator", "chief"):
-                self.assertFalse({e for e in eps if e.startswith("firm_")}, profile)
+                self.assertFalse({e for e in eps if e.startswith("firm_") or e.startswith("chief_")}, profile)
 
 
 if __name__ == "__main__":

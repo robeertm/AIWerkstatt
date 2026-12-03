@@ -20,7 +20,7 @@ RANK = {"guest": 0, "member": 1, "admin": 2}
 Rule = collections.namedtuple("Rule", "role kind confirm area")
 Rule.__new__.__defaults__ = (None, None)
 
-# purposes of the fresh confirmation; chief.mode is reserved for a later entry
+# purposes of the fresh confirmation
 PURPOSES = ("release", "settings", "users", "providers", "secrets", "update", "project.delete", "account",
             "factors", "plan.approve", "chief.mode", "issue.post", "knowledge.restore")
 
@@ -199,6 +199,13 @@ RULES.update({ep: _r("member", "read", area="knowledge")
 RULES.update(_firm("knowledge", writes=("firm_knowledge_save", "firm_knowledge_delete", "firm_knowledge_restore",
                                         "firm_knowledge_import", "firm_knowledge_adopt", "firm_knowledge_rebuild"),
                                 confirm={"firm_knowledge_restore": "knowledge.restore"}))
+
+# Chief runtime (docs/chief-runtime.md): admins read and decide, the mode switch needs a fresh confirmation. The token
+# routes (status, act, propose, ask, book, knowledge) belong to the chief token; the routes refuse signed-in people.
+RULES.update(_firm("chief", reads=("chief_get", "chief_status", "chief_knowledge_search", "chief_knowledge_show"),
+                   writes=("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message",
+                           "chief_act", "chief_propose", "chief_ask", "chief_book_propose"),
+                   confirm={"chief_mode_set": "chief.mode"}))
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 

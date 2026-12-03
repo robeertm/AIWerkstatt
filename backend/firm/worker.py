@@ -12,6 +12,7 @@ docker-compose.yml), so background work no longer has to live inside ``import ap
   firm-notify            events to messages by level, delivery with quiet hours and bundling (every 30 seconds)
   firm-night-report      builds the night report once its time has come (every minute, docs/notify.md)
   firm-knowledge         file watcher of the knowledge store: index, revisions, INDEX.md (every tick, docs/knowledge-store.md)
+  chief                  Chief runtime: collect events, wake per batch, nightly compaction (every tick, docs/chief-runtime.md)
 
 Every tick the worker writes a heartbeat file ``<data>/firm/worker.alive`` (also while the master
 switch is off; that is all it does then, it never opens the database). ``--health`` checks that file
@@ -98,6 +99,11 @@ def _knowledge():
     return knowledge.job()
 
 
+def _chief():
+    from . import chief       # lazy: loads the Chief runtime only while its area is on
+    return chief.job()
+
+
 def default_jobs():
     return [
         Job(NAME, "Company worker", "Runs the company schedulers and reports its heartbeat here",
@@ -124,6 +130,9 @@ def default_jobs():
         Job("firm-night-report", "Night report",
             "Builds the report from every registered section at the set time and announces it", 60, "reports",
             night_report.run_due),
+        Job("chief", "Chief agent",
+            "Collects events, wakes the Chief once per batch (debounced, at once for a person), resumes its session "
+            "and compacts it nightly", None, "chief", _chief),
     ]
 
 

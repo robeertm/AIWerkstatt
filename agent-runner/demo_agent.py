@@ -48,8 +48,31 @@ background:#6e56cf;color:#fff}}
 </div></body></html>""".format(req=(request or "a little demo").replace("<", "&lt;")[:300], n=n)
 
 
+def chief_turn(content):
+    """Demo Chief (AIW_CHIEF=1): no model, no key. It reads the company through `aiw status` and answers with what it
+    saw, so a fresh install can watch a full wake: event batch in, answer out, run ends on its idle timeout."""
+    import subprocess
+    aiw = os.environ.get("AIW_CLI") or "aiw"
+    argv = [aiw] if os.path.sep not in aiw else [sys.executable, aiw]
+    try:
+        r = subprocess.run(argv + ["status"], capture_output=True, text=True, timeout=60)
+        st = json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        st, r = None, None
+    first = str(content).strip().splitlines()[0][:120] if str(content).strip() else ""
+    if st is None:
+        err = (r.stderr.strip() if r is not None else "aiw not found")[:200]
+        return "Demo Chief: woke up for %s but could not read the company (%s)." % (first or "a batch", err)
+    c = st.get("chief") or {}
+    return ("Demo Chief: woke up for %s. Mode %s, %d project(s), %d open question(s), %d proposal(s) waiting. "
+            "Nothing to decide in the demo; going back to sleep." % (
+                first or "a batch", c.get("mode"), len(st.get("projects") or []), c.get("open_questions") or 0,
+                c.get("pending_proposals") or 0))
+
+
 def main():
     emit({"type": "system", "subtype": "init", "session_id": SESSION})
+    chief = os.environ.get("AIW_CHIEF") == "1"
     rev = 0
     for line in sys.stdin:
         line = line.strip()
@@ -66,6 +89,10 @@ def main():
         if str(content).strip() == "/compact":
             emit({"type": "result", "subtype": "success", "result": "Context compacted.",
                   "usage": {"output_tokens": 1}, "total_cost_usd": 0.0})
+            continue
+        if chief:
+            emit({"type": "result", "subtype": "success", "result": chief_turn(content),
+                  "usage": {"output_tokens": 20}, "total_cost_usd": 0.0, "modelUsage": {"demo": {"contextWindow": 200000}}})
             continue
         rev += 1
         try:

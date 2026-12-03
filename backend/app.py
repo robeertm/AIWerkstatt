@@ -46,9 +46,11 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
 import quota_source
 import issue_api
 import knowledge_api
+import chief_api
 import release_api
 import security_api
 from firm import auth as firm_auth
+from firm import chief as firm_chief
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -1649,6 +1651,17 @@ def _int_arg(name, default, lo, hi):
     return max(lo, min(v, hi))
 
 
+def _chief_card():
+    """State of the Chief for its card, or None while the Chief area is off (the card then says "not set up")."""
+    if not firm_chief.enabled():
+        return None
+    try:
+        p = engine.get_project(firm_chief.PROJECT)
+        return firm_chief.card(model=(p or {}).get("model") or None, alive=ORCH._alive(firm_chief.PROJECT) is not None)
+    except Exception:    # a database hiccup must not hide the org chart
+        return None
+
+
 def _firm_project_name(slug):
     try:
         p = engine.get_project(slug) if slug else None
@@ -1670,7 +1683,7 @@ def firm_view_get():
         return jsonify(error="Not allowed for this token."), 403
     services = firm_register.entries() if firm_switches.enabled("register") else []
     return jsonify(firm_view.build(ORCH.pool_snapshot(), services, role="member" if api_user else u.get("role"),
-                                   project_name=_firm_project_name,
+                                   project_name=_firm_project_name, chief=_chief_card(),
                                    can_control=not api_user and u.get("role") == "admin"))
 
 
@@ -2216,6 +2229,14 @@ API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm
 
 # ---- knowledge store (docs/knowledge-store.md): members read, admins write; no token profile reaches it yet ----
 knowledge_api.install(app, admin_required, current_user)
+
+# ---- Chief runtime (docs/chief-runtime.md): the chief token's positive list = reads of the company + its own routes ----
+API_ENDPOINTS["chief"] = API_ENDPOINTS["chief"] | set(chief_api.install(
+    app, admin_required, current_user, chief_api.make_executor(engine, db, queue_priority, lambda: orch),
+    alive_fn=lambda: ORCH._alive(firm_chief.PROJECT) is not None))
+API_ENDPOINTS["chief"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
+                           "firm_proposals_list"}
+API_WRITES["chief"] = API_WRITES["chief"] | set(chief_api.CHIEF_TOKEN_WRITES)
 
 
 @app.put("/api/firm/prices")

@@ -49,6 +49,9 @@ AREAS = (
     ("knowledge", "Knowledge",
      "Markdown files as the source with an automatic index, full-text search, links, revisions and washing on save"),
     ("security", "Sign-in security", "Guest role, passkeys and authenticator codes, fresh confirmation, CSRF, rate limits"),
+    ("chief", "Chief agent",
+     "A system project that wakes per event batch, resumes its session, is compacted nightly and acts by mode: "
+     "off, observer (proposals only) or leading (within a daily budget)"),
 )
 _KEYS = tuple(a[0] for a in AREAS)
 

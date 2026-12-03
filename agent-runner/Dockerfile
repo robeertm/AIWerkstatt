@@ -21,7 +21,10 @@ RUN set -eu; \
 
 WORKDIR /runner
 COPY . /runner
-RUN chmod +x /runner/entrypoint.sh
+RUN chmod +x /runner/entrypoint.sh \
+    && install -m 0755 /runner/aiw.py /usr/local/bin/aiw
+# `aiw` is the Chief's command line (docs/chief-runtime.md): standard library only, it reads its token from a 0600
+# file the orchestrator writes into a Chief run before it starts; other runs have no token and the command refuses.
 
 # Non-root: the run is contained by the container, not by host users.
 RUN useradd -m -u 10001 runner \

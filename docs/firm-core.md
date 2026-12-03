@@ -25,6 +25,7 @@
 | `AIWERKSTATT_FIRM_FLOW` | `on`, `off` | `on` | flow and capacity views ([firm-flow.md](firm-flow.md)) |
 | `AIWERKSTATT_FIRM_SECRETS` | `on`, `off` | `on` | secret washing of chat, live feed, knowledge and events; write-only credential mask ([secret-mask.md](secret-mask.md)) |
 | `AIWERKSTATT_FIRM_KNOWLEDGE` | `on`, `off` | `on` | knowledge store: markdown files as the source, index with search, links and revisions, file watcher job `firm-knowledge` ([knowledge-store.md](knowledge-store.md)) |
+| `AIWERKSTATT_FIRM_CHIEF` | `on`, `off` | `on` | Chief agent: system project that wakes per event batch, nightly compaction, modes off/observer/leading, job `chief` ([chief-runtime.md](chief-runtime.md)) |
 | `AIWERKSTATT_FIRM_SECURITY` | `on`, `off` | `on` | sign-in security: guest role, second factor, fresh confirmation, CSRF, rate limits ([sign-in-security.md](sign-in-security.md)) |
 | `AIWERKSTATT_FIRM_TICK` | seconds | `30` | pause between two rounds of the `firm` worker |
 | `AIWERKSTATT_BACKGROUND` | `on`, `off` | `on` | `off` = `import app` starts no background thread (for tests) |
@@ -99,7 +100,7 @@ Same image as `web`, own entry point, defined in `docker-compose.yml`:
 - jobs today: `firm-worker` (heartbeat in the register, every tick), `firm-events-retention` (every hour), `update-watch`
   (every minute, [update watch](update-watch.md)), `firm-book-deadlines` (every 15 minutes, [firm-book.md](firm-book.md)) and
   `firm-plans` (project plans, every minute, [firm-plans.md](firm-plans.md)) and `issue-watch` (every minute, each repo at
-  its poll period, [issue watch](issue-watch.md)). Each job
+  its poll period, [issue watch](issue-watch.md)) and `chief` (every tick, [chief-runtime.md](chief-runtime.md)). Each job
   is skipped while its area switch is off or its kill switch file exists; a failing job is reported as `error` with the
   first line of the message and never stops the worker;
 - SIGTERM stops it cleanly (`docker compose stop firm`).

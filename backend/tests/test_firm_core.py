@@ -34,7 +34,7 @@ OFF_ENV = {k: "" for k in ("AIWERKSTATT_FIRM", "AIWERKSTATT_FIRM_EVENTS", "AIWER
                            "AIWERKSTATT_FIRM_UPDATE_WATCH", "AIWERKSTATT_FIRM_TRAINS",
                            "AIWERKSTATT_FIRM_QUOTA", "AIWERKSTATT_FIRM_TIERS", "AIWERKSTATT_FIRM_PLANS", "AIWERKSTATT_FIRM_ISSUES",
                            "AIWERKSTATT_FIRM_NOTIFY", "AIWERKSTATT_FIRM_REPORTS", "AIWERKSTATT_FIRM_FLOW",
-                           "AIWERKSTATT_FIRM_SECRETS")}
+                           "AIWERKSTATT_FIRM_SECRETS", "AIWERKSTATT_FIRM_CHIEF")}
 
 
 class FreshStore(unittest.TestCase):
@@ -84,7 +84,7 @@ class Switches(unittest.TestCase):
             self.assertTrue(switches.enabled("events"))
             self.assertFalse(switches.enabled("audit"))
             f = {x["key"]: x for x in switches.features()}
-            self.assertEqual(set(f), {"events", "register", "audit", "security", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow", "secrets", "knowledge"})
+            self.assertEqual(set(f), {"events", "register", "audit", "security", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow", "secrets", "knowledge", "chief"})
             self.assertFalse(f["audit"]["enabled"])
             self.assertEqual(f["events"]["label_key"], "firm.feature.events")
             self.assertEqual(f["audit"]["env"], "AIWERKSTATT_FIRM_AUDIT")
@@ -415,17 +415,19 @@ class Worker(FreshStore):
         self.addCleanup(p.stop)
         self.assertEqual(w.tick(t), {"firm-worker": "ok", "firm-events-retention": "ok", "update-watch": "ok",
                                       "firm-book-deadlines": "ok", "issue-watch": "ok", "firm-plans": "ok", "firm-notify": "ok",
-                                      "firm-knowledge": "ok", "firm-night-report": "ok"})
+                                      "firm-knowledge": "ok", "firm-night-report": "ok", "chief": "ok"})
         names = {e["name"]: e for e in register.entries()}
         self.assertEqual(set(names), {"firm-worker", "firm-events-retention", "update-watch", "firm-book-deadlines", "firm-plans",
-                                      "firm-notify", "firm-night-report", "issue-watch", "firm-knowledge"})
+                                      "firm-notify", "firm-night-report", "issue-watch", "firm-knowledge", "chief"})
         self.assertEqual(names["update-watch"]["switch"], "update_watch")
         self.assertEqual(names["firm-events-retention"]["switch"], "events")
-        self.assertEqual([r["action"] for r in audit.recent()], ["worker.start"])
+        # the Chief job creates its editable rules document once (knowledge.save); everything else is the start
+        self.assertEqual([r["action"] for r in audit.recent() if r["action"] != "knowledge.save"], ["worker.start"])
         self.assertEqual([e["kind"] for e in events.since(0)], ["firm.worker.started"])
         # next tick: the hourly job is not due yet, the heartbeat job is
-        self.assertEqual(w.tick(t + 31), {"firm-worker": "ok", "firm-notify": "ok", "firm-knowledge": "ok"})   # the 15-minute job is not due either
-        self.assertEqual(len(audit.recent()), 1, "the start is recorded once")
+        self.assertEqual(w.tick(t + 31), {"firm-worker": "ok", "firm-notify": "ok", "firm-knowledge": "ok",
+                                          "chief": "ok"})   # the 15-minute job is not due either
+        self.assertEqual(len([r for r in audit.recent() if r["action"] == "worker.start"]), 1, "the start is recorded once")
 
     def test_retention_job_prunes(self):
         events.emit("old.event", now=time.time() - 40 * 86400)
@@ -475,7 +477,8 @@ class Worker(FreshStore):
         out, err = p.communicate(timeout=60)
         self.assertEqual(p.returncode, 0, err)
         self.assertIn("worker stopped", out)
-        self.assertEqual([r["action"] for r in reversed(audit.recent())], ["worker.start", "worker.stop"])
+        self.assertEqual([r["action"] for r in reversed(audit.recent()) if r["action"] != "knowledge.save"],
+                         ["worker.start", "worker.stop"])
         self.assertTrue(audit.verify()["ok"])
 
 
@@ -554,7 +557,7 @@ class Api(FreshStore):
         audit.append("admin", "demo.action")
         d = self.admin.get("/api/firm/register").get_json()
         self.assertEqual([s["name"] for s in d["services"]], ["demo-job"])
-        self.assertEqual({f["key"] for f in d["features"]}, {"events", "register", "audit", "security", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow", "secrets", "knowledge"})
+        self.assertEqual({f["key"] for f in d["features"]}, {"events", "register", "audit", "security", "book", "accounts", "update_watch", "trains", "quota", "tiers", "plans", "notify", "reports", "issues", "flow", "secrets", "knowledge", "chief"})
         d = self.admin.get("/api/firm/events?since=0").get_json()
         self.assertEqual([e["id"] for e in d["events"]], [a])
         self.assertEqual(d["next"], a)

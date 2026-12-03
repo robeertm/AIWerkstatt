@@ -63,6 +63,7 @@ Same image as `web`, its own entry point (`python -m firm.worker`). It runs the 
 does not live inside the web process. It shares only the `data` volume with `web` (SQLite in WAL mode, both
 processes wait for each other's short write locks), has no Docker access and no port. While `AIWERKSTATT_FIRM=off`
 (the default) it only refreshes a heartbeat file. See [firm-core.md](firm-core.md).
+Its job `chief` wakes the Chief agent (a hidden system project run by the orchestrator like any task, joined to its own network) per event batch; see [chief-runtime.md](chief-runtime.md).
 
 ### 5. Your live apps — siblings on host ports
 

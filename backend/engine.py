@@ -90,8 +90,11 @@ def create_project(name, emoji, descr, created_by, provider=None, model=None, ef
     return get_project(pid)
 
 
-def list_projects():
-    return [dict(r) for r in db.query_all("SELECT * FROM projects ORDER BY created_at DESC")]
+def list_projects(include_system=False):
+    """Projects for the gallery. System projects (an id starting with "_", e.g. the Chief's ``_chief``; a user slug
+    never starts with "_") are hidden unless ``include_system``."""
+    rows = [dict(r) for r in db.query_all("SELECT * FROM projects ORDER BY created_at DESC")]
+    return rows if include_system else [r for r in rows if not str(r["id"]).startswith("_")]
 
 
 def get_project(pid):
@@ -247,7 +250,9 @@ def create_thread(project, title, body, author, model=None, effort=None, origin=
                      (thread_id, store.now(), req_m, req_e, origin or None))
     task_id = cur.lastrowid
     _add_event(thread_id, task_id, "user", body.strip(), author)
-    _drop_descriptor(task_id, project, thread_id, "new", PREAMBLE + body.strip(),
+    # a system project (the Chief, id "_chief") brings its own first message; the web-app preamble is for builders
+    preamble = "" if str(project["id"]).startswith("_") else PREAMBLE
+    _drop_descriptor(task_id, project, thread_id, "new", preamble + body.strip(),
                      req_model=req_m, req_effort=req_e)
     return {"thread_id": thread_id}
 

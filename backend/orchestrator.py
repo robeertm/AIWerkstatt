@@ -36,6 +36,8 @@ import queue_priority
 import review_flow
 import review_jobs
 import context_pack
+import store
+from firm import chief as chief_runtime
 import db
 import engine
 import update_guard
@@ -131,6 +133,45 @@ DEFAULT_DOCKERFILE = (
 
 def _log(msg):
     print("[orchestrator] %s" % msg, flush=True)
+
+
+CHIEF_HOME = "/home/runner"                 # exists in the runner image (useradd -m)
+CHIEF_TOKEN_FILE = CHIEF_HOME + "/.aiw/token"
+# Claude Code tool list of a Chief run: the aiw command and reading, nothing that edits files (docs/chief-runtime.md)
+CHIEF_TOOLS = "Bash(aiw:*),Bash(aiw *),Read,Grep,Glob,TodoWrite,TaskCreate,TaskUpdate"
+
+
+def chief_network():
+    return os.environ.get("AIWERKSTATT_CHIEF_NETWORK", "aiwerkstatt-chief").strip() or "aiwerkstatt-chief"
+
+
+def chief_env():
+    return {"AIW_CHIEF": "1", "AIW_API": os.environ.get("AIWERKSTATT_CHIEF_API", "http://web:8095").strip(),
+            "AIW_TOKEN_FILE": CHIEF_TOKEN_FILE, "WK_ALLOWED": CHIEF_TOOLS}
+
+
+def chief_stopped():
+    try:
+        return chief_runtime.killed()
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def chief_token_archive(token):
+    """A tar with ``.aiw/`` (0700) and ``.aiw/token`` (0600), both owned by the runner user."""
+    import io
+    import tarfile
+    buf = io.BytesIO()
+    uid = int(APP_UID)
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        d = tarfile.TarInfo(".aiw")
+        d.type, d.mode, d.uid, d.gid, d.mtime = tarfile.DIRTYPE, 0o700, uid, uid, int(time.time())
+        tar.addfile(d)
+        data = (token + "\n").encode("ascii")
+        f = tarfile.TarInfo(".aiw/token")
+        f.size, f.mode, f.uid, f.gid, f.mtime = len(data), 0o600, uid, uid, int(time.time())
+        tar.addfile(f, io.BytesIO(data))
+    return buf.getvalue()
 
 
 def stall_guard_env(environ=None):
@@ -324,14 +365,15 @@ class Orchestrator:
         vault_path = self._ensure_vault(slug)
         first_text = d.get("text", "")
         role = d.get("role") or "build"
-        if d.get("kind") == "new" and role == "build":
+        system = slug == chief_runtime.PROJECT       # the Chief's seed is complete: no build block, vault or pack
+        if d.get("kind") == "new" and role == "build" and not system:
             # build/review split on (probe or on): a new builder task learns how to hand over (docs/review-runner.md)
             try:
                 first_text = review_flow.build_block(review_jobs.load_mode()) + first_text
             except Exception as e:   # a broken settings file must never block a run
                 _log("build block skipped for %s/%s: %r" % (slug, thread_id, e))
         reading_env: dict = {}
-        if vault_path and d.get("kind") == "new":
+        if vault_path and d.get("kind") == "new" and not system:
             title = d.get("title") or ""
             if not title:
                 try:
@@ -381,6 +423,8 @@ class Orchestrator:
             "WK_RESUME_SID": resume_sid,
         }
         env.update(reading_env)                      # opt-in reading proof (new runs only)
+        if slug == chief_runtime.PROJECT:
+            env.update(chief_env())                  # API address, token file path, the narrow tool list
         creds = self._creds_fn(provider) or {}       # e.g. {"ANTHROPIC_API_KEY": "..."}
         acct = None
         if self.account_fn:
@@ -404,20 +448,47 @@ class Orchestrator:
         extra = {}
         if run_nano_cpus():
             extra["nano_cpus"] = run_nano_cpus()
-        container = self._client.containers.run(
-            config.AGENT_RUNNER_IMAGE,
-            detach=True, name=name, environment=env, volumes=volumes, **extra,
-            user="%s:%s" % (APP_UID, APP_UID),
-            cap_drop=["ALL"], security_opt=["no-new-privileges"],
-            pids_limit=PIDS_LIMIT, mem_limit=MEM_LIMIT,
-            network_mode="bridge",   # needs internet for the provider API + git/npm
-        )
+        common = dict(environment=env, volumes=volumes, **extra,
+                      user="%s:%s" % (APP_UID, APP_UID),
+                      cap_drop=["ALL"], security_opt=["no-new-privileges"],
+                      pids_limit=PIDS_LIMIT, mem_limit=MEM_LIMIT)
+        if slug == chief_runtime.PROJECT:
+            container = self._launch_chief(name, env, common)
+        else:
+            container = self._client.containers.run(
+                config.AGENT_RUNNER_IMAGE, detach=True, name=name,
+                network_mode="bridge",   # needs internet for the provider API + git/npm
+                **common)
         with self._lock:
             self._running[slug] = {"container": container, "thread_id": thread_id,
                                    "task_id": d.get("id"), "model": d.get("model") or "", "role": role,
                                    "account": str(acct["id"]) if acct else None}
         threading.Thread(target=self._monitor, args=(slug, container),
                          daemon=True, name="run-%s" % slug).start()
+
+    def _launch_chief(self, name, env, common):
+        """A Chief wake (docs/chief-runtime.md): a fresh ``chief`` token on every run, written as a 0600 file into the
+        container before it starts (Docker archive upload: never in argv, never in the environment, never on a shared
+        volume); the run joins the Chief network, which reaches the web app but not the Docker proxy."""
+        token = store.api_token_create(chief_runtime.TOKEN_NAME, "chief")
+        net = chief_network()
+        try:
+            self._client.networks.get(net)
+        except Exception:   # noqa: BLE001 - no Chief network (source checkout): the run cannot reach the API
+            _log("chief network %s not found - the Chief run uses the default bridge and cannot call the API" % net)
+            net = "bridge"
+        container = self._client.containers.create(config.AGENT_RUNNER_IMAGE, detach=True, name=name,
+                                                   network=net, **common)
+        try:
+            container.put_archive(CHIEF_HOME, chief_token_archive(token))
+            container.start()
+        except Exception:
+            try:
+                container.remove(force=True)
+            except Exception:   # noqa: BLE001
+                pass
+            raise
+        return container
 
     def _monitor(self, slug, container):
         """Wait for the run to finish, then clean up. The engine ingests the
@@ -748,6 +819,9 @@ class Orchestrator:
         kind = d.get("kind", "new")
         thread_id = int(d["thread_id"])
         alive = self._alive(slug)
+        if slug == chief_runtime.PROJECT and not alive and kind in ("new", "followup") and chief_stopped():
+            self._requeue(d)                  # kill switch OFF-chief: no Chief run starts; the order waits, never lost
+            return "requeued_pool"
         if kind in ("followup", "compact", "stop"):
             if alive and alive["thread_id"] == thread_id:
                 self._drop_inbox(thread_id, {"kind": kind, "id": d.get("id"),

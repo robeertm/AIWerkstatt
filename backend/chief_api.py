@@ -1,0 +1,285 @@
+"""Web wiring of the Chief runtime (company entry C1, docs/chief-runtime.md). The logic lives in ``firm.chief``.
+
+``install(app, admin_required, current_user, orch_ref)`` adds the routes and hands the executor to ``firm.chief``.
+Every route answers 404 while ``AIWERKSTATT_FIRM`` or ``AIWERKSTATT_FIRM_CHIEF`` is off.
+
+Two kinds of callers:
+
+* the **Chief token** (profile ``chief``, delivered as a file into the Chief's run): status, act, propose, ask, read
+  knowledge, propose decisions and requests. These routes refuse signed-in people (403): people act directly.
+  With the kill switch ``OFF-chief`` every write answers 503.
+* **signed-in admins**: read the Chief (status, proposals, questions), switch the mode (fresh confirmation
+  ``chief.mode``), decide proposals, answer questions, write a message to the Chief.
+
+What the Chief can never reach is not listed here at all: release, publish, plan approval, settings, users, providers,
+secrets, update. ``CHIEF_TOKEN_ROUTES`` is the complete positive list the token profile adds to ``app.API_ENDPOINTS``.
+"""
+from functools import wraps
+
+from flask import jsonify, request
+
+from firm import book as firm_book, chief, switches
+
+# routes of this module the Chief token may call (the profile adds the read routes of other modules in app.py)
+CHIEF_TOKEN_READS = ("chief_status", "chief_knowledge_search", "chief_knowledge_show")
+CHIEF_TOKEN_WRITES = ("chief_act", "chief_propose", "chief_ask", "chief_book_propose")
+CHIEF_TOKEN_ROUTES = CHIEF_TOKEN_READS + CHIEF_TOKEN_WRITES
+ADMIN_READS = ("chief_get",)
+ADMIN_WRITES = ("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message")
+
+
+def _gate(fn):
+    @wraps(fn)
+    def wrap(*a, **k):
+        if not chief.enabled():
+            return jsonify(error="Not found."), 404
+        return fn(*a, **k)
+    return wrap
+
+
+def _call(fn):
+    try:
+        return fn()
+    except chief.Stopped as e:
+        return jsonify(error=str(e), stopped=True), 503
+    except (chief.Invalid, chief.Refused, chief.Conflict, chief.NotFound) as e:
+        return jsonify(error=str(e)), e.status
+    except firm_book.Invalid as e:
+        return jsonify(error=str(e)), 400
+    except firm_book.Conflict as e:
+        return jsonify(error=str(e)), 409
+
+
+def _body():
+    d = request.get_json(silent=True)
+    return d if isinstance(d, dict) else None
+
+
+def make_executor(engine, db, queue_priority, orch_ref):
+    """The one place that really files a task, a follow-up or a priority change for the Chief (direct in leading mode,
+    or after a person approved the proposal). ``by`` is ``chief:<token>`` or the approving admin."""
+    def execute(action, payload, by):
+        if action == "task":
+            p = engine.get_project(payload["project"])
+            if not p or str(p["id"]).startswith("_"):
+                raise chief.Invalid("no project %s" % payload["project"])
+            res = engine.create_thread(p, payload["title"], payload["text"], chief.AUTHOR, model=payload.get("model"),
+                                       effort=payload.get("effort"), origin=chief.ORIGIN, profile=engine.COORDINATOR)
+            return {"thread": int(res["thread_id"]), "project": p["id"]}
+        if action == "followup":
+            th = db.query_one("SELECT project_id FROM threads WHERE id=?", (payload["thread"],))
+            if not th or str(th["project_id"]).startswith("_"):
+                raise chief.Invalid("no task %s" % payload["thread"])
+            task = engine.create_comment(engine.get_project(th["project_id"]), payload["thread"], payload["text"],
+                                         chief.AUTHOR, origin=chief.ORIGIN)
+            return {"thread": payload["thread"], "task": task}
+        if action == "priority":
+            o = orch_ref()
+            try:
+                res = queue_priority.change(o.PRIORITY_FILE, o.TASK_QUEUE, payload["thread"], payload["action"],
+                                            str(by), position=payload.get("position"))
+            except ValueError as e:
+                raise chief.Invalid(str(e))
+            except LookupError as e:
+                raise chief.Conflict(str(e))
+            return {"thread": payload["thread"], "action": payload["action"], "after": res.get("after")}
+        raise chief.Invalid("unknown action")
+    return execute
+
+
+def install(app, admin_required, current_user, executor, alive_fn=None, model_fn=None):
+    chief.set_executor(executor)
+
+    def token_only(fn):
+        """The Chief token only; people act directly and get 403 here."""
+        @wraps(fn)
+        def wrap(*a, **k):
+            u = current_user()
+            if not u:
+                return jsonify(error="Please sign in.", need_login=True), 401
+            if not (u.get("api") and u.get("profile") == "chief"):
+                return jsonify(error="Only the Chief token calls this; people act directly."), 403
+            return fn(*a, **k)
+        return wrap
+
+    def chief_or_admin(fn):
+        @wraps(fn)
+        def wrap(*a, **k):
+            u = current_user()
+            if not u:
+                return jsonify(error="Please sign in.", need_login=True), 401
+            if not ((u.get("api") and u.get("profile") == "chief") or (not u.get("api") and u.get("role") == "admin")):
+                return jsonify(error="Admins only."), 403
+            return fn(*a, **k)
+        return wrap
+
+    def admin_session(fn):
+        @wraps(fn)
+        def wrap(*a, **k):
+            u = current_user()
+            if u and u.get("api"):
+                return jsonify(error="Admins only."), 403
+            return fn(*a, **k)
+        return admin_required(wrap)
+
+    def by():
+        u = current_user()
+        return ("chief:%s" % u["service"]) if u.get("api") else u["name"]
+
+    def live():
+        return bool(alive_fn and alive_fn())
+
+    # ---- the Chief token (and admins for the status)
+    @app.get("/api/firm/chief/status")
+    @_gate
+    @chief_or_admin
+    def chief_status():
+        return jsonify(chief.status(alive=live()))
+
+    @app.post("/api/firm/chief/act")
+    @_gate
+    @token_only
+    def chief_act():
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+
+        def go():
+            r = chief.act(d.get("action"), d.get("payload"), by(), reason=str(d.get("reason") or "")[:300])
+            resp = jsonify(r)
+            resp.status_code = 201 if "done" in r else 202
+            return resp
+        return _call(go)
+
+    @app.post("/api/firm/chief/propose")
+    @_gate
+    @token_only
+    def chief_propose():
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+
+        def go():
+            resp = jsonify(proposal=chief.propose(d.get("action"), d.get("payload"), by(),
+                                                  reason=str(d.get("reason") or "")[:300]))
+            resp.status_code = 202
+            return resp
+        return _call(go)
+
+    @app.post("/api/firm/chief/ask")
+    @_gate
+    @token_only
+    def chief_ask():
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+        opts = d.get("options") or []
+        if not isinstance(opts, list):
+            return jsonify(error="options must be a list."), 400
+
+        def go():
+            resp = jsonify(question=chief.ask(d.get("text"), opts, by()))
+            resp.status_code = 201
+            return resp
+        return _call(go)
+
+    @app.post("/api/firm/chief/book")
+    @_gate
+    @token_only
+    def chief_book_propose():
+        """A decision or a request: always a proposal in the book, in every mode (an admin decides there)."""
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+        if not switches.enabled("book"):
+            return jsonify(error="The decision register is switched off."), 404
+        if d.get("kind") not in ("decision", "request"):
+            return jsonify(error="kind must be decision or request."), 400
+
+        def go():
+            chief.check_live()
+            resp = jsonify(proposal=firm_book.propose(d["kind"], d.get("payload"), by()))
+            resp.status_code = 202
+            return resp
+        return _call(go)
+
+    @app.get("/api/firm/chief/knowledge/search")
+    @_gate
+    @token_only
+    def chief_knowledge_search():
+        from firm import knowledge as kn      # noqa: PLC0415
+        if not kn.enabled():
+            return jsonify(error="The knowledge store is switched off."), 404
+        try:
+            limit = max(1, min(int(request.args.get("limit", 10)), 50))
+        except ValueError:
+            limit = 10
+        try:
+            return jsonify(results=kn.search(request.args.get("q", ""), (request.args.get("kind") or None), limit))
+        except kn.Invalid as e:
+            return jsonify(error=str(e)), 400
+
+    @app.get("/api/firm/chief/knowledge/doc")
+    @_gate
+    @token_only
+    def chief_knowledge_show():
+        from firm import knowledge as kn      # noqa: PLC0415
+        if not kn.enabled():
+            return jsonify(error="The knowledge store is switched off."), 404
+        try:
+            d = kn.get(request.args.get("path", ""))
+        except (kn.Invalid, kn.NotFound) as e:
+            return jsonify(error=str(e)), e.status
+        return jsonify({k: d.get(k) for k in ("path", "kind", "title", "rev", "content", "links", "backlinks")})
+
+    # ---- signed-in admins
+    @app.get("/api/firm/chief")
+    @_gate
+    @admin_session
+    def chief_get():
+        return jsonify(status=chief.status(alive=live()), proposals=chief.list_proposals("pending", 50),
+                       questions=chief.list_questions("open", 50), modes=list(chief.MODES), actions=list(chief.ACTIONS),
+                       never=list(chief.NEVER))
+
+    @app.put("/api/firm/chief/mode")
+    @_gate
+    @admin_session
+    def chief_mode_set():
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+        return _call(lambda: jsonify(chief.set_mode(d.get("mode"), by())))
+
+    @app.post("/api/firm/chief/proposals/<int:pid>/decide")
+    @_gate
+    @admin_session
+    def chief_proposal_decide(pid):
+        d = _body()
+        if d is None or not isinstance(d.get("approve"), bool):
+            return jsonify(error="Send {\"approve\": true} or {\"approve\": false}."), 400
+        return _call(lambda: jsonify(proposal=chief.decide(pid, d["approve"], by())))
+
+    @app.post("/api/firm/chief/questions/<int:qid>/answer")
+    @_gate
+    @admin_session
+    def chief_question_answer(qid):
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+        return _call(lambda: jsonify(question=chief.answer(qid, d.get("answer"), by())))
+
+    @app.post("/api/firm/chief/message")
+    @_gate
+    @admin_session
+    def chief_message():
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+
+        def go():
+            resp = jsonify(chief.message(d.get("text"), by()))
+            resp.status_code = 202
+            return resp
+        return _call(go)
+
+    return CHIEF_TOKEN_ROUTES

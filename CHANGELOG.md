@@ -31,6 +31,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## 0.64.0 — 2026-12-03
 
 ### Added
+- **Chief runtime (company, behind `AIWERKSTATT_FIRM`).** The Chief is a hidden system project with one thread and no
+  permanent process: the company worker collects events with its own cursor, bundles them (2 minutes quiet, at most
+  10 minutes, at once for a person; a busy thread or a braked account holds the batch) and files ONE follow-up per
+  batch, exactly once, into the Chief's resumed session. Each night the session is replaced by a fresh one seeded with
+  the rules, mode and limits, the newest handover, the index and what is open. Modes `off`, `observer` (default, every
+  write is a proposal) and `leading` (direct within a daily budget, `AIWERKSTATT_CHIEF_DAILY_ACTIONS`, then proposals);
+  only an admin switches, with a fresh confirmation. Release, publish, plan approval, settings, users, providers,
+  secrets and updates are never possible. Proposals, questions and messages, a rules document `notes/chief-rules.md`
+  (safe defaults, never overwritten), and the kill switch `OFF-chief`. A run gets a fresh `chief` token as a 0600 file
+  (never argv, environment or a shared volume) and a network that reaches the app but not the Docker proxy; the new
+  `aiw` command is its only way to act. New area switch `AIWERKSTATT_FIRM_CHIEF`, routes `/api/firm/chief…`, the
+  company-view card shows mode, model, last wake and open items. See `docs/chief-runtime.md`.
 - **Connect a Claude subscription in one click, no terminal.** ⚙️ Providers → *Connect my Claude subscription* opens three
   illustrated steps: open Claude's own sign-in page, paste the code it shows, done. AIWerkstatt starts the unmodified CLI
   (`claude setup-token`) in a short-lived, unprivileged agent-runner container, shows the link the CLI prints and types the
