@@ -1,3 +1,4 @@
+import type { Credential } from './signin'
 export type Role = 'admin' | 'member' | 'guest'
 export type User = { name: string; role: Role; emoji: string; must_change?: boolean | number; second_factor?: boolean }
 // `label_key` names the catalog entry (`firm.feature.<key>`) with the area's title.
@@ -75,6 +76,8 @@ export type Provider = {
   id: string; label: string; models: ProviderModel[]; default_model: string
   efforts: string[]; auth_modes: string[]; key_help_url: string; key_help: string
   connected: boolean; available: boolean
+  credential?: Credential | null        // what is stored (never the value): kind, ends at, last test
+  signin?: boolean                      // the guided subscription sign-in can run on this installation
 }
 
 export type Project = {

@@ -206,13 +206,17 @@ After that, every update is one click.
 
 ## 🔌 Connect your AI provider
 
-On first run AIWerkstatt asks you to connect at least one provider. Your key is stored
-**encrypted in the app’s private volume** — never in the repo, never sent anywhere but the
-provider you chose. Pick per project which provider and model to use.
+On first run AIWerkstatt asks you to connect at least one provider. Your key is stored in
+the app’s **private data volume** — never in the repo, never in a log, never sent anywhere but
+the provider you chose. Pick per project which provider and model to use.
+
+**Claude subscription in one click:** ⚙️ Providers → *Connect my Claude subscription* → sign in
+on Claude’s own page → paste the code it shows → done. No terminal, no extra cost; the card shows
+the end date and reminds you two weeks before. Details: [docs/providers.md](docs/providers.md#subscription-sign-in-one-click-no-terminal).
 
 | Provider | How to connect | Get a key |
 |---|---|---|
-| **Anthropic Claude** | API key *or* a Claude subscription (`claude setup-token`) | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| **Anthropic Claude** | Claude subscription with the guided sign-in *or* an API key | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | **OpenAI** | API key *or* ChatGPT sign-in | [platform.openai.com](https://platform.openai.com/api-keys) |
 | **Google Gemini** | API key *or* Google sign-in | [aistudio.google.com](https://aistudio.google.com/apikey) |
 

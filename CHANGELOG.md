@@ -6,8 +6,29 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Connect a Claude subscription in one click, no terminal.** ⚙️ Providers → *Connect my Claude subscription* opens three
+  illustrated steps: open Claude's own sign-in page, paste the code it shows, done. AIWerkstatt starts the unmodified CLI
+  (`claude setup-token`) in a short-lived, unprivileged agent-runner container, shows the link the CLI prints and types the
+  pasted code into it; it never builds a sign-in link and never sees a password. The token comes back one-time-pad
+  encrypted, is stored like every other provider credential and never reaches the browser, a log or the live feed. A
+  sign-in belongs to the admin who started it; one at a time. Without Docker access the dialog shows the same steps for
+  any computer with the CLI. New `agent-runner/signin.py`, `backend/provider_signin.py`, routes
+  `/api/providers/<id>/signin…`, `/check`, `/probe` (admins only).
+- **Says what you pasted.** Subscription code, API key (costs extra per use, needs an explicit yes), renewal code, browser
+  cookie, sign-in code or a key of another provider, each in one plain sentence; `export NAME=…`, quotes and line breaks
+  are forgiven. Each provider keeps exactly one credential, so a forgotten API key is no longer billed instead of the
+  subscription.
+- **Test call, end date and reminder.** After connecting, one tiny request through the CLI (API keys: the provider's free
+  model list) tells in plain words whether it works, the plan limit is reached, the sign-in ended, the code is wrong or
+  the account may not use the CLI. The card shows the end date (one year after the sign-in); two weeks before, admins
+  get a banner with a one-click *Renew*. English and German. See `docs/providers.md`.
+
 ### Fixed
 - The company view texts for the background service `firm-knowledge` (name and purpose in English and German) were missing, so the frontend test that pins every announced service failed in CI; they are added.
+- The docs said provider keys are stored encrypted; they are stored in the app's private data volume. The wording now
+  says so.
+
 
 ## 0.63.0 — 2026-12-03
 

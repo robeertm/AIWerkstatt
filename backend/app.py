@@ -24,6 +24,7 @@ import db
 import store
 import engine
 import providers
+import provider_signin
 import publish
 import review
 import service_token
@@ -358,7 +359,7 @@ def admin_required(fn):
 # ---------- provider credentials ----------
 
 def provider_creds(provider_id):
-    """Env vars to hand a run, from the encrypted store. Never persisted elsewhere."""
+    """Env vars to hand a run, from the private secret store. Never persisted elsewhere."""
     spec = providers.get_spec(provider_id)
     if not spec:
         return {}
@@ -523,6 +524,8 @@ def providers_list():
         # `available` = offer this as a choice. The demo retires once a real
         # provider is connected; it returns when no credential is left.
         d["available"] = (not real) if not s.auth_modes else d["connected"]
+        d["credential"] = provider_signin.view(s.id) if s.auth_modes else None
+        d["signin"] = s.id == "claude" and SIGNIN.available()
         out.append(d)
     return jsonify(providers=out)
 
@@ -535,24 +538,121 @@ def providers_connect(pid):
         return jsonify(error="Unknown provider."), 404
     d = request.get_json(force=True) or {}
     mode = d.get("mode", "api_key")
-    value = (d.get("value") or "").strip()
-    if len(value) < 20:
-        return jsonify(error="That doesn't look like a valid key/token."), 400
-    if mode == "oauth":
-        store.set_secret("provider:%s:oauth" % pid, value)
-    else:
-        if not spec.validate_key(value):
-            return jsonify(error="That key doesn't match the expected format."), 400
-        store.set_secret("provider:%s:key" % pid, value)
-    return jsonify(ok=True, connected=True)
+    value = provider_signin.clean(d.get("value"))
+    found = provider_signin.classify(pid, value)
+    # The format decides the slot; "mode" only says what the person meant. An API key pasted as a subscription
+    # token costs extra per use, so it needs an explicit yes ("accept_api_key").
+    if not found["use"]:
+        return jsonify(error="That doesn't look like a valid key or token.", kind=found["kind"]), 400
+    if found["use"] == "api_key" and mode == "oauth" and not d.get("accept_api_key"):
+        return jsonify(error="That is an API key, not a subscription token. API keys are billed per use.",
+                       kind="api_key", need_accept=True), 400
+    if found["use"] == "api_key" and not spec.validate_key(value):
+        return jsonify(error="That key doesn't match the expected format.", kind=found["kind"]), 400
+    provider_signin.save(pid, value, by=current_user()["name"], source="paste")
+    PROBES.start(pid)
+    return jsonify(ok=True, connected=True, credential=provider_signin.view(pid))
 
 
 @app.delete("/api/providers/<pid>/credentials")
 @admin_required
 def providers_disconnect(pid):
-    store.delete_secret("provider:%s:key" % pid)
-    store.delete_secret("provider:%s:oauth" % pid)
+    provider_signin.forget(pid)
     return jsonify(ok=True)
+
+
+# ---------- guided subscription sign-in + format check + test call (docs/providers.md) ----------
+
+def _signin_launcher():
+    """Where the sign-in helper runs: a fresh agent-runner container, or a child process in development/tests."""
+    if os.environ.get("AIWERKSTATT_SIGNIN_LOCAL") == "1":
+        return provider_signin.LocalLauncher()
+    o = globals().get("ORCH")
+    if o is None or getattr(o, "_client", None) is None:
+        return None
+    return provider_signin.DockerLauncher(o._client, config.AGENT_RUNNER_IMAGE, orch.VOL_EVENTS,
+                                          orch.EVENTS_BIND, orch.APP_UID)
+
+
+def _signin_dir():
+    if os.environ.get("AIWERKSTATT_SIGNIN_DIR"):
+        return os.environ["AIWERKSTATT_SIGNIN_DIR"]
+    if os.environ.get("AIWERKSTATT_SIGNIN_LOCAL") == "1":
+        return os.path.join(config.DATA, "signin")
+    return os.path.join(orch.EVENTS_BIND, "signin")
+
+
+def _signin_token(user, pid, token, source):
+    provider_signin.save(pid, token, by=user, source=source)
+    PROBES.start(pid)
+
+
+SIGNIN = provider_signin.Flows(_signin_launcher, _signin_dir(), _signin_token)
+PROBES = provider_signin.Probes(_signin_launcher, _signin_dir())
+
+
+def _signin_error(e):
+    return jsonify(error=e.code, code=e.code), e.status
+
+
+@app.post("/api/providers/<pid>/check")
+@admin_required
+def providers_check(pid):
+    """Format check while typing: what was pasted, nothing is stored and nothing is sent anywhere."""
+    if not providers.get_spec(pid):
+        return jsonify(error="Unknown provider."), 404
+    d = request.get_json(silent=True) or {}
+    return jsonify(provider_signin.classify(pid, d.get("value")))
+
+
+@app.post("/api/providers/<pid>/signin")
+@admin_required
+def providers_signin_start(pid):
+    try:
+        return jsonify(SIGNIN.start(current_user()["name"], pid))
+    except provider_signin.SigninError as e:
+        return _signin_error(e)
+
+
+@app.get("/api/providers/<pid>/signin/<sid>")
+@admin_required
+def providers_signin_get(pid, sid):
+    try:
+        out = SIGNIN.get(sid, current_user()["name"])
+    except provider_signin.SigninError as e:
+        return _signin_error(e)
+    if out["state"] == "connected":
+        out["credential"] = provider_signin.view(pid)
+    return jsonify(out)
+
+
+@app.post("/api/providers/<pid>/signin/<sid>/code")
+@admin_required
+def providers_signin_code(pid, sid):
+    d = request.get_json(silent=True) or {}
+    try:
+        return jsonify(SIGNIN.submit_code(sid, current_user()["name"], d.get("code")))
+    except provider_signin.SigninError as e:
+        return _signin_error(e)
+
+
+@app.delete("/api/providers/<pid>/signin/<sid>")
+@admin_required
+def providers_signin_cancel(pid, sid):
+    try:
+        return jsonify(SIGNIN.cancel(sid, current_user()["name"]))
+    except provider_signin.SigninError as e:
+        return _signin_error(e)
+
+
+@app.post("/api/providers/<pid>/probe")
+@admin_required
+def providers_probe(pid):
+    try:
+        state = PROBES.start(pid)
+    except provider_signin.SigninError as e:
+        return _signin_error(e)
+    return jsonify(state=state, credential=provider_signin.view(pid))
 
 
 # ---------- projects ----------
@@ -3103,6 +3203,7 @@ def _start_background():
         _log_loop_error("update guard startup", e)
     if not background_enabled():
         return
+    SIGNIN.reset_leftovers()   # sign-in folders of an earlier process: their one-time keys are gone
     threading.Thread(target=ORCH.run_loop, daemon=True, name="orchestrator").start()
     threading.Thread(target=_ingest_loop, daemon=True, name="ingest").start()
     threading.Thread(target=_quota_loop, daemon=True, name="quota-controller").start()

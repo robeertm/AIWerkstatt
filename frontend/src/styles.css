@@ -885,3 +885,57 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .isbooklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; }
 .isbooklist li { display: flex; flex-wrap: wrap; gap: .2rem .8rem; overflow-wrap: anywhere; }
 .isrepos .isactions { margin-top: auto; }
+
+/* ---------- guided subscription sign-in (dialogs/SubscriptionSignin.tsx) ---------- */
+.si-big { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px;
+  font-size: 1rem; font-weight: 600; text-decoration: none; text-align: center; }
+.si-note, .si-text { font-size: .85rem; line-height: 1.4; }
+.si-hint { font-size: .85rem; line-height: 1.4; }
+.si-accept { gap: .5rem; font-size: .85rem; align-items: flex-start; cursor: pointer; min-height: 44px; }
+.si-accept input { width: 20px; height: 20px; margin-top: .1rem; flex: none; }
+.si-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.si-step { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem .7rem; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface); }
+.si-step.active { border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.si-step:not(.active) { opacity: .72; }
+.si-step.done { opacity: .9; }
+.si-body { flex: 1; min-width: 0; }
+.si-title { display: flex; align-items: center; gap: .5rem; font-weight: 600; min-height: 26px; }
+.si-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none;
+  border-radius: 50%; font-size: .8rem; background: var(--surface-2); border: 1px solid var(--border); }
+.si-step.active .si-num { background: var(--accent); border-color: transparent; color: #fff; }
+.si-step.done .si-num { background: var(--good); border-color: transparent; color: #fff; }
+.si-pic { width: 64px; height: 48px; flex: none; }
+.si-pic .si-frame { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1.5; }
+.si-pic .si-bar { fill: color-mix(in srgb, var(--muted) 25%, transparent); }
+.si-pic .si-dot { fill: var(--muted); }
+.si-pic .si-line { fill: color-mix(in srgb, var(--muted) 55%, transparent); }
+.si-pic .si-btn { fill: var(--accent); }
+.si-pic .si-arrow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.si-pic .si-target { stroke: var(--accent); stroke-dasharray: 3 2; }
+.si-pic .si-okring { stroke: var(--good); }
+.si-pic .si-check { fill: none; stroke: var(--good); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.si-pic-active .si-btn, .si-pic-active .si-arrow, .si-pic-active .si-check { animation: si-pulse 1.6s ease-in-out infinite; }
+.si-step.done .si-pic { opacity: .6; }
+@keyframes si-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .si-pic-active * { animation: none !important; } }
+.si-error details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.si-error { padding: .6rem .7rem; border-radius: 12px; color: var(--ink-bad, var(--bad));
+  background: color-mix(in srgb, var(--bad) 12%, transparent); font-size: .9rem; line-height: 1.4; }
+.si-detail, .si-cmd { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-size: .8rem;
+  background: var(--tint-3, var(--surface-2)); padding: .15rem .4rem; border-radius: 6px; }
+.si-cmd { font-size: .95rem; padding: .35rem .6rem; user-select: all; }
+.si-manual { padding-left: 1.2rem; margin: 0; font-size: .9rem; line-height: 1.4; }
+.si-more summary { cursor: pointer; font-size: .88rem; min-height: 44px; display: flex; align-items: center; gap: .45rem;
+  color: var(--muted); list-style: none; }
+.si-more summary::-webkit-details-marker { display: none; }
+.si-more summary::before { content: "▸"; display: inline-block; transition: transform .15s; }
+.si-more[open] summary::before { transform: rotate(90deg); }
+.si-status { font-size: .9rem; line-height: 1.4; }
+.spin { display: inline-block; width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); border-top-color: var(--accent);
+  animation: si-spin .9s linear infinite; }
+@keyframes si-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+@media (max-width: 560px) { .si-pic { width: 48px; height: 36px; } .si-step { gap: .55rem; padding: .55rem; } }

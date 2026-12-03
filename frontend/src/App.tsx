@@ -24,7 +24,7 @@ import { ReleasesView } from './views/Releases'
 import { FirmCapacityView } from './views/FirmCapacity'
 import { Plans } from './views/Plans'
 import { flowTabFromSub } from './flow'
-import { ProvidersModal } from './dialogs/ProvidersModal'
+import { ProvidersModal, RenewBanner } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
 import { AdminUsersModal, ChangePin } from './dialogs/Account'
 import { SecurityModal } from './dialogs/Security'
@@ -41,6 +41,8 @@ export default function App() {
   useLang()      // re-render the whole tree when the language changes
   const [me, setMe] = useState<Me | null>(null)
   const [showProviders, setShowProviders] = useState(false)
+  const [renewProvider, setRenewProvider] = useState<string | undefined>(undefined)
+  const [providersSeen, setProvidersSeen] = useState(0)   // re-reads the renewal banner after the dialog closes
   const [showUsage, setShowUsage] = useState(false)
   const [showUsers, setShowUsers] = useState(false)
   const [showAccount, setShowAccount] = useState(false)
@@ -122,6 +124,7 @@ export default function App() {
           onAccount={() => setShowAccount(true)} onHelp={() => setShowHelp(true)} onSignOut={() => api.logout().then(refreshMe)} />
       </div>
       {isAdmin && <UpdateBanner firm={firm} />}
+      {isAdmin && <RenewBanner key={providersSeen} onRenew={(id) => { setRenewProvider(id); setShowProviders(true) }} />}
       {sec && enrollDue(sec) && (
         <div className="banner warn" role="alert">
           <span>🔐</span>
@@ -139,7 +142,8 @@ export default function App() {
           <BottomNav route={route} admin={isAdmin} />
         </div>
       ) : view}
-      {showProviders && !guest && <ProvidersModal onClose={() => setShowProviders(false)} isAdmin={isAdmin} />}
+      {showProviders && !guest && <ProvidersModal renew={renewProvider} isAdmin={isAdmin}
+        onClose={() => { setShowProviders(false); setRenewProvider(undefined); setProvidersSeen((n) => n + 1) }} />}
       {showUsage && <UsageModal onClose={() => setShowUsage(false)} />}
       {showUsers && isAdmin && <AdminUsersModal meName={user.name} security={!!sec} onClose={() => setShowUsers(false)} />}
       {showAccount && <ChangePin forced={false} onDone={() => { setShowAccount(false); refreshMe() }} onClose={() => setShowAccount(false)}

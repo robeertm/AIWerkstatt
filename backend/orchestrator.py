@@ -147,7 +147,7 @@ def stall_guard_env(environ=None):
 class Orchestrator:
     def __init__(self, provider_creds_fn):
         """provider_creds_fn(provider) -> dict of env vars (the API key / token),
-        looked up from the encrypted store at launch time (never persisted here)."""
+        looked up from the private secret store at launch time (never persisted here)."""
         self._creds_fn = provider_creds_fn
         # Optional (company core, docs/provider-accounts.md): account_fn(slug, provider) -> None or
         # {"id": account id, "env": full credential env of that account, or None = keep the provider-wide one}.
