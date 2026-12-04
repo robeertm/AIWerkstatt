@@ -28,9 +28,10 @@ EXPECTED = {
     # writes: plan drafts (validate is a check), and its own routes (proposals in observer mode)
     "firm_plans_validate", "firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose",
     "chief_handover", "chief_issue_draft",
+    "chief_reply", "chief_say",   # chat with the Chief (docs/chief-chat.md)
 }
 EXPECTED_WRITES = {"firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
-                   "chief_issue_draft"}
+                   "chief_issue_draft", "chief_reply", "chief_say"}
 # a sample of what the Chief may never reach (release, publish, plan approval, settings, users, providers, secrets,
 # update, its own mode, deciding its own proposals, the plain task routes)
 NEVER_CALLS = (
