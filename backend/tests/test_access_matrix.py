@@ -34,13 +34,18 @@ CHIEF_READS = {"firm_register_list", "firm_events_list", "firm_plans_list", "fir
                "firm_issues_get", "firm_issue_case_get"}
 CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400,   # an empty body: checked / refused, nothing stored
                 "chief_act": 400, "chief_propose": 400, "chief_ask": 400, "chief_book_propose": 400,
-                "chief_handover": 400, "chief_issue_draft": 400}
+                "chief_handover": 400, "chief_issue_draft": 400,
+                # chat with the Chief (docs/chief-chat.md): its reply and its note; an empty body is refused
+                "chief_reply": 400, "chief_say": 400}
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
 MEMBER_READS = {"firm_view_get", "firm_related_get", "firm_flow_get", "firm_capacity_get",
                 "firm_knowledge_list", "firm_knowledge_search", "firm_knowledge_get", "firm_knowledge_revisions",
-                "firm_knowledge_export", "firm_knowledge_index"}
+                "firm_knowledge_export", "firm_knowledge_index", "chat_get"}
+# Chat with the Chief: members read, mark read and write (while the setting is on); an empty body or a missing object is
+# refused for a reason of its own, never as "forbidden". Guests have no chat at all.
+MEMBER_CHAT_OTHER = {"chat_attachment": 404, "chat_read": 400, "chat_post": 400, "chat_question_answer": 404}
 # Reads that name their object in the query (?path=): without it the route is reached and answers 400, still no 401/403
 QUERY_READS = {"firm_knowledge_get", "firm_knowledge_revisions", "chief_knowledge_show"}
 # Reads of one object by id: with the placeholder id of this test the object does not exist, so access granted = 404.
@@ -118,6 +123,8 @@ class Matrix(FreshStore):
             code = self.call("member", method, url).status_code
             if method == "GET" and ep in MEMBER_READS:
                 self.assertEqual(code, 400 if ep in QUERY_READS else 200, (method, url))
+            elif ep in MEMBER_CHAT_OTHER:
+                self.assertEqual(code, MEMBER_CHAT_OTHER[ep], (method, url, code))
             else:
                 self.assertEqual(code, 403, (method, url, code))
 

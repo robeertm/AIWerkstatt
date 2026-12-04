@@ -19,7 +19,7 @@ from functools import wraps
 
 from flask import jsonify, request
 
-from firm import book as firm_book, chief, chief_events, switches
+from firm import book as firm_book, chat, chief, chief_events, switches
 
 # routes of this module the Chief token may call (the profile adds the read routes of other modules in app.py)
 CHIEF_TOKEN_READS = ("chief_status", "chief_knowledge_search", "chief_knowledge_show")
@@ -316,7 +316,13 @@ def install(app, admin_required, current_user, executor, alive_fn=None, model_fn
         d = _body()
         if d is None or not isinstance(d.get("approve"), bool):
             return jsonify(error="Send {\"approve\": true} or {\"approve\": false}."), 400
-        return _call(lambda: jsonify(proposal=chief.decide(pid, d["approve"], by())))
+        def go():
+            if d["approve"] and switches.enabled("security") and chat.is_critical(chief.get_proposal(pid)["action"]):
+                # this proposal starts agent work: with sign-in security on it needs the fresh confirmation of the chat route
+                return jsonify(error="Approve this proposal from the chat: it needs a fresh confirmation.",
+                               use="/api/firm/chat/proposals/%d/approve" % pid), 403
+            return jsonify(proposal=chief.decide(pid, d["approve"], by()))
+        return _call(go)
 
     @app.post("/api/firm/chief/questions/<int:qid>/answer")
     @_gate

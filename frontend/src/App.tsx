@@ -20,6 +20,7 @@ import { QuotaAccounts } from './views/QuotaAccounts'
 import { Reports } from './views/Reports'
 import { Issues } from './views/Issues'
 import { Knowledge } from './views/Knowledge'
+import { Chat } from './views/Chat'
 import { FirmFlowView } from './views/FirmFlow'
 import { ReleasesView } from './views/Releases'
 import { FirmCapacityView } from './views/FirmCapacity'
@@ -83,6 +84,8 @@ export default function App() {
   const guest = user.role === 'guest'
   // knowledge: the switch decides inside the view (a 404 shows "off"); guests see a short note, never the store
   const knowledgeOn = firm && route.page === 'firm' && route.area === 'knowledge'
+  // chat with the Chief: the Chief area switch and the role decide inside the view (404 = off, 403 = guest)
+  const chatOn = firm && route.page === 'firm' && route.area === 'chat'
   const sec = me.security?.on ? me.security : undefined
   const deadline = sec ? deadlineMs(sec.enroll_deadline) : null
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
@@ -101,9 +104,10 @@ export default function App() {
       {releasesOn && <ReleasesView isAdmin={isAdmin} />}
       {route.page === 'firm' && route.area === 'issues' && <Issues isAdmin={isAdmin} sub={route.sub} />}
       {knowledgeOn && <Knowledge role={user.role} sub={route.sub} />}
+      {chatOn && <Chat me={user.name} isAdmin={isAdmin} onOpenMask={() => setShowProviders(true)} />}
       {flowTab === 'flow' && <FirmFlowView />}
       {flowTab === 'capacity' && <FirmCapacityView />}
-      {route.page === 'firm' && route.area !== 'reports' && route.area !== 'issues' && route.area !== 'knowledge' && !(plansOn && route.area === 'plans') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
+      {route.page === 'firm' && route.area !== 'reports' && route.area !== 'issues' && route.area !== 'knowledge' && route.area !== 'chat' && !(plansOn && route.area === 'plans') && !releasesOn && !(route.area === 'company' && (route.sub.length === 0 || (bookOn && bookTab) || flowTab || (route.sub.length === 1 && route.sub[0] === 'quota'))) && <FirmPlaceholder area={route.area} />}
     </>
   )
   return (

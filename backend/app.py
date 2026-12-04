@@ -46,6 +46,7 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
 import quota_source
 import issue_api
 import knowledge_api
+import chat_api
 import chief_api
 import release_api
 import security_api
@@ -2263,6 +2264,10 @@ API_ENDPOINTS["chief"] = API_ENDPOINTS["chief"] | set(chief_api.install(
 API_ENDPOINTS["chief"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                            "firm_proposals_list", "firm_issues_get", "firm_issue_case_get"}
 API_WRITES["chief"] = API_WRITES["chief"] | set(chief_api.CHIEF_TOKEN_WRITES)
+# ---- chat with the Chief (docs/chief-chat.md): people use the chat routes; the token adds reply and say ----
+_chat_token = set(chat_api.install(app, current_user, lambda: ORCH._alive(firm_chief.PROJECT) is not None, engine, providers))
+API_ENDPOINTS["chief"] |= _chat_token
+API_WRITES["chief"] = API_WRITES["chief"] | _chat_token
 
 
 @app.put("/api/firm/prices")

@@ -408,7 +408,7 @@ class QuestionsAndSwitches(Base):
         self.tick(T0)
         d = kn.get(chief.RULES_PATH)
         self.assertIn("check the decision register", d["content"])
-        self.assertIn("Answer every human message on its own", d["content"])
+        self.assertIn("Answer every human message with its own", d["content"])
         self.assertIn("Done means published", d["content"])
         self.assertIn("Never write a credential", d["content"])
         kn.save(path=chief.RULES_PATH, content=d["content"] + "\n10. Be brief.\n", by="alice", base_rev=d["rev"])

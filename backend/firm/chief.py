@@ -288,8 +288,10 @@ def _line(r):
     except ValueError:
         payload = {}
     if r["kind"] == "chief.message":
-        return "- message #%d from %s: %s" % (r["event_id"], _clean(payload.get("by"), 40) or "someone",
+        num = payload.get("message") if isinstance(payload.get("message"), int) else r["event_id"]
+        line = "- message #%d from %s: %s" % (num, _clean(payload.get("by"), 40) or "someone",
                                                json.dumps(_clean(payload.get("text"), 1500), ensure_ascii=False))
+        return line + _attachment_lines(num, payload.get("attachments"))
     if r["kind"] == "chief.answer":
         return "- answer to question %s by %s: %s" % (payload.get("question"), _clean(payload.get("by"), 40),
                                                       json.dumps(_clean(payload.get("answer"), 600), ensure_ascii=False))
@@ -297,6 +299,22 @@ def _line(r):
     if len(body) > LINE_MAX:
         body = body[:LINE_MAX - 1] + "…"
     return "- event %d %s %s" % (r["event_id"], r["kind"], body)
+
+
+def _attachment_lines(num, atts):
+    """What the Chief gets of the attachments of a chat message: the names, and the washed text of text files."""
+    if not isinstance(atts, list) or not atts:
+        return ""
+    names = ", ".join("%s (%s, %s bytes)" % (_clean(a.get("name"), 80), _clean(a.get("mime"), 40), a.get("size"))
+                      for a in atts[:5] if isinstance(a, dict))
+    out = " [attachments: %s]" % names
+    try:
+        from . import chat      # noqa: PLC0415
+        for name, text in chat.attachment_text(num, 1200):
+            out += " [text of %s: %s]" % (_clean(name, 80), json.dumps(_clean(text, 1200), ensure_ascii=False))
+    except Exception:   # noqa: BLE001 - an unreadable attachment never stops a wake
+        pass
+    return out
 
 
 def batch_text(wid, rows, now=None, mode_=None):
@@ -313,8 +331,8 @@ def batch_text(wid, rows, now=None, mode_=None):
         extra = "- … and %d more events (read them with `aiw status --events`)" % (len(lines) - LINES_MAX)
         lines = lines[:LINES_MAX]
     tail = ("Handle this batch with the `aiw` command, then end your turn. Answer every human message on its own in "
-            "your reply: one paragraph per message, starting with its number. Check the decision register before you "
-            "ask anything.")
+            "the chat: ONE `aiw reply <number> '<text>'` for EVERY human message (a reply names one message; two messages "
+            "need two replies). Check the decision register before you ask anything.")
     if any(r["kind"] == "lesson.candidate" for r in rows):
         tail += (" A lesson.candidate line means an escalation or a repeated event: if there is something to learn, "
                  "propose it with `aiw lesson` (an admin takes it over); never write a lesson yourself.")
@@ -441,7 +459,7 @@ metadata:
 # Rules of the Chief
 
 1. Before you ask a person anything, check the decision register (`aiw decision list --q <word>`); if it is decided, act on it.
-2. Answer every human message on its own, by its number. Never let a message go unanswered.
+2. Answer every human message with its own `aiw reply <number> "<text>"`. Never let a message go unanswered.
 3. Done means published: a task is finished only when its result is released or deployed and checked, not when a branch exists.
 4. Never write a credential, token or password anywhere: not in tasks, follow-ups, knowledge, answers or proposals.
 5. Never ask for credentials. People enter them in the app's write-only mask.
@@ -587,7 +605,24 @@ def _file(wid, rows, now, eng):
     with store.tx() as c:
         c.execute("UPDATE chief_wakes SET state='filed', thread_id=?, task_id=?, filed=? WHERE id=?",
                   (tid, task, now, wid))
+    _mark_seen(rows, now)
     return tid, task
+
+
+def _mark_seen(rows, now):
+    """The chat shows a message as seen once the wake batch that carried it is filed."""
+    ids = []
+    for r in rows:
+        if r["kind"] == "chief.message":
+            try:
+                n = json.loads(r["payload"] or "{}").get("message")
+            except ValueError:
+                n = None
+            if isinstance(n, int):
+                ids.append(n)
+    if ids:
+        from . import chat      # noqa: PLC0415
+        chat.mark_seen(ids, now)
 
 
 def run_once(now=None, eng=None):
@@ -751,6 +786,8 @@ def propose(action, payload, by="chief", reason="", now=None, validated=False):
                          _actor(by))).lastrowid
     audit.append(_actor(by), "chief.propose", str(pid), {"action": action})
     events.emit("chief.proposal", {"id": pid, "action": action})
+    from . import chat      # noqa: PLC0415
+    chat.add_card("proposal", pid, _clean(reason, 300), by, now=ts)
     return get_proposal(pid)
 
 
@@ -824,6 +861,8 @@ def ask(text, options=None, by="chief", now=None):
         qid = c.execute("INSERT INTO chief_questions (text, options, state, created, created_by) VALUES (?,?,?,?,?)",
                         (text, json.dumps(opts, ensure_ascii=False), "open", ts, _actor(by))).lastrowid
     events.emit("chief.question", {"id": qid, "text": text[:300], "options": opts})
+    from . import chat      # noqa: PLC0415
+    chat.add_card("question", qid, text, by, now=ts)
     return get_question(qid)
 
 
@@ -869,16 +908,11 @@ def answer(qid, value, by, now=None):
 
 
 def message(text, by):
-    """A person writes to the Chief: an event that wakes it at once (the chat of entry C3 builds on this)."""
-    if not enabled():
-        raise NotFound("the Chief is switched off")
-    text = str(text or "").strip()[:TEXT_MAX]
-    if not text:
-        raise Invalid("the message is empty")
-    if mode() == "off":
-        raise Conflict("the Chief is off; switch it on first")
-    eid = events.emit("chief.message", {"text": text, "by": _clean(by, 40)})
-    return {"event": eid}
+    """A person writes to the Chief (the admin route of entry C1): the same path as the chat, so the message shows up
+    there. The text is washed, never held back (the chat route asks first)."""
+    from . import chat      # noqa: PLC0415
+    r = chat.post(text, by, force=True)
+    return {"event": r["event"], "message": r["message"]["id"]}
 
 
 # ------------------------------------------------------------------ views

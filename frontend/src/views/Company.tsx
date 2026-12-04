@@ -104,6 +104,7 @@ function ChiefCard({ v }: { v: FirmView }) {
           <div><dt className="muted">{t('company.chief.questions')}</dt><dd className="tnum">{c.open_questions}</dd></div>
         </dl>
       ) : <p className="muted orgnote">{t('company.chief.hint')}</p>}
+      <div className="orgactions"><a className="btn linkbtn" href="#/chat" data-link="chat">{t('chat.company.open')}</a></div>
     </section>
   )
 }

@@ -22,7 +22,7 @@ Rule.__new__.__defaults__ = (None, None)
 
 # purposes of the fresh confirmation
 PURPOSES = ("release", "settings", "users", "providers", "secrets", "update", "project.delete", "account",
-            "factors", "plan.approve", "chief.mode", "issue.post", "knowledge.restore")
+            "factors", "plan.approve", "chief.mode", "chief.proposal", "issue.post", "knowledge.restore")
 
 
 def _r(role, kind, confirm=None, area=None):
@@ -208,6 +208,16 @@ RULES.update(_firm("chief", reads=("chief_get", "chief_status", "chief_knowledge
                            "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
                            "chief_issue_draft"),
                    confirm={"chief_mode_set": "chief.mode"}))
+
+# Chat with the Chief (docs/chief-chat.md): members and admins read; admins write; members write while the setting
+# chat_member_write is on (the route checks it); guests have no chat. The Chief token's reply and say belong to the token.
+RULES.update({ep: _r("member", "read", area="chief") for ep in ("chat_get", "chat_attachment")})
+RULES["chat_read"] = _r("member", "self", area="chief")
+RULES.update({ep: _r("member", "write", area="chief") for ep in ("chat_post", "chat_question_answer")})
+RULES.update(_firm("chief", writes=("chat_proposal_approve", "chat_settings_set", "chat_model_set", "chief_reply",
+                                    "chief_say"),
+                   confirm={"chat_proposal_approve": "chief.proposal", "chat_settings_set": "settings",
+                            "chat_model_set": "settings"}))
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
