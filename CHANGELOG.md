@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.68.0 — 2026-12-04
+
 ### Added
 - **GitHub Copilot as a provider** (for Copilot Business, Enterprise or a personal plan, also company accounts with single
   sign-on). Runs drive the official Copilot CLI (pinned in the agent-runner image) in its documented programmatic mode:
