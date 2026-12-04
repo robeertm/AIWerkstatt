@@ -78,7 +78,8 @@ class Base(FreshStore):
         self.eng = FakeEngine()
         p = mock.patch.dict(os.environ, {"AIWERKSTATT_CHIEF_DEBOUNCE_S": "120", "AIWERKSTATT_CHIEF_MAX_WAIT_S": "600",
                                          "AIWERKSTATT_CHIEF_DAILY_ACTIONS": "2", "AIWERKSTATT_CHIEF_COMPACT_HOUR": "4",
-                                         "AIWERKSTATT_CHIEF_EVENTS": "", "AIWERKSTATT_FIRM_CHIEF": ""})
+                                         "AIWERKSTATT_CHIEF_EVENTS": "", "AIWERKSTATT_FIRM_CHIEF": "",
+                                         "AIWERKSTATT_CHIEF_HANDOVER_TIME": "23:59"})
         p.start()
         self.addCleanup(p.stop)
         self.done = []
@@ -437,6 +438,22 @@ class _Api(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    posted = []
+
+    def do_POST(self):
+        ok = self.headers.get("Authorization") == "Bearer " + _Api.token
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n) or b"{}")
+        _Api.seen.append((self.path, ok))
+        if ok and self.path == "/api/firm/chief/handover":
+            _Api.posted.append(body)
+        data = json.dumps({"handover": {"path": "handover/x.md"}} if ok else {"error": "Please sign in."}).encode()
+        self.send_response(201 if ok else 401)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         ok = self.headers.get("Authorization") == "Bearer " + _Api.token
         _Api.seen.append((self.path, ok))
@@ -458,6 +475,18 @@ class _Api(http.server.BaseHTTPRequestHandler):
 
 class RunnerTurn(unittest.TestCase):
     def test_demo_chief_wakes_answers_and_sleeps(self):
+        self.run_demo("[wake 1] 2026-01-01T00:00:00Z · mode observer · 1 event(s)\n- event 5 task.done {}\n")
+
+    def test_demo_chief_writes_the_handover_on_the_handover_wake(self):
+        _Api.posted = []
+        reply = self.run_demo("[wake 2] 2026-01-01T22:30:00Z · mode observer · 0 event(s) · daily handover\n"
+                              "- no events since the last wake\n\nWrite today's handover now: `aiw handover ...`\n")
+        self.assertIn("Handover written.", reply)
+        (body,) = _Api.posted
+        self.assertEqual(set(body), {"state", "open", "next"})
+        self.assertTrue(all(body.values()))
+
+    def run_demo(self, first_text):
         tmp = tempfile.mkdtemp(prefix="aiw-chief-run-")
         events_dir, inbox, ws = (os.path.join(tmp, d) for d in ("events", "inbox", "ws"))
         for d in (events_dir, inbox, ws):
@@ -470,7 +499,7 @@ class RunnerTurn(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(tf).st_mode), 0o600)
         first = os.path.join(tmp, "first.txt")
         with open(first, "w") as f:
-            f.write("[wake 1] 2026-01-01T00:00:00Z · mode observer · 1 event(s)\n- event 5 task.done {}\n")
+            f.write(first_text)
         _Api.token, _Api.seen = tok, []
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Api)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -496,12 +525,13 @@ class RunnerTurn(unittest.TestCase):
                     replies.append(d)
         self.assertEqual(len(replies), 1, replies)
         self.assertEqual(replies[0]["task_id"], 11)
-        self.assertIn("Demo Chief: woke up for [wake 1]", replies[0]["text"])
+        self.assertIn("Demo Chief: woke up for [wake ", replies[0]["text"])
         self.assertIn("Mode observer, 1 project(s), 1 open question(s)", replies[0]["text"])
         self.assertTrue(_Api.seen and all(ok for _, ok in _Api.seen), _Api.seen)
         self.assertNotIn(tok, p.stdout + p.stderr, "the token is never printed")
         with open(os.path.join(tmp, "run.jsonl")) as f:
             self.assertNotIn(tok, f.read())
+        return replies[0]["text"]
 
     def test_aiw_without_token_file_refuses(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("AIW_")}

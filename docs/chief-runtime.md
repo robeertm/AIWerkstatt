@@ -28,8 +28,9 @@ positive list in this document.
 | first wake | If the thread does not exist yet, the first wake starts it with the seed (below) plus the batch. |
 
 Events that wake the Chief: `task.*`, `review.*`, `release.train.*`, `issue.*`, `update_watch.*`, `quota.*`,
-`plans.runway`, `plans.filed`, `stall.*`, `night_report.*`, `book.deadlines`, and the two human kinds `chief.message` and
-`chief.answer`. The Chief's own events (`chief.acted`, `chief.proposal`, ...) never wake it (no loop). `AIWERKSTATT_CHIEF_EVENTS`
+`plans.runway`, `plans.filed`, `stall.*`, `night_report.*`, `book.deadlines`, `lesson.*`, and the two human kinds
+`chief.message` and `chief.answer`. Who reports what, the de-duplication, the daily handover and lesson proposals are in
+[chief-events.md](chief-events.md). The Chief's own events (`chief.acted`, `chief.proposal`, ...) never wake it (no loop). `AIWERKSTATT_CHIEF_EVENTS`
 replaces the list (comma separated prefixes; the human kinds are always added). With the mode `off` the Chief sees nothing:
 pending events are dropped, not handed in later.
 
@@ -122,6 +123,7 @@ list (people act directly).
 | `/api/firm/chief/propose` | POST | always a proposal (202) |
 | `/api/firm/chief/ask` | POST | ask a question (201) |
 | `/api/firm/chief/book` | POST | `kind` decision or request: always a book proposal (202) |
+| `/api/firm/chief/handover` | POST | `{state, open, next}`: today's handover into knowledge (201, see [chief-events.md](chief-events.md)) |
 | `/api/firm/chief/knowledge/search` | GET | search the knowledge store |
 | `/api/firm/chief/knowledge/doc` | GET | read one document |
 
@@ -158,6 +160,8 @@ by `AIW_TOKEN_FILE` and calls `AIW_API` (default `http://web:8095`). In any run 
 | `aiw knowledge search <words...>` / `aiw knowledge show <path>` | read the knowledge store |
 | `aiw decision list [--q WORD]` / `aiw decision propose "<topic>" "<text>" [--key KEY]` | read / propose to the decision register |
 | `aiw request list [--open]` / `aiw request propose "<quote>" [--project P]` | read / propose to the request book |
+| `aiw handover --state "<t>" --open "<t>" --next "<t>"` | write today's handover into knowledge |
+| `aiw lesson "<name>" --rule R --why W --how H` | propose a lesson (always a proposal, an admin takes it over) |
 
 Exit codes: **0** done, **2** wrong use (also: no token file), **3** refused or failed (the message says why), **4** the API
 is unreachable. Output is JSON; the token is never printed.
@@ -185,6 +189,8 @@ knowledge store, the built-in defaults are used. The defaults say, in short:
 | `AIWERKSTATT_CHIEF_MAX_WAIT_S` | `600` | longest wait after the first event of a batch (never below the debounce) |
 | `AIWERKSTATT_CHIEF_COMPACT_HOUR` | `4` | local hour after which the nightly compaction may run (0 to 23) |
 | `AIWERKSTATT_CHIEF_DAILY_ACTIONS` | `20` | direct actions per local day in leading mode (0 to 1000) |
+| `AIWERKSTATT_CHIEF_HANDOVER_TIME` | `22:30` | local time (`HH:MM`) of the daily handover wake |
+| `AIWERKSTATT_CHIEF_DEDUP_S` | `1800` | window in which the same event key is reported once (0 to 86400) |
 | `AIWERKSTATT_CHIEF_EVENTS` | empty | comma separated event kind prefixes that wake the Chief (empty = the default list) |
 | `AIWERKSTATT_CHIEF_PROVIDER` | empty (provider of the newest own project, else `claude`) | provider of the Chief project when it is created |
 | `AIWERKSTATT_CHIEF_MODEL` | empty (provider default) | model of the Chief project when it is created |
@@ -208,6 +214,7 @@ All in the company database, created idempotently:
 | `chief_proposals` | proposals with action, payload, reason, state, who decided, result |
 | `chief_questions` | questions with options, state and answer |
 | `chief_actions` | direct actions and over-budget attempts per local day (the budget count) |
+| `chief_event_seen` | the de-duplication window of the event reporter, one row per key (entry C4) |
 
 The cursor, the mode, the thread id and the last compaction day live in the company key-value table.
 
@@ -235,4 +242,4 @@ open questions plus pending proposals (state `asleep`, `awake` or `off`).
 | --- | --- |
 | C2 | native tool loop instead of the CLI run |
 | C3 | chat view with question and proposal cards |
-| C4 | more wake events and writing the daily handover |
+| C4 | done: more wake events, the daily handover, lesson proposals: [chief-events.md](chief-events.md) |

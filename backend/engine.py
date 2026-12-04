@@ -151,6 +151,18 @@ def _wash_text(text, where):
     return out
 
 
+def _tell_chief(fn, project, *args, **kw):
+    """Tell the Chief (company entry C4, docs/chief-events.md): nothing while the company part or the Chief area is
+    off, nothing for system projects (the Chief's own project never wakes itself), never an error into the task flow."""
+    try:
+        if str(project or "").startswith("_"):
+            return
+        from firm import chief_events as _ce
+        getattr(_ce, fn)(project, *args, **kw)
+    except Exception:   # noqa: BLE001 - a report must never stop the engine
+        pass
+
+
 def _add_event(thread_id, task_id, etype, text, author):
     text = _wash_text(text, "chat")
     db.execute("INSERT INTO events(thread_id,task_id,type,text,author,created_at) VALUES(?,?,?,?,?,?)",
@@ -973,8 +985,10 @@ def ingest_once():
                        (store.now(), store.now(), task_id))
         elif etype == "reply" and task_id:
             db.execute("UPDATE tasks SET status='done', finished_at=? WHERE id=?", (store.now(), task_id))
+            _tell_chief("task_done", th["project_id"], thread_id, task_id)
         elif etype == "failed" and task_id:
             db.execute("UPDATE tasks SET status='failed', finished_at=? WHERE id=?", (store.now(), task_id))
+            _tell_chief("task_failed", th["project_id"], thread_id, task_id, reason=text)
         elif etype == "stopped" and task_id:
             db.execute("UPDATE tasks SET status='cancelled', finished_at=? WHERE id=?", (store.now(), task_id))
         elif etype == "limited" and task_id:
@@ -1034,6 +1048,9 @@ def _give_up(task_id, thread_id, reason, announce=True):
         _add_event(thread_id, task_id, "failed",
                    "⏹️ Automatic retries stopped: %s. Please send the request again." % reason,
                    "System")
+    th = db.query_one("SELECT project_id FROM threads WHERE id=?", (thread_id,))
+    if th:
+        _tell_chief("task_gave_up", th["project_id"], thread_id, task_id, reason=reason)
 
 
 # 🩺 Stall guard (0.44.0): the runner ends a hung run cleanly and reports it as a `hung` event (no `failed` event, so the
@@ -1071,6 +1088,7 @@ def requeue_hung(task_id, thread_id, project_id, payload):
     row = db.query_one("SELECT kind, req_model, req_effort, status FROM tasks WHERE id=?", (task_id,))
     if not proj or not row or row["status"] in ("done", "cancelled"):
         return None
+    _tell_chief("stall_hung", project_id, thread_id, task_id, count=n, limit=HUNG_MAX)
     if n > HUNG_MAX:
         db.execute("UPDATE tasks SET status='failed', finished_at=? WHERE id=? AND status NOT IN ('done','cancelled')",
                    (store.now(), task_id))

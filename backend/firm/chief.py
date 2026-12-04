@@ -36,7 +36,7 @@ import os
 import re
 import time
 
-from . import audit, events, register, store, switches
+from . import audit, chief_events, events, register, store, switches
 
 AREA = "chief"
 PROJECT = "_chief"                   # the system project (hidden in the gallery; a user slug never starts with "_")
@@ -50,13 +50,14 @@ RULES_PATH = "notes/chief-rules.md"
 MODES = ("off", "observer", "leading")
 DEFAULT_MODE = "observer"
 ACTIONS = ("task", "followup", "priority")
+PROPOSAL_ONLY = ("lesson",)          # entry C4: exist only as proposals (an admin takes a lesson over), never as direct act
 # Never, in any mode, not even as a proposal. The token profile has no route for any of these either.
 NEVER = ("release", "publish", "plan.approve", "settings", "users", "providers", "secrets", "update")
 PRIORITY_ACTIONS = ("urgent", "normal", "front", "up", "down", "end", "position")
 
 # event kinds (prefixes) that wake the Chief; its own kinds never do (no loop)
 DEFAULT_WAKE = ("task.", "review.", "release.train.", "issue.", "update_watch.", "quota.", "plans.runway",
-                "plans.filed", "stall.", "night_report.", "book.deadlines", "chief.message", "chief.answer")
+                "plans.filed", "stall.", "night_report.", "book.deadlines", "lesson.", "chief.message", "chief.answer")
 HUMAN_KINDS = ("chief.message", "chief.answer")
 OWN_PREFIX = "chief."
 
@@ -267,6 +268,8 @@ def _new_wake(rows, reason, now):
                   "SELECT event_id, ?, kind, payload, created_ts FROM chief_pending WHERE event_id IN (%s)" % marks,
                   [wid] + ids)
         c.execute("DELETE FROM chief_pending WHERE event_id IN (%s)" % marks, ids)
+        if reason == "handover":      # the day is marked in the same transaction: one handover wake per day, ever
+            _kv_set(c, chief_events.HANDOVER_KEY, local_day(now))
     return wid
 
 
@@ -312,6 +315,14 @@ def batch_text(wid, rows, now=None, mode_=None):
     tail = ("Handle this batch with the `aiw` command, then end your turn. Answer every human message on its own in "
             "your reply: one paragraph per message, starting with its number. Check the decision register before you "
             "ask anything.")
+    if any(r["kind"] == "lesson.candidate" for r in rows):
+        tail += (" A lesson.candidate line means an escalation or a repeated event: if there is something to learn, "
+                 "propose it with `aiw lesson` (an admin takes it over); never write a lesson yourself.")
+    w = store.query_one("SELECT reason FROM chief_wakes WHERE id=?", (int(wid),))
+    if w and w["reason"] == "handover":
+        head += " · daily handover"
+        tail = chief_events.HANDOVER_INSTRUCTION + ("\n\nHandle the events above first, with the `aiw` command." if lines else "")
+        lines = lines or ["- no events since the last wake"]
     return "\n".join([head] + lines + ([extra] if extra else []) + ["", tail])
 
 
@@ -504,7 +515,9 @@ aiw ask "<question>" [--option A --option B]  ask a person (answer arrives as an
 aiw propose <task|followup|priority> '<json>' always a proposal, in every mode
 aiw knowledge search <words> | show <path>    read the knowledge store
 aiw decision list [--q W] | propose "<topic>" "<text>" [--key K]
-aiw request list [--open] | propose "<quote>" [--project P]"""
+aiw request list [--open] | propose "<quote>" [--project P]
+aiw handover --state "<text>" --open "<text>" --next "<text>"   write today's handover into knowledge
+aiw lesson "<name>" --rule R --why W --how H  propose a lesson (always a proposal; an admin takes it over)"""
 
 
 def seed_text(reason, now=None):
@@ -599,6 +612,14 @@ def run_once(now=None, eng=None):
         wid = _new_wake(rows, reason, ts)
         _, task = _file(wid, wake_events(wid), ts, eng)
         return "wake %d (%s, %d event(s)) as task %s" % (wid, reason, len(rows), task)
+    if chief_events.handover_due(ts, _kv_get(chief_events.HANDOVER_KEY)) and not eng.braked() \
+            and not (tid and eng.busy(tid)):
+        # daily handover (entry C4): one wake per local day asks the Chief to write handover/<day>.md; events that are
+        # still waiting ride along (no second wake just for the clock)
+        wid = _new_wake(rows, "handover", ts)
+        _, task = _file(wid, wake_events(wid), ts, eng)
+        chief_events.prune(now=ts)
+        return "handover wake %d (%d event(s)) as task %s" % (wid, len(rows), task)
     if compaction_due(ts, eng, tid):
         task = compact(ts, eng, tid)
         return "compaction: fresh session seeded (task %s)" % task
@@ -642,10 +663,16 @@ def check_live():
 _need_live = check_live
 
 
-def validate_action(action, payload):
-    """Raise Refused for a NEVER action, Invalid for anything malformed. Returns the cleaned payload."""
+def validate_action(action, payload, proposal=False):
+    """Raise Refused for a NEVER action, Invalid for anything malformed. Returns the cleaned payload. With
+    ``proposal=True`` the proposal-only actions (``lesson``) are known as well."""
     if action in NEVER:
         raise Refused("the Chief may never do this: %s" % action)
+    if proposal and action in PROPOSAL_ONLY:
+        try:
+            return chief_events.lesson_payload(payload)
+        except chief_events.Invalid as e:
+            raise Invalid(str(e))
     if action not in ACTIONS:
         raise Invalid("unknown action %s (allowed: %s)" % (_clean(action, 40), ", ".join(ACTIONS)))
     if not isinstance(payload, dict):
@@ -711,7 +738,7 @@ def act(action, payload, by="chief", reason="", now=None):
 def propose(action, payload, by="chief", reason="", now=None, validated=False):
     _need_live()
     ts = time.time() if now is None else now
-    clean = payload if validated else validate_action(action, payload)
+    clean = payload if validated else validate_action(action, payload, proposal=True)
     if mode() == "off":
         raise Refused("the Chief is off")
     n = store.query_one("SELECT COUNT(*) AS n FROM chief_proposals WHERE state='pending'")["n"]
@@ -755,7 +782,7 @@ def decide(pid, approve, by, now=None):
     p = get_proposal(pid)
     if p["state"] != "pending":
         raise Conflict("proposal %s is already %s" % (pid, p["state"]))
-    validate_action(p["action"], p["payload"])     # a NEVER action can never pass, even if it got into the table
+    validate_action(p["action"], p["payload"], proposal=True)   # a NEVER action can never pass, even if it got in
     state, result = "rejected", None
     if approve:
         if _executor is None:
@@ -869,6 +896,7 @@ def status(now=None, alive=None):
         "open_questions": store.query_one("SELECT COUNT(*) AS n FROM chief_questions WHERE state='open'")["n"],
         "pending_proposals": store.query_one("SELECT COUNT(*) AS n FROM chief_proposals WHERE state='pending'")["n"],
         "awake": bool(alive),
+        "handover": dict(chief_events.handover_state(ts), woken_day=_kv_get(chief_events.HANDOVER_KEY)),
     }
 
 

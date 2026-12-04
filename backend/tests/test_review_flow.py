@@ -334,6 +334,23 @@ class ReviewerAndRework(FlowBase):
         self.assertIn("Review escalated: round 3 of 3", self.hooks.notes[0])
         self.assertIn("Review escalated", self.hooks.events[-1][1])
 
+    def test_the_chief_hears_about_review_rework_and_escalation(self):
+        """Company entry C4: every finding is reported; rework and escalation add their own kind (one line each)."""
+        with mock.patch.object(rf, "_tell_chief") as tell:
+            jid, rtid = self.start()
+            self.finding(rtid, "rework", jid)
+            self.flow.tick()
+            self.flow.tick()
+            kinds = [c.args[0] for c in tell.call_args_list]
+            self.assertEqual(kinds, ["review_result", "task_rework"])
+            self.assertEqual(tell.call_args_list[0].args[1:4], (SLUG, 7, "rework"))
+            tell.reset_mock()
+            rj.set_mode("", "admin", data=self.data, settings={"rounds_max": 1})
+            jid2, rtid2 = self.start(commit=C2)
+            self.finding(rtid2, "rework", jid2)
+            self.flow.tick()
+            self.assertEqual([c.args[0] for c in tell.call_args_list], ["review_result", "task_escalated"])
+
     def test_round_limit_is_a_setting(self):
         rj.set_mode("", "admin", data=self.data, settings={"rounds_max": 1})
         jid, rtid = self.start()

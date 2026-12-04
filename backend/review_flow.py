@@ -29,6 +29,17 @@ import time
 
 import review_jobs as rj
 
+
+def _tell_chief(fn, project, *args, **kw):
+    """Tell the Chief (company entry C4, docs/chief-events.md); soft: nothing while the area is off, never an error."""
+    try:
+        if str(project or "").startswith("_"):
+            return
+        from firm import chief_events as _ce
+        getattr(_ce, fn)(project, *args, **kw)
+    except Exception:   # noqa: BLE001 - a report must never stop the review flow
+        pass
+
 HANDOFF_FILE = "handoff.json"
 FINDING_FILE = "review-finding.json"
 EXCHANGE_DIR = ".aiwerkstatt"
@@ -453,7 +464,10 @@ class Flow:
         finding = job.get("finding") or {}
         tid = int(job["thread_id"])
         project = self.h["get_project"](job.get("project"))
+        _tell_chief("review_result", job.get("project"), tid, decision, round_=job.get("round"), job=job.get("id"),
+                    commit=job.get("commit") or "")
         if decision == "rework" and escalate:
+            _tell_chief("task_escalated", job.get("project"), tid, round_=job.get("round"), job=job.get("id"))
             text = escalation_text(job, finding, rounds_max)
             self._event(tid, text)
             ok = self.h["notify"](text)
@@ -463,6 +477,7 @@ class Flow:
         if decision == "rework":
             if not project:
                 return None
+            _tell_chief("task_rework", job.get("project"), tid, round_=job.get("round"), job=job.get("id"))
             task_id = self.h["create_comment"](project, tid, rework_message(job, finding, rounds_max), True)
             rj.update_run(job["id"], lambda run: run.__setitem__("rework_task", task_id), self.data)
             self._log("job %s: rework sent back to task %s (task id %s)" % (job["id"], tid, task_id))

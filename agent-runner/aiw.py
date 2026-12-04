@@ -13,6 +13,8 @@ taken from the command line or printed. ``AIW_API`` is the address of the web ap
     aiw knowledge search <words...> | show <path>
     aiw decision list [--q WORD] | propose "<topic>" "<text>" [--key KEY]   (key default: chief:<topic words>)
     aiw request list [--open] | propose "<quote>" [--project P]
+    aiw handover --state "<text>" --open "<text>" --next "<text>"
+    aiw lesson "<name>" --rule R --why W --how H    (always a proposal; an admin takes it over)
 
 Exit codes: 0 done, 2 wrong use, 3 refused or failed (the message says why), 4 the API is unreachable.
 """
@@ -178,6 +180,24 @@ def cmd_propose(args):
     out({"proposal": d["proposal"]["id"]})
 
 
+def cmd_handover(args):
+    pos, got = opts(args, ("state", "open", "next"))
+    if pos or not all(one(got, k) for k in ("state", "open", "next")):
+        raise Fail('usage: aiw handover --state "<text>" --open "<text>" --next "<text>"', 2)
+    _, d = call("POST", "/api/firm/chief/handover", {k: one(got, k) for k in ("state", "open", "next")})
+    out({"handover": d["handover"]["path"]})
+
+
+def cmd_lesson(args):
+    pos, got = opts(args, ("rule", "why", "how", "reason"))
+    if len(pos) != 1 or not all(one(got, k) for k in ("rule", "why", "how")):
+        raise Fail('usage: aiw lesson "<name>" --rule R --why W --how H', 2)
+    payload = {"name": pos[0], "rule": one(got, "rule"), "why": one(got, "why"), "how": one(got, "how")}
+    _, d = call("POST", "/api/firm/chief/propose", {"action": "lesson", "payload": payload,
+                                                    "reason": one(got, "reason") or "lesson proposed by the Chief"})
+    out({"proposal": d["proposal"]["id"], "note": "an admin decides whether this lesson is taken over"})
+
+
 def cmd_knowledge(args):
     if len(args) >= 2 and args[0] == "search":
         _, d = call("GET", "/api/firm/chief/knowledge/search", query={"q": " ".join(args[1:])})
@@ -228,7 +248,7 @@ def cmd_request(args):
 
 COMMANDS = {"status": cmd_status, "task": cmd_task, "followup": cmd_followup, "priority": cmd_priority,
             "ask": cmd_ask, "propose": cmd_propose, "knowledge": cmd_knowledge, "decision": cmd_decision,
-            "request": cmd_request}
+            "request": cmd_request, "handover": cmd_handover, "lesson": cmd_lesson}
 
 
 def main(argv=None):

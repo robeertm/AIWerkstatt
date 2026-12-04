@@ -312,4 +312,8 @@ def run_due(now=None):
     if not due(t):
         return "not due"
     rep = generate(t)
+    if rep:
+        from . import chief_events    # noqa: PLC0415 - the Chief hears about the report (entry C4); never an error
+        chief_events.report("night_report.ready", {"date": rep["date"], "items": rep["items"]},
+                            key="night_report.ready|%s" % rep["date"], now=t)
     return "report %s: %d items" % (rep["date"], rep["items"]) if rep else "nothing to do"

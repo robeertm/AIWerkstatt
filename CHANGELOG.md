@@ -6,6 +6,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Events to the Chief, a daily handover and lesson proposals** (company entry C4, behind `AIWERKSTATT_FIRM` and
+  `AIWERKSTATT_FIRM_CHIEF`; with the switch off nothing is reported, written or woken). One function,
+  `chief_events.report(kind, payload)`, is how a source tells the Chief something: the same key inside 30 minutes
+  (`AIWERKSTATT_CHIEF_DEDUP_S`) is one event, repeats are only counted, and a source is never stopped by it.
+  Wired sources: task done, failed, given up by the self-healing, sent back for rework and escalated; the review result
+  of every round; a hang found by the stall guard; a state change of the quota regulator or of a provider account; the
+  finished night report; plus the plan runway, release train, issue watch and update watch events that were already on
+  the bus. The Chief's own project never reports about itself. A daily wake at `AIWERKSTATT_CHIEF_HANDOVER_TIME`
+  (default 22:30, local time) asks the Chief to write the handover: exactly one wake per day, only while the Chief is
+  idle and not braked, waiting events ride along; the Chief answers with the new `aiw handover --state --open --next`,
+  stored as `handover/<day>.md` (the file name comes from the server) and used to seed the next fresh session. After an
+  escalation or the third repeat of an event on one day the Chief gets a `lesson.candidate` hint and may propose a
+  lesson with `aiw lesson`: it is only ever a proposal (every mode, no direct action), nothing is written to `lessons/`
+  until an admin approves, credentials are refused. New route `POST /api/firm/chief/handover` for the Chief token only
+  (the positive list grows by exactly this one write). The demo provider writes a plain handover so a fresh install can
+  watch the whole day. See `docs/chief-events.md`. Tests: `backend/tests/test_chief_events.py`.
+
 ## 0.65.0 — 2026-12-04
 
 ### Security

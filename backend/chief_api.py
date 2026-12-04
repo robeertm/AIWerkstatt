@@ -18,11 +18,11 @@ from functools import wraps
 
 from flask import jsonify, request
 
-from firm import book as firm_book, chief, switches
+from firm import book as firm_book, chief, chief_events, switches
 
 # routes of this module the Chief token may call (the profile adds the read routes of other modules in app.py)
 CHIEF_TOKEN_READS = ("chief_status", "chief_knowledge_search", "chief_knowledge_show")
-CHIEF_TOKEN_WRITES = ("chief_act", "chief_propose", "chief_ask", "chief_book_propose")
+CHIEF_TOKEN_WRITES = ("chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover")
 CHIEF_TOKEN_ROUTES = CHIEF_TOKEN_READS + CHIEF_TOKEN_WRITES
 ADMIN_READS = ("chief_get",)
 ADMIN_WRITES = ("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message")
@@ -43,6 +43,8 @@ def _call(fn):
     except chief.Stopped as e:
         return jsonify(error=str(e), stopped=True), 503
     except (chief.Invalid, chief.Refused, chief.Conflict, chief.NotFound) as e:
+        return jsonify(error=str(e)), e.status
+    except (chief_events.Invalid, chief_events.Refused) as e:
         return jsonify(error=str(e)), e.status
     except firm_book.Invalid as e:
         return jsonify(error=str(e)), 400
@@ -83,6 +85,9 @@ def make_executor(engine, db, queue_priority, orch_ref):
             except LookupError as e:
                 raise chief.Conflict(str(e))
             return {"thread": payload["thread"], "action": payload["action"], "after": res.get("after")}
+        if action == "lesson":
+            # only after an admin approved the proposal (``chief.decide``); ``chief.act`` does not know this action
+            return chief_events.save_lesson(payload, by)
         raise chief.Invalid("unknown action")
     return execute
 
@@ -179,6 +184,24 @@ def install(app, admin_required, current_user, executor, alive_fn=None, model_fn
 
         def go():
             resp = jsonify(question=chief.ask(d.get("text"), opts, by()))
+            resp.status_code = 201
+            return resp
+        return _call(go)
+
+    @app.post("/api/firm/chief/handover")
+    @_gate
+    @token_only
+    def chief_handover():
+        """Today's handover (entry C4): state, open, next -> handover/<day>.md in the knowledge store."""
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+
+        def go():
+            chief.check_live()
+            if chief.mode() == "off":
+                raise chief.Refused("the Chief is off")
+            resp = jsonify(handover=chief_events.write_handover(d.get("state"), d.get("open"), d.get("next"), by()))
             resp.status_code = 201
             return resp
         return _call(go)

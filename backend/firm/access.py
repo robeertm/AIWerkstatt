@@ -204,7 +204,7 @@ RULES.update(_firm("knowledge", writes=("firm_knowledge_save", "firm_knowledge_d
 # routes (status, act, propose, ask, book, knowledge) belong to the chief token; the routes refuse signed-in people.
 RULES.update(_firm("chief", reads=("chief_get", "chief_status", "chief_knowledge_search", "chief_knowledge_show"),
                    writes=("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message",
-                           "chief_act", "chief_propose", "chief_ask", "chief_book_propose"),
+                           "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover"),
                    confirm={"chief_mode_set": "chief.mode"}))
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")

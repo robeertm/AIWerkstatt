@@ -64,10 +64,19 @@ def chief_turn(content):
         err = (r.stderr.strip() if r is not None else "aiw not found")[:200]
         return "Demo Chief: woke up for %s but could not read the company (%s)." % (first or "a batch", err)
     c = st.get("chief") or {}
+    note = ""
+    if "daily handover" in first or "aiw handover" in str(content):
+        # the daily handover wake (docs/chief-events.md): the demo writes a plain one from what it can see
+        facts = "%d project(s), mode %s." % (len(st.get("projects") or []), c.get("mode"))
+        h = subprocess.run(argv + ["handover", "--state", "Demo day: " + facts, "--open",
+                                   "%d open question(s), %d proposal(s) waiting." % (
+                                       c.get("open_questions") or 0, c.get("pending_proposals") or 0),
+                                   "--next", "Look at the queue first."], capture_output=True, text=True, timeout=60)
+        note = " Handover written." if h.returncode == 0 else " Could not write the handover."
     return ("Demo Chief: woke up for %s. Mode %s, %d project(s), %d open question(s), %d proposal(s) waiting. "
-            "Nothing to decide in the demo; going back to sleep." % (
+            "Nothing to decide in the demo; going back to sleep.%s" % (
                 first or "a batch", c.get("mode"), len(st.get("projects") or []), c.get("open_questions") or 0,
-                c.get("pending_proposals") or 0))
+                c.get("pending_proposals") or 0, note))
 
 
 def main():

@@ -440,6 +440,15 @@ def hand_cap(slot_log, ref_ts, review):
 
 
 # ---------------------------------------------------------------- step (the only place that switches)
+def _tell_chief(fn, *args, **kw):
+    """Tell the Chief about a regulator threshold (company entry C4, docs/chief-events.md); soft, never an error."""
+    try:
+        from firm import chief_events as _ce
+        getattr(_ce, fn)(*args, **kw)
+    except Exception:   # noqa: BLE001 - a report must never stop the regulator
+        pass
+
+
 def step(now=None, plant=None, settings=None):
     """One regulation round. ``plant`` = callable -> {max, review, active_total (None = unlimited), busy_build, urgent_waiting}.
     Writes the state file, history and log; in mode ``on`` also the slot switch. Returns the decision (or None when idle).
@@ -489,6 +498,9 @@ def step(now=None, plant=None, settings=None):
          "plant": {"max_build": max_build, "active_build": active, "busy_build": int(pl.get("busy_build") or 0), "review": review}}
     d = decide(m, p, prev, now)
     d["active_build"] = active
+    before = (prev.get("decision") or {}).get("state")
+    if before and before != d["state"]:
+        _tell_chief("quota_regulator", d["state"], before, d.get("reason") or "")
     switched = False
     new_total = d["target_build"] + review
     if d["target_build"] != active and mode == "on":

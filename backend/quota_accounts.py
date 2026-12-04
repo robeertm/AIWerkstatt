@@ -308,6 +308,9 @@ def step_one(account, plant, reader=None, now=None):
         d.update(state="budget_spent", emergency=True, reserve=0, target_build=0, target_curve=0,
                  reason="token budget of the window is used up: nothing new starts on this key")
     d["active_build"] = active
+    before = (prev.get("decision") or {}).get("state")
+    if before and before != d["state"]:
+        qc._tell_chief("quota_account", aid, d["state"], before, d.get("reason") or "")
     d["action"] = "more" if d["target_build"] > active else "less" if d["target_build"] < active else "hold"
     changed = d["target_build"] != active
     if changed:

@@ -25,8 +25,9 @@ EXPECTED = {
     "chief_status", "chief_knowledge_search", "chief_knowledge_show",
     # writes: plan drafts (validate is a check), and its own routes (proposals in observer mode)
     "firm_plans_validate", "firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose",
+    "chief_handover",
 }
-EXPECTED_WRITES = {"firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose"}
+EXPECTED_WRITES = {"firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover"}
 # a sample of what the Chief may never reach (release, publish, plan approval, settings, users, providers, secrets,
 # update, its own mode, deciding its own proposals, the plain task routes)
 NEVER_CALLS = (
@@ -277,6 +278,75 @@ class ChiefToken(FreshStore):
             d = json.load(f)
         self.assertTrue(d["text"].startswith("[wake 1]"), d["text"][:80])
         self.assertNotIn("0.0.0.0:8080", d["text"])
+
+    # ---- entry C4: the handover route and lesson proposals (docs/chief-events.md)
+    def _knowledge(self):
+        from firm import knowledge as kn
+        root, vault = os.path.join(self.t, "knowledge"), os.path.join(self.t, "vault")
+        os.makedirs(vault)
+        p = mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM_KNOWLEDGE": "", "AIWERKSTATT_KNOWLEDGE_DIR": "",
+                                         "AIWERKSTATT_MEMORY_DIR": "", "AIWERKSTATT_KNOWLEDGE_ROOT": root,
+                                         "AIWERKSTATT_VAULT_DIR": vault})
+        p.start()
+        self.addCleanup(p.stop)
+        kn._last_sync.clear()
+        kn._adopt_tried.clear()
+        return kn
+
+    def handover(self, tok=None, **body):
+        body = body or {"state": "Builds green.", "open": "One question.", "next": "Release first."}
+        return self.anon.post("/api/firm/chief/handover", headers=self.h(tok), json=body)
+
+    def test_the_chief_writes_its_handover_only_through_its_route(self):
+        kn = self._knowledge()
+        r = self.handover()
+        self.assertEqual(r.status_code, 201, r.get_json())
+        path = r.get_json()["handover"]["path"]
+        self.assertRegex(path, r"^handover/\d{4}-\d{2}-\d{2}\.md$", "the name comes from the server, not the caller")
+        self.assertIn("## Next steps\nRelease first.", kn.get(path)["content"])
+        self.assertEqual(self.handover(path="../../etc/x", state="a", open="b", next="c").status_code, 201)
+        self.assertEqual([d["path"] for d in kn.list_docs("handover")["docs"]], [path], "an extra field changes nothing")
+
+    def test_the_handover_route_refuses_people_and_other_tokens_and_bad_bodies(self):
+        self._knowledge()
+        for c, h in ((self.admin, {}), (self.member, {})):
+            r = c.post("/api/firm/chief/handover", headers=h, json={"state": "a", "open": "b", "next": "c"})
+            self.assertIn(r.status_code, (401, 403))
+        self.assertIn(self.handover(self.coord).status_code, (401, 403))
+        self.assertEqual(self.handover(state="a", open="", next="c").status_code, 400)
+        self.assertEqual(self.anon.post("/api/firm/chief/handover", headers=self.h(), json=[1]).status_code, 400)
+
+    def test_the_handover_route_follows_mode_kill_switch_and_store(self):
+        self._knowledge()
+        chief.set_mode("off", "ct-admin")
+        self.assertEqual(self.handover().status_code, 403)
+        chief.set_mode("observer", "ct-admin")
+        register.set_off(chief.JOB, True, actor="test")
+        self.addCleanup(register.set_off, chief.JOB, False, "test")
+        self.assertEqual(self.handover().status_code, 503)
+        register.set_off(chief.JOB, False, actor="test")
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM_KNOWLEDGE": "off"}):
+            self.assertEqual(self.handover().status_code, 403)
+
+    def test_a_lesson_is_a_proposal_until_an_admin_approves(self):
+        kn = self._knowledge()
+        lesson = {"name": "Read the log first", "rule": "Read the failure before a retry.",
+                  "why": "Blind retries burn the budget.", "how": "Open the log, then follow up."}
+        r = self.anon.post("/api/firm/chief/propose", headers=self.h(), json={"action": "lesson", "payload": lesson})
+        self.assertEqual(r.status_code, 202, r.get_json())
+        pid = r.get_json()["proposal"]["id"]
+        self.assertEqual(kn.list_docs("lesson")["docs"], [])
+        self.assertEqual(self.act("lesson", lesson).status_code, 400, "no direct act, in no mode")
+        chief.set_mode("leading", "ct-admin")
+        self.assertEqual(self.act("lesson", lesson).status_code, 400)
+        self.assertEqual(self.member.post("/api/firm/chief/proposals/%d/decide" % pid, json={"approve": True}).status_code, 403)
+        d = self.admin.post("/api/firm/chief/proposals/%d/decide" % pid, json={"approve": True})
+        self.assertEqual(d.status_code, 200, d.get_json())
+        self.assertEqual(d.get_json()["proposal"]["state"], "done")
+        (doc,) = kn.list_docs("lesson")["docs"]
+        self.assertIn("**Rule:** Read the failure before a retry.", kn.get(doc["path"])["content"])
+        bad = self.anon.post("/api/firm/chief/propose", headers=self.h(), json={"action": "lesson", "payload": {"name": "x"}})
+        self.assertEqual(bad.status_code, 400)
 
 
 # ---------------------------------------------------------------- the token reaches the run as a file only

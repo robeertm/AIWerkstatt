@@ -235,6 +235,11 @@ SCHEMA = (
          id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, day TEXT NOT NULL, action TEXT NOT NULL,
          target TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS chief_actions_day ON chief_actions(day, outcome)",
+    # entry C4 (docs/chief-events.md): the dedup window of the event reporter, one row per key
+    """CREATE TABLE IF NOT EXISTS chief_event_seen (
+         key TEXT PRIMARY KEY, kind TEXT NOT NULL, first_ts REAL NOT NULL, last_ts REAL NOT NULL,
+         count INTEGER NOT NULL DEFAULT 1, day TEXT NOT NULL DEFAULT '', day_count INTEGER NOT NULL DEFAULT 1,
+         suppressed INTEGER NOT NULL DEFAULT 0, hint_day TEXT NOT NULL DEFAULT '')""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).
