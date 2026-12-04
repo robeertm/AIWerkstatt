@@ -261,6 +261,19 @@ SCHEMA = (
          key TEXT PRIMARY KEY, kind TEXT NOT NULL, first_ts REAL NOT NULL, last_ts REAL NOT NULL,
          count INTEGER NOT NULL DEFAULT 1, day TEXT NOT NULL DEFAULT '', day_count INTEGER NOT NULL DEFAULT 1,
          suppressed INTEGER NOT NULL DEFAULT 0, hint_day TEXT NOT NULL DEFAULT '')""",
+    # Chat with the Chief (entry C3, docs/chief-chat.md): one table for text, question cards and proposal cards (a card
+    # points at its chief_questions / chief_proposals row by ref), the state of every person's message (sent, seen,
+    # answered) and the small attachments (washed text or a checked image, at most 2 MB each)
+    """CREATE TABLE IF NOT EXISTS chat_messages (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, author TEXT NOT NULL CHECK (author IN ('human','chief','system')),
+         by TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text','question','proposal')),
+         body TEXT NOT NULL DEFAULT '', reply_to INTEGER, state TEXT NOT NULL DEFAULT '', ref INTEGER,
+         created REAL NOT NULL, seen REAL, answered REAL)""",
+    "CREATE INDEX IF NOT EXISTS chat_messages_reply ON chat_messages(reply_to)",
+    """CREATE TABLE IF NOT EXISTS chat_attachments (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL,
+         size INTEGER NOT NULL, data BLOB NOT NULL, created REAL NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS chat_attachments_msg ON chat_attachments(message_id)",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

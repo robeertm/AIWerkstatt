@@ -1013,3 +1013,71 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .kn-dl.del .kn-sign { color: var(--ink-bad); }
 .linkchip { text-decoration: none; display: inline-flex; align-items: center; }
 .kn-linklist a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* ---- chat with the Chief (docs/chief-chat.md): phone first, the composer stays above the keyboard ---- */
+.chatpage { display: flex; flex-direction: column; gap: .8rem; padding-bottom: calc(var(--composer-h, 120px) + 5.4rem); }
+.chathdr { display: flex; flex-direction: column; gap: .5rem; }
+.chatstate[data-state="thinking"] { color: var(--accent); }
+.chatstate[data-state="quiet"] { color: var(--good); }
+.chatstate[data-state="asleep"], .chatstate[data-state="off"] { color: var(--muted); }
+.chatchips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.chatchip { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; min-width: 0; }
+.chatchip select.input { min-height: 44px; padding-top: .35rem; padding-bottom: .35rem; width: auto; max-width: 100%; }
+.chatcheck { min-height: 44px; cursor: pointer; }
+.chatcheck input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+.chathint, .chatopencount, .chatempty { margin: 0; font-size: .85rem; }
+.chatopencount { color: var(--ink-warn); font-weight: 700; }
+.chatlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.chatrow { display: flex; min-width: 0; }
+.chatrow.mine { justify-content: flex-end; }
+.chatbubble { max-width: min(85%, 38rem); min-width: 0; padding: .55rem .75rem; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.chatrow.mine .chatbubble { background: var(--accent); border-color: transparent; color: #fff; border-bottom-right-radius: 4px; }
+.chatrow.chief .chatbubble, .chatrow.other .chatbubble { border-bottom-left-radius: 4px; }
+.chatrow[data-open="true"] .chatbubble { box-shadow: inset 3px 0 0 var(--warn); }
+.chathead { display: flex; align-items: baseline; gap: .5rem; font-size: .78rem; margin-bottom: .15rem; }
+.chatrow.mine .chathead .muted, .chatrow.mine .chatmeta .muted, .chatrow.mine .chatquote { color: #ffffffcc; }
+.chattext { margin: 0; white-space: pre-wrap; }
+.chatquote { font-size: .78rem; border-left: 2px solid var(--border); padding-left: .5rem; margin-bottom: .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chatmeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .2rem .6rem; margin-top: .25rem; font-size: .72rem; }
+.chatopen { font-weight: 700; color: var(--ink-warn); }
+.chatrow.mine .chatopen { color: #fff; }
+.chatatts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.chatimg { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; line-height: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--bg); }
+.chatimg img { display: block; max-width: min(100%, 14rem); max-height: 10rem; width: auto; height: auto; object-fit: contain; background: var(--bg); }
+.chatfile { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .3rem .6rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); text-decoration: none; font-size: .82rem; max-width: 100%; }
+.chatfname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chatcard { width: min(100%, 38rem); display: flex; flex-direction: column; gap: .5rem; padding: .8rem .9rem; border-radius: 16px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.chatcard[data-state="answered"], .chatcard[data-state="done"], .chatcard[data-state="rejected"], .chatcard[data-state="failed"] { border-color: var(--border); }
+.chatcardhead { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; font-size: .85rem; }
+.chatq { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.chatreason { margin: 0; font-size: .82rem; overflow-wrap: anywhere; }
+.chatanswered { margin: 0; color: var(--ink-good); font-weight: 600; overflow-wrap: anywhere; }
+.chatopts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chatopts .btn { min-height: 44px; }
+.chatfree { display: flex; gap: .5rem; }
+.chatfree .input { min-width: 0; flex: 1 1 auto; }
+.chathold { display: flex; flex-direction: column; gap: .4rem; padding: .6rem .75rem; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: .85rem; }
+.chaterr { margin: 0; color: var(--ink-bad); font-size: .85rem; }
+.chatend { height: 1px; }
+.chatcomposer {
+  position: fixed; left: 0; right: 0; z-index: 15; display: flex; flex-direction: column; gap: .4rem;
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px)); padding: .6rem .8rem .7rem;
+  background: var(--surface); border-top: 1px solid var(--border);
+}
+.chatcomposer[data-kb="open"] { bottom: var(--kb, 0px); padding-bottom: .6rem; }
+.chatinput { display: flex; align-items: flex-end; gap: .5rem; }
+.chatinput .area { font: inherit; flex: 1 1 auto; min-width: 0; min-height: 44px; max-height: 8rem; resize: none; field-sizing: content; }
+.chatattach, .chatsend { min-height: 44px; flex: none; }
+.chatattach { min-width: 44px; padding-left: .6rem; padding-right: .6rem; }
+.chatpending { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chatpend { max-width: 100%; cursor: default; }
+.chatx { background: transparent; border: 0; color: var(--muted); cursor: pointer; min-width: 44px; min-height: 44px; margin: -.5rem -.7rem -.5rem -.3rem; }
+.chatreadonly { margin: 0; font-size: .85rem; }
+.navbadge { margin-left: auto; min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; background: var(--accent); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1.25rem; text-align: center; }
+.navtab { position: relative; }
+.navtab .navbadge { position: absolute; top: .35rem; left: calc(50% + .45rem); margin: 0; }
+@media (min-width: 900px) {
+  .chatpage { padding-bottom: 1rem; }
+  .chatcomposer { position: sticky; bottom: 0; left: auto; right: auto; border: 1px solid var(--border); border-radius: 16px; margin-top: .4rem; }
+  .chatcomposer[data-kb="open"] { bottom: 0; }
+}

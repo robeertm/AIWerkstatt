@@ -363,3 +363,33 @@ export const saveKnowledge = (body: { path: string; content: string; base_rev: n
   req(`${kno}/doc`, 'PUT', body).then(j<import('./types').KnowledgeDoc>)
 export const restoreKnowledge = (path: string, rev: number, baseRev: number) =>
   req(`${kno}/restore`, 'POST', { path, rev, base_rev: baseRev }).then(j<import('./types').KnowledgeDoc>)
+
+// chat with the Chief (docs/chief-chat.md)
+export const getChat = (since = 0, limit = 100) =>
+  fetch(`/api/firm/chat?since=${since}&limit=${limit}`).then(j<import('./chat').ChatView>)
+export type ChatDraft = { text: string; attachments: { name: string; mime: string; data: string }[]; force?: boolean }
+/** Raw answer: the view needs the 409 "this looks like a key" case, which is not an error to show. */
+export const postChat = async (d: ChatDraft): Promise<{ ok: true; message: import('./chat').ChatMessage } | { ok: false; secret: true; rules: string[] }> => {
+  const r = await req('/api/firm/chat/messages', 'POST', d)
+  if (r.status === 409) {
+    const body = await r.clone().json().catch(() => null)
+    if (body?.looks_secret) return { ok: false, secret: true, rules: body.rules || [] }
+  }
+  const data = await j<{ message: import('./chat').ChatMessage }>(r)
+  return { ok: true, message: data.message }
+}
+export const readChat = (upto: number) => req('/api/firm/chat/read', 'POST', { upto }).then(j<{ upto: number; unread: number }>)
+export const answerQuestion = async (id: number, answer: string, force = false) => {
+  const r = await req(`/api/firm/chat/questions/${id}/answer`, 'POST', { answer, force })
+  if (r.status === 409) {
+    const body = await r.clone().json().catch(() => null)
+    if (body?.looks_secret) return { secret: true as const }
+  }
+  await j<unknown>(r)
+  return { secret: false as const }
+}
+export const approveProposal = (id: number) => req(`/api/firm/chat/proposals/${id}/approve`, 'POST', {}).then(j<unknown>)
+export const decideChiefProposal = (id: number, approve: boolean) => req(`/api/firm/chief/proposals/${id}/decide`, 'POST', { approve }).then(j<unknown>)
+export const setChiefMode = (mode: string) => req('/api/firm/chief/mode', 'PUT', { mode }).then(j<unknown>)
+export const setChiefModel = (model: string, effort: string) => req('/api/firm/chat/model', 'PUT', { model, effort }).then(j<unknown>)
+export const setChatMemberWrite = (member_write: boolean) => req('/api/firm/chat/settings', 'PUT', { member_write }).then(j<{ member_write: boolean }>)

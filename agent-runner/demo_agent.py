@@ -73,6 +73,12 @@ def chief_turn(content):
                                        c.get("open_questions") or 0, c.get("pending_proposals") or 0),
                                    "--next", "Look at the queue first."], capture_output=True, text=True, timeout=60)
         note = " Handover written." if h.returncode == 0 else " Could not write the handover."
+    # every human message gets its own chat reply (the real Chief does the same with `aiw reply`)
+    import re
+    for num in re.findall(r"^- message #(\d+) from", str(content), re.M)[:20]:
+        subprocess.run(argv + ["reply", num, "Demo Chief: I read your message #%s. In the demo I do not act on it; "
+                               "connect a real provider for a real Chief." % num],
+                       capture_output=True, text=True, timeout=60)
     return ("Demo Chief: woke up for %s. Mode %s, %d project(s), %d open question(s), %d proposal(s) waiting. "
             "Nothing to decide in the demo; going back to sleep.%s" % (
                 first or "a batch", c.get("mode"), len(st.get("projects") or []), c.get("open_questions") or 0,

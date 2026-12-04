@@ -8,6 +8,8 @@ taken from the command line or printed. ``AIW_API`` is the address of the web ap
     aiw task <project> "<title>" "<text>" [--model M] [--effort E] [--reason R]
     aiw followup <thread> "<text>" [--reason R]
     aiw priority <thread> <urgent|normal|front|up|down|end|position> [--position N]
+    aiw reply <message number> "<text>"      answer ONE chat message (every human message needs its own reply)
+    aiw say "<text>"                         a chat note that answers nothing in particular
     aiw ask "<question>" [--option A] [--option B] ...
     aiw propose <task|followup|priority> '<json payload>' [--reason R]
     aiw knowledge search <words...> | show <path>
@@ -170,6 +172,20 @@ def cmd_ask(args):
     out({"question": d["question"]["id"], "note": "the answer arrives as an event in a later wake"})
 
 
+def cmd_reply(args):
+    if len(args) != 2:
+        raise Fail('usage: aiw reply <message number> "<text>"', 2)
+    _, d = call("POST", "/api/firm/chief/reply", {"reply_to": _int(args[0], "message number"), "text": args[1]})
+    out({"reply": d["message"]["id"], "answers": d["message"]["reply_to"]})
+
+
+def cmd_say(args):
+    if len(args) != 1:
+        raise Fail('usage: aiw say "<text>"', 2)
+    _, d = call("POST", "/api/firm/chief/say", {"text": args[0]})
+    out({"note": d["message"]["id"]})
+
+
 def cmd_propose(args):
     pos, got = opts(args, ("reason",))
     if len(pos) != 2:
@@ -273,8 +289,8 @@ def cmd_issue(args):
 
 
 COMMANDS = {"status": cmd_status, "task": cmd_task, "followup": cmd_followup, "priority": cmd_priority,
-            "ask": cmd_ask, "propose": cmd_propose, "knowledge": cmd_knowledge, "decision": cmd_decision,
-            "request": cmd_request, "handover": cmd_handover, "lesson": cmd_lesson,
+            "ask": cmd_ask, "reply": cmd_reply, "say": cmd_say, "propose": cmd_propose, "knowledge": cmd_knowledge,
+            "decision": cmd_decision, "request": cmd_request, "handover": cmd_handover, "lesson": cmd_lesson,
             "issue": cmd_issue}
 
 

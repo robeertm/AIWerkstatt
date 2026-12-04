@@ -13,7 +13,7 @@ batch and ends on its own idle timeout. The project is hidden in the gallery (an
 project list; a user slug cannot start with `_`), is created on the first wake, and uses the provider, model and effort
 from `AIWERKSTATT_CHIEF_PROVIDER` / `_MODEL` / `_EFFORT` (default: the provider of the newest own project, else
 `claude`, with its default model). Later changes go through the normal project settings route
-(`POST /api/projects/_chief/settings`, admins); a model chip in the chat comes with entry C3. Its first message is complete: no web-app preamble, build block, vault or context pack is added.
+(`POST /api/projects/_chief/settings`, admins); the chat has a model chip for admins ([chief-chat.md](chief-chat.md)). Its first message is complete: no web-app preamble, build block, vault or context pack is added.
 
 The Chief has no tool that changes the company except the `aiw` command (below), and `aiw` only reaches the routes of the
 positive list in this document.
@@ -82,8 +82,7 @@ proposal with the reason "daily action budget used up".
 - **Questions** (`chief_questions`): the Chief asks a person (text, up to 6 options, at most 20 open). An admin answers
   (with options: one of them); the answer is an event that wakes the Chief at once.
 - **Messages**: an admin writes to the Chief; this is an event that wakes it at once (refused while the mode is `off`).
-  The Chief answers each message in its reply, one paragraph per message, starting with its number. The chat view that
-  builds on this is entry C3.
+  The Chief answers each message with its own `aiw reply <number>` (see [chief-chat.md](chief-chat.md)).
 - Decisions and requests for the [decision register and request book](firm-book.md) are always proposals in the book, in
   every mode; an admin decides there.
 
@@ -122,6 +121,7 @@ list (people act directly).
 | `/api/firm/chief/act` | POST | a write by mode: `{done}` (201) or `{proposal}` (202) |
 | `/api/firm/chief/propose` | POST | always a proposal (202) |
 | `/api/firm/chief/ask` | POST | ask a question (201) |
+| `/api/firm/chief/reply`, `/api/firm/chief/say` | POST | chat: answer one message / a note (201), see [chief-chat.md](chief-chat.md) |
 | `/api/firm/chief/book` | POST | `kind` decision or request: always a book proposal (202) |
 | `/api/firm/chief/handover` | POST | `{state, open, next}`: today's handover into knowledge (201, see [chief-events.md](chief-events.md)) |
 | `/api/firm/chief/knowledge/search` | GET | search the knowledge store |
@@ -155,6 +155,8 @@ by `AIW_TOKEN_FILE` and calls `AIW_API` (default `http://web:8095`). In any run 
 | `aiw task <project> "<title>" "<text>" [--model M] [--effort E] [--reason R]` | file a task (by mode) |
 | `aiw followup <thread> "<text>" [--reason R]` | follow-up on a task (by mode) |
 | `aiw priority <thread> <urgent\|normal\|front\|up\|down\|end\|position> [--position N]` | change queue priority (by mode) |
+| `aiw reply <number> "<text>"` | answer ONE chat message (every human message needs its own reply) |
+| `aiw say "<text>"` | a chat note that answers nothing in particular |
 | `aiw ask "<question>" [--option A] [--option B] ...` | ask a person |
 | `aiw propose <task\|followup\|priority> '<json payload>' [--reason R]` | always a proposal |
 | `aiw knowledge search <words...>` / `aiw knowledge show <path>` | read the knowledge store |
@@ -219,7 +221,7 @@ overwritten**; edit it in the knowledge view like any note. The Chief reads it a
 knowledge store, the built-in defaults are used. The defaults say, in short:
 
 1. Check the decision register before asking a person.
-2. Answer every human message on its own, by number.
+2. Answer every human message with its own `aiw reply <number>`.
 3. Done means published and checked, not "a branch exists".
 4. Never write a credential anywhere, never ask for one.
 5. Never release, publish, approve plans, change settings, users, providers or secrets, or install updates; propose a task instead.
@@ -288,5 +290,5 @@ open questions plus pending proposals (state `asleep`, `awake` or `off`).
 
 | Entry | What |
 | --- | --- |
-| C3 | chat view with question and proposal cards |
+| C3 | chat view with question and proposal cards: built, see [chief-chat.md](chief-chat.md) |
 | C4 | done: more wake events, the daily handover, lesson proposals: [chief-events.md](chief-events.md) |
