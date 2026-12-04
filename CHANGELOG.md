@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Release gate went red on 0.68.0: the Copilot settings route (`PUT /api/providers/copilot/settings`) had no access line,
+  so it would have been refused for everyone. It now needs an admin with a fresh "settings" confirmation like the other
+  provider settings. The Copilot CLI is listed in the third-party notices, and the credential-in-argv guard knows the
+  `--secret-env-vars=NAMES` option (variable names only, never values) while still catching every other secret-looking
+  argument.
+
 ## 0.68.0 — 2026-12-04
 
 ### Added

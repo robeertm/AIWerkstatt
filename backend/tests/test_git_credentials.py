@@ -190,13 +190,19 @@ class NoCredentialsInArgv(unittest.TestCase):
                 out.extend(n.args)
         return out
 
+    # ``--secret-env-vars=A,B`` (Copilot CLI) lists the NAMES of environment variables the CLI must hide from its own
+    # tool output - the values never travel in argv. Only that exact shape of option is exempt: upper-case variable
+    # names, nothing else after the equals sign (``--secret=abc`` or ``--secret-env-vars=abc123`` stay findings).
+    NAMES_ONLY = re.compile(r"--secret-env-vars=[A-Z][A-Z0-9_]*(?:,[A-Z][A-Z0-9_]*)*\Z")
+
     @classmethod
     def _bad(cls, expr):
         for n in ast.walk(expr):
             ident = n.id if isinstance(n, ast.Name) else n.attr if isinstance(n, ast.Attribute) else None
             if ident and cls.BAD_NAME.search(ident):
                 return "name %r" % ident
-            if isinstance(n, ast.Constant) and isinstance(n.value, str) and cls.BAD_TEXT.search(n.value):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and cls.BAD_TEXT.search(n.value) \
+                    and not cls.NAMES_ONLY.match(n.value):
                 return "text %r" % n.value[:40]
             if isinstance(n, ast.JoinedStr):       # an f-string is checked with its holes marked, so a split URL shows
                 text = "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values)
@@ -265,6 +271,10 @@ class NoCredentialsInArgv(unittest.TestCase):
             'import subprocess\nsubprocess.check_output(["x", self.secret_value])',
             'class A:\n    def build_argv(self, ctx):\n        argv = ["x"]\n        argv += ["--api-key", ctx.key]\n'
             '        return argv',
+            # only the exact "names of variables" shape of the hide-from-output option is exempt
+            'import subprocess\nsubprocess.run(["cli", "--secret=abc123"])',
+            'import subprocess\nsubprocess.run(["cli", "--secret-env-vars=abc123"])',
+            'import subprocess\nsubprocess.run(["cli", "--secret-env-vars=A_B --token=zzz"])',
         ]
         for b in baits:
             self.assertTrue(self.findings(b), b)
@@ -274,6 +284,7 @@ class NoCredentialsInArgv(unittest.TestCase):
             'import subprocess\nsubprocess.run(["git", "-C", path, "status"], env=env)',
             'import subprocess\ndef f(a):\n    argv = ["git"]\n    argv += list(a)\n    subprocess.run(argv, env=e)',
             'class A:\n    def build_argv(self, ctx):\n        return ["claude", "--model", ctx.model]',
+            'import subprocess\nsubprocess.run(["cli", "--secret-env-vars=COPILOT_GITHUB_TOKEN,GH_TOKEN"], env=e)',
         ]
         for c in clean:
             self.assertEqual(self.findings(c), [], c)

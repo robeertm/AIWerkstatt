@@ -97,6 +97,7 @@ RULES = {
     "providers_signin_cancel": ADMIN_WRITE,
     "providers_check": ADMIN_WRITE,            # format check only, stores nothing
     "providers_probe": ADMIN_WRITE,            # one tiny test call with the stored credential
+    "copilot_settings_put": _r("admin", "write", "settings"),   # company host + allowed model ids of the Copilot provider
     "github_connect": _r("admin", "write", "secrets"),
     "github_disconnect": _r("admin", "write", "secrets"),
     "app_wish_pending": ADMIN_READ, "app_wish_image": ADMIN_READ,

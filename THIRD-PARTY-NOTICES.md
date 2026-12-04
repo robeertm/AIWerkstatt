@@ -65,6 +65,7 @@ Installed with `npm install -g` while the agent-runner image is built on your ma
 - `@anthropic-ai/claude-code` 2.1.332 - Proprietary - (c) Anthropic PBC. All rights reserved. Use is subject to Anthropic's legal agreements (https://www.anthropic.com/legal).
 - `@openai/codex` latest at build time - Apache-2.0 - Copyright OpenAI
 - `@google/gemini-cli` latest at build time - Apache-2.0 - Copyright Google LLC
+- `@github/copilot` 1.0.120 - Proprietary - (c) GitHub, Inc. Use is subject to GitHub's terms (see the LICENSE.md shipped with the package and https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features).
 
 ## Licence texts
 
