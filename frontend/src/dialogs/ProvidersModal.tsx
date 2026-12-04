@@ -4,6 +4,8 @@ import * as api from '../api'
 import { t } from '../i18n'
 import { type Classified, cleanPaste, needsRenewal, pasteKey, pasteTone } from '../signin'
 import { CredentialStatus, SubscriptionSignin } from './SubscriptionSignin'
+import { CopilotPanel } from './CopilotSignin'
+import { isTesting } from '../copilot'
 
 const TONE: Record<string, string> = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)' }
 // The one-line hint under a provider card, in the language of the page (the server's English line is the fallback).
@@ -89,6 +91,8 @@ function ProviderCard({ p, isAdmin, reload, autoRenew }: { p: Provider; isAdmin:
       </div>
       {p.auth_modes.length === 0 ? (
         <div className="muted" style={{ fontSize: '.85rem' }}>{p.id === 'demo' ? t('providers.help.demo') : p.key_help}</div>
+      ) : p.id === 'copilot' ? (
+        <CopilotPanel p={p} isAdmin={isAdmin} reload={reload} />
       ) : !isAdmin ? (
         <>
           {c && <CredentialStatus c={c} />}
@@ -133,13 +137,19 @@ export function ProvidersModal({ onClose, isAdmin, renew }: { onClose: () => voi
   const [list, setList] = useState<Provider[]>([])
   const load = useCallback(() => api.getProviders().then((r) => setList(r.providers)).catch(() => {}), [])
   useEffect(() => { load() }, [load])
-  // while a test call runs, ask again every two seconds (it takes a few seconds in a container)
-  const testing = list.some((p) => p.credential?.check?.result === 'running')
+  // while a test call runs, ask again every two seconds (it takes a few seconds in a container);
+  // Copilot starts its own test right after the sign-in, so "not tested yet" counts too, for at most 2.5 minutes
+  const testing = list.some((p) => p.id === 'copilot' ? p.connected && isTesting(p.credential?.check?.result) : p.credential?.check?.result === 'running')
+  const since = useRef(0)
   useEffect(() => {
-    if (!testing) return
-    const timer = window.setInterval(load, 2000)
+    if (!testing) { since.current = 0; return }
+    if (!since.current) since.current = Date.now()
+    const timer = window.setInterval(() => {
+      if (Date.now() - since.current > 150000 && !list.some((p) => p.credential?.check?.result === 'running')) return
+      load()
+    }, 2000)
     return () => window.clearInterval(timer)
-  }, [testing, load])
+  }, [testing, load, list])
   return (
     <div className="scrim" onClick={onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()}>

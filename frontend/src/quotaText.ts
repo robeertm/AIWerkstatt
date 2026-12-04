@@ -2,7 +2,7 @@
  * Plain-language text for the per-account quota controllers. Kept free of React so `node --test frontend/tests/`
  * can pin it. The wording lives in the catalogs (`quotaAcc.*`); this file only picks which sentence fits.
  */
-import { fmtNum } from './i18n/core.ts'
+import { fmtNum, fmtDateTime, t } from './i18n/core.ts'
 import type { AccountQuota } from './types'
 
 /** "42 %" / "+3.5 %"; a missing value is a dash. */
@@ -76,4 +76,22 @@ export function parseHandCap(raw: string): number | null {
   const v = String(raw).trim()
   if (!/^\d{1,4}$/.test(v)) return null
   return Number(v)
+}
+
+/** Month window (GitHub Copilot): the card says "this month" where a week account says nothing about the window. */
+export const isMonth = (a: AccountQuota) => a.window?.kind === 'month'
+
+/** The credits line of a month account: used / limit / left in the plan's unit, with the reset date. Null when unknown. */
+export function creditsLine(a: AccountQuota): Sentence | null {
+  const c = a.credits
+  if (!c) return null
+  const unit = c.unit === 'requests' ? t('quotaAcc.unit.requests') : t('quotaAcc.unit.credits')
+  const n = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '–' : fmtNum(v, { maximumFractionDigits: 1 }))
+  const date = c.resets_at ? fmtDateTime(c.resets_at * 1000, { dateStyle: 'medium' }) : ''
+  if ((c.basis === 'plan' || c.basis === 'own_budget') && c.limit != null) {
+    const left = c.remaining != null ? c.remaining : Math.max(0, c.limit - (c.used ?? 0))
+    return { id: date ? 'left' : 'leftNoDate', params: { used: n(c.used), limit: n(c.limit), left: n(left), unit, date } }
+  }
+  if (c.used != null) return { id: 'used', params: { used: n(c.used), unit } }
+  return null
 }

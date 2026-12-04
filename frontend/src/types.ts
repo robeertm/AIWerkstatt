@@ -78,6 +78,21 @@ export type Provider = {
   connected: boolean; available: boolean
   credential?: Credential | null        // what is stored (never the value): kind, ends at, last test
   signin?: boolean                      // the guided subscription sign-in can run on this installation
+  copilot?: CopilotInfo                 // GitHub Copilot only: company settings, this month's allowance, network
+}
+
+// GitHub Copilot (provider "copilot"): what GET /api/providers adds to the provider entry.
+export type CopilotMonth = {
+  at: number | null; stale: boolean; unit: 'ai_credits' | 'requests' | string
+  basis: 'plan' | 'own_budget' | 'usage_only' | null
+  used: number | null; limit: number | null; remaining: number | null; pct: number | null
+  resets_at: number | null; overage_allowed: boolean | null; unlimited: boolean | null; after_reset: boolean | null
+  access: string | null; capacity: string | null; models: string[] | null
+}
+export type CopilotInfo = {
+  host: string; models: string[]; learned_models: string[]; month: CopilotMonth | null
+  account: { id: string; name: string; kind: string; budget_credits: number | null } | null
+  network: { proxy: boolean; ca_file: boolean; ca_ok: boolean }
 }
 
 export type Project = {
@@ -231,12 +246,18 @@ export type AccountState =
   'off' | 'disabled' | 'no_source' | 'no_budget' | 'local' | 'unlimited' | 'unreadable' | 'on_plan' | 'behind_plan'
   | 'ahead_of_plan' | 'emergency_brake' | 'window_guard' | 'budget_spent' | 'unknown'
 export type AccountKind = 'subscription' | 'api_key' | 'local'
+export type AccountCredits = {
+  basis: 'plan' | 'own_budget' | 'usage_only' | null; unit: 'ai_credits' | 'requests' | string
+  used: number | null; limit: number | null; remaining: number | null; pct: number | null
+  resets_at: number | null; overage_allowed: boolean | null; budget: number | null
+}
 export type AccountMode = 'off' | 'observe' | 'on'
 export type AccountQuota = {
   id: string; name: string; provider: string; provider_label: string; kind: AccountKind; enabled: boolean
   mode: AccountMode; mode_source: string; mode_since: string | null; mode_by: string | null
   state: AccountState | string; readable: boolean; stale: boolean
   window: { kind: 'week' | 'day' | 'month'; start: string; reset: string; goal: string } | null
+  credits?: AccountCredits | null       // plan allowance in credits or requests (GitHub Copilot, month window)
   week: { actual_pct: number | null; target_pct: number | null; gap_pct: number | null; goal_pct: number
           forecast_goal_pct: number | null; estimated: boolean; raw_pct: number | null }
   tokens: { used: number; budget: number | null } | null

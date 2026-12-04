@@ -282,6 +282,8 @@ ADDED_COLUMNS = (
     ("provider_accounts", "runtime", "TEXT NOT NULL DEFAULT 'cli'"),
     ("provider_accounts", "api_form", "TEXT NOT NULL DEFAULT 'auto'"),
     ("provider_accounts", "endpoint", "TEXT NOT NULL DEFAULT ''"),
+    # GitHub Copilot (docs/providers-copilot.md): an optional monthly budget of the plan's unit (AI credits) per account
+    ("provider_accounts", "budget_credits", "INTEGER"),
     # issue watch flow (entry I2): the fix file and text the proof looks for, the accepted proof, when the final reply
     # was posted, and the last release tag the automatic proof check looked at
     ("issue_cases", "fix_path", "TEXT NOT NULL DEFAULT ''"),

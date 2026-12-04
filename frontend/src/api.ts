@@ -134,6 +134,10 @@ export const getSignin = (id: string, sid: string) => fetch(`/api/providers/${id
 export const sendSigninCode = (id: string, sid: string, code: string) =>
   req(`/api/providers/${id}/signin/${sid}/code`, 'POST', { code }).then(body<Signin | { code: string }>)
 export const cancelSignin = (id: string, sid: string) => req(`/api/providers/${id}/signin/${sid}`, 'DELETE').then(body<Signin>)
+export const copilotSettings = (settings: { host?: string; models?: string[] }) =>
+  req('/api/providers/copilot/settings', 'PUT', settings).then(body<{ ok?: boolean; code?: string; copilot?: import('./types').CopilotInfo }>)
+export const patchAccountBudget = (id: string, budgetCredits: number | null) =>
+  req(`/api/firm/accounts/${encodeURIComponent(id)}`, 'PATCH', { budget_credits: budgetCredits }).then(body<{ budget_credits?: number | null; error?: string }>)
 export const disconnectProvider = (id: string) => req(`/api/providers/${id}/credentials`, 'DELETE').then(j<{ ok: boolean }>)
 
 // projects

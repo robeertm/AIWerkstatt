@@ -8,5 +8,6 @@ from . import mock  # noqa: F401  (demo — zero config, listed first)
 from . import claude_code  # noqa: F401
 from . import openai_codex  # noqa: F401
 from . import gemini_cli  # noqa: F401
+from . import copilot  # noqa: F401  (GitHub Copilot, docs/providers-copilot.md)
 
 from .base import all_specs, get_spec, register, ProviderSpec, ModelChoice  # noqa: F401

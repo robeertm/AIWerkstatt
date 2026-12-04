@@ -17,7 +17,8 @@ web process and in this container's environment, so the file alone reveals nothi
 
 Environment:
   WK_SIGNIN_DIR      folder for status.json / code / result / cancel (required)
-  WK_SIGNIN_MODE     "signin" (default) or "probe"
+  WK_SIGNIN_MODE     "signin" (default), "probe", or for GitHub Copilot "copilot_signin" / "copilot_probe"
+                     (copilot_signin.py, docs/providers-copilot.md)
   WK_SIGNIN_KEY      hex one-time key (signin mode, at least 2x the token length)
   WK_SIGNIN_TIMEOUT  seconds before giving up (default 600 for signin, 120 for probe)
   CLAUDE_BIN         CLI to run (default "claude"; tests point it at a stand-in)
@@ -317,6 +318,19 @@ def main() -> int:
         return 2
     folder = Folder(path)
     mode = os.environ.get("WK_SIGNIN_MODE", "signin")
+    if mode in ("copilot_signin", "copilot_probe"):
+        # GitHub Copilot (docs/providers-copilot.md): the unmodified `copilot` CLI's device-code sign-in / a test prompt
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import copilot_signin
+        ccli = os.environ.get("COPILOT_BIN", "copilot")
+        if mode == "copilot_probe":
+            return copilot_signin.run_probe(folder, ccli, float(os.environ.get("WK_SIGNIN_TIMEOUT", "120")))
+        key = os.environ.get("WK_SIGNIN_KEY", "")
+        if len(key) < 512:
+            folder.status(state="failed", reason="unknown", detail="missing one-time key")
+            return 2
+        return copilot_signin.run_signin(folder, ccli, key, float(os.environ.get("WK_SIGNIN_TIMEOUT", "600")),
+                                         encrypt, mask)
     cli = os.environ.get("CLAUDE_BIN", "claude")
     if mode == "probe":
         return run_probe(folder, cli, float(os.environ.get("WK_SIGNIN_TIMEOUT", "120")))

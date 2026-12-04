@@ -17,5 +17,15 @@ if [ -f "$SECRET_FILE" ]; then
   set +a
 fi
 
+# Company proxy with its own root certificate (docs/providers-copilot.md "Behind a company proxy"): the web app hands
+# the PEM text over as WK_EXTRA_CA_PEM; Node-based CLIs read extra roots from NODE_EXTRA_CA_CERTS.
+if [ -n "${WK_EXTRA_CA_PEM:-}" ]; then
+  umask 077
+  printf '%s\n' "$WK_EXTRA_CA_PEM" > /tmp/aiw-extra-ca.pem
+  export NODE_EXTRA_CA_CERTS=/tmp/aiw-extra-ca.pem
+  unset WK_EXTRA_CA_PEM
+  umask 022
+fi
+
 cd /workspace 2>/dev/null || true
 exec python3 /runner/session.py

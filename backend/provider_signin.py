@@ -11,6 +11,10 @@ Three parts, all for the provider credentials an admin connects in the Providers
   A flow belongs to the admin who started it; nobody else can read it, feed it or cancel it.
 * ``Probes`` makes one tiny test call. Subscription tokens are tested through the CLI in a container (the token is
   only ever used by the provider's own CLI); API keys with the free model list of the provider's API.
+* GitHub Copilot (docs/providers-copilot.md) uses the same two classes: the helper runs ``copilot login
+  --device-code`` and shows GitHub's verification page plus the one-time code (state ``show_code``); the person
+  confirms on GitHub (the company's single sign-on runs there) and the app notices the end by itself. The test call
+  is one tiny ``copilot -p`` prompt that tells apart single sign-on, organization policy, missing seat and network.
 
 Secrets: the token travels from the container to this process one-time-pad encrypted (the key lives only in memory
 and in the container environment), is stored in the same secrets table as every other provider credential and never
@@ -44,11 +48,19 @@ API_RE = re.compile(r"^sk-ant-api\d\d-[A-Za-z0-9_\-]{20,}$")
 _TOKEN_IN_TEXT = re.compile(r"sk-ant-oat01-[A-Za-z0-9_\-]{20,}")
 _EXPORT = re.compile(r"^\s*(?:export\s+|set\s+|\$env:)?[A-Z_][A-Z0-9_]*\s*=\s*", re.I)
 _SID = re.compile(r"^[0-9a-f]{24}$")
+# GitHub Copilot (docs/providers-copilot.md): OAuth tokens of the Copilot CLI's own sign-in (gho_), user-to-server tokens
+# (ghu_) and fine-grained personal access tokens (github_pat_) work with the CLI; classic tokens (ghp_) do not.
+GH_OAUTH_RE = re.compile(r"^gh[ou]_[A-Za-z0-9]{30,255}$")
+GH_PAT_RE = re.compile(r"^github_pat_[A-Za-z0-9_]{40,255}$")
+SIGNIN_PROVIDERS = ("claude", "copilot")
 
 # reasons a sign-in or a test can end with (the UI has a plain sentence for each)
-SIGNIN_REASONS = ("invalid_code", "no_subscription", "network", "timeout", "no_link", "unavailable", "unknown")
+SIGNIN_REASONS = ("invalid_code", "no_subscription", "network", "timeout", "no_link", "unavailable", "unknown",
+                  "code_expired", "denied", "no_token")
+# sso / policy / no_seat: GitHub Copilot only - single sign-on not authorized for the token, the organization's policy
+# blocks the CLI (or the model), no Copilot seat on the account
 PROBE_RESULTS = ("ok", "invalid", "expired", "no_access", "limited", "no_credit", "unreachable", "unknown",
-                 "not_checked")
+                 "not_checked", "sso", "policy", "no_seat")
 
 
 class SigninError(Exception):
@@ -71,6 +83,9 @@ def classify(provider_id: str, value) -> dict:
     """What was pasted. ``use`` is the credential slot it fits (``oauth``, ``api_key``) or None."""
     v = clean(value)
     out = {"kind": "unknown", "use": None, "length": len(v)}
+    if provider_id == "copilot" and re.match(r"^[A-Z0-9]{4}-[A-Z0-9]{4}$", v):
+        out["kind"] = "signin_code"         # the one-time code belongs on GitHub's page, not here
+        return out
     if len(v) < 20:
         out["kind"] = "empty" if not v else "too_short"
         return out
@@ -93,6 +108,18 @@ def classify(provider_id: str, value) -> dict:
             out["kind"] = "other_provider"
         elif "#" in v and re.match(r"^[A-Za-z0-9_\-]+#[A-Za-z0-9_\-]+$", v):
             out["kind"] = "signin_code"
+        return out
+    if provider_id == "copilot":
+        if GH_OAUTH_RE.match(v):
+            out.update(kind="subscription", use="oauth", token_type="oauth")
+        elif GH_PAT_RE.match(v):
+            out.update(kind="subscription", use="oauth", token_type="fine_grained")
+        elif v.startswith("ghp_"):
+            out["kind"] = "classic_token"       # the CLI rejects classic personal access tokens
+        elif re.match(r"^gh[sr]_", v):
+            out["kind"] = "unknown"             # app installation / refresh tokens are not for people
+        elif v.startswith("sk-") or v.startswith("AIza"):
+            out["kind"] = "other_provider"
         return out
     if provider_id == "codex":
         if v.startswith("sk-ant-") or v.startswith("AIza"):
@@ -145,7 +172,9 @@ def save(pid, value, *, by, source, now=None) -> dict:
         store.set_secret("provider:%s:key" % pid, v)
         store.delete_secret("provider:%s:oauth" % pid)
     m = {"kind": c["kind"], "source": source, "by": by, "connected_at": now}
-    if c["kind"] == "subscription":
+    if c.get("token_type"):
+        m["token_type"] = c["token_type"]
+    if c["kind"] == "subscription" and pid != "copilot":   # a Copilot sign-in token has no fixed end the app knows
         # A token from the guided sign-in was made just now; a pasted one at some earlier day (at the latest now).
         m["expires_at"] = now + YEAR
         m["expires_known"] = source == "signin"
@@ -183,6 +212,8 @@ def view(pid, now=None) -> dict | None:
     out = {"kind": kind, "source": m.get("source") or "unknown", "connected_at": m.get("connected_at"),
            "expires_at": None, "expires_known": False, "days_left": None, "renew_soon": False, "expired": False,
            "check": m.get("check") or {"result": "not_checked", "at": None}}
+    if m.get("token_type"):
+        out["token_type"] = m["token_type"]
     if kind == "subscription" and m.get("expires_at"):
         left = int(m["expires_at"]) - now
         out.update(expires_at=int(m["expires_at"]), expires_known=bool(m.get("expires_known")),
@@ -218,14 +249,15 @@ class _LocalHandle:
 class LocalLauncher:
     """Runs agent-runner/signin.py as a child process (development and tests; ``AIWERKSTATT_SIGNIN_LOCAL=1``)."""
 
-    def __init__(self, script=None, cli=None):
+    def __init__(self, script=None, cli=None, copilot_cli=None):
         here = os.path.dirname(os.path.abspath(__file__))
         self.script = script or os.path.join(os.path.dirname(here), "agent-runner", "signin.py")
         self.cli = cli or os.environ.get("AIWERKSTATT_SIGNIN_CLI", "claude")
+        self.copilot_cli = copilot_cli or os.environ.get("AIWERKSTATT_SIGNIN_COPILOT_CLI", "copilot")
 
     def launch(self, mode, folder, env):
         e = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "WK_SIGNIN_DIR": folder, "WK_SIGNIN_MODE": mode,
-             "CLAUDE_BIN": self.cli, **env}
+             "CLAUDE_BIN": self.cli, "COPILOT_BIN": self.copilot_cli, **env}
         proc = subprocess.Popen([sys.executable, "-I", self.script], env=e, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return _LocalHandle(proc)
@@ -285,13 +317,21 @@ def _decrypt(cipher_hex, key):
 
 
 # ---------------------------------------------------------------- guided sign-in
+ACTIVE_STATES = ("starting", "open_link", "show_code", "checking")
+# What the Copilot CLI prints for its device code flow: GitHub's verification page (github.com or a data-residency
+# host <name>.ghe.com) and a one-time code like ABCD-1234. Nothing else is ever shown as a link.
+DEVICE_URL_RE = re.compile(r"^https://(?:github\.com|[A-Za-z0-9-]{1,63}\.ghe\.com)/login/device(?:[/?][^\s\"'<>]*)?$")
+DEVICE_CODE_RE = re.compile(r"^[A-Z0-9]{4}-[A-Z0-9]{4}$")
+
+
 class Flows:
     """At most one sign-in at a time per installation; each belongs to the admin who started it."""
 
-    def __init__(self, launcher_fn, base_dir, on_token, ttl=SIGNIN_TTL, poll=0.4):
+    def __init__(self, launcher_fn, base_dir, on_token, ttl=SIGNIN_TTL, poll=0.4, env_fn=None):
         self._launcher_fn = launcher_fn
         self.base_dir = base_dir
         self._on_token = on_token
+        self._env_fn = env_fn          # fn(provider) -> extra helper environment (Copilot: company host, proxy, CA)
         self.ttl = ttl
         self.poll = poll
         self._lock = threading.Lock()
@@ -307,15 +347,17 @@ class Flows:
     def _public(self, f):
         out = {"id": f["id"], "provider": f["provider"], "state": f["state"], "started": f["started"],
                "reason": f.get("reason"), "detail": f.get("detail") or ""}
-        if f["state"] in ("open_link", "checking") and f.get("url"):
+        if f["state"] in ("open_link", "show_code", "checking") and f.get("url"):
             out["url"] = f["url"]
+        if f["state"] in ("show_code", "checking") and f.get("user_code"):
+            out["user_code"] = f["user_code"]       # GitHub's one-time device code (shown to the person anyway)
         return out
 
     def _active(self):
-        return [f for f in self._flows.values() if f["state"] in ("starting", "open_link", "checking")]
+        return [f for f in self._flows.values() if f["state"] in ACTIVE_STATES]
 
     def start(self, user, provider="claude"):
-        if provider != "claude":
+        if provider not in SIGNIN_PROVIDERS:
             raise SigninError("unsupported", 404)
         launcher = self._launcher_fn()
         if launcher is None:
@@ -336,9 +378,14 @@ class Flows:
              "folder": folder, "key": key, "handle": None}
         with self._lock:
             self._flows[sid] = f
+        env = {"WK_SIGNIN_KEY": key.hex(), "WK_SIGNIN_TIMEOUT": str(self.ttl)}
+        if self._env_fn is not None:
+            try:
+                env.update(self._env_fn(provider) or {})
+            except Exception:
+                pass
         try:
-            f["handle"] = launcher.launch("signin", folder, {"WK_SIGNIN_KEY": key.hex(),
-                                                            "WK_SIGNIN_TIMEOUT": str(self.ttl)})
+            f["handle"] = launcher.launch("copilot_signin" if provider == "copilot" else "signin", folder, env)
         except Exception:
             self._finish(f, "failed", reason="unavailable")
             raise SigninError("unavailable", 409)
@@ -360,6 +407,8 @@ class Flows:
     def submit_code(self, sid, user, code):
         f = self._get(sid, user)
         c = clean(code)
+        if f["provider"] == "copilot":
+            raise SigninError("not_waiting", 409)   # the code is confirmed on GitHub's page, nothing is typed here
         if f["state"] != "open_link":
             raise SigninError("not_waiting", 409)
         if not c or len(c) > 1024 or not re.match(r"^[\x21-\x7e]+$", c):
@@ -374,7 +423,7 @@ class Flows:
 
     def cancel(self, sid, user):
         f = self._get(sid, user)
-        if f["state"] in ("starting", "open_link", "checking"):
+        if f["state"] in ACTIVE_STATES:
             try:
                 _write_private(os.path.join(f["folder"], "cancel"), "1")
             except OSError:
@@ -405,13 +454,13 @@ class Flows:
             h.stop()
         shutil.rmtree(f["folder"], ignore_errors=True)
         with self._lock:
-            f.update(state=state, reason=reason, detail=detail, url=None)
+            f.update(state=state, reason=reason, detail=detail, url=None, user_code=None)
 
     def _watch(self, f):
         deadline = f["started"] + self.ttl + 30
         status_path = os.path.join(f["folder"], "status.json")
         result_path = os.path.join(f["folder"], "result")
-        while f["state"] in ("starting", "open_link", "checking"):
+        while f["state"] in ACTIVE_STATES:
             if time.time() > deadline:
                 self._finish(f, "failed", reason="timeout")
                 return
@@ -421,7 +470,14 @@ class Flows:
                 with self._lock:
                     f["url"] = str(st["url"])[:2000]
                     f["state"] = "open_link"
-            elif state == "checking" and f["state"] == "open_link":
+            elif state == "show_code" and f["state"] == "starting" and st.get("url") and st.get("user_code"):
+                url, code = str(st["url"]), str(st["user_code"])
+                if not DEVICE_URL_RE.match(url) or not DEVICE_CODE_RE.match(code):
+                    self._finish(f, "failed", reason="no_link")
+                    return
+                with self._lock:
+                    f.update(url=url, user_code=code, state="show_code")
+            elif state == "checking" and f["state"] in ("open_link", "show_code"):
                 with self._lock:
                     f["state"] = "checking"
             elif state == "done" and os.path.exists(result_path):
@@ -435,7 +491,9 @@ class Flows:
                     os.remove(result_path)
                 except OSError:
                     pass
-                if not SUB_RE.match(token):
+                ok = (GH_OAUTH_RE.match(token) or GH_PAT_RE.match(token)) if f["provider"] == "copilot" \
+                    else SUB_RE.match(token)
+                if not ok:
                     self._finish(f, "failed", reason="unknown")
                 else:
                     self._store(f, token)
@@ -467,10 +525,13 @@ def check_api_key(key, timeout=15):
 
 
 class Probes:
-    def __init__(self, launcher_fn, base_dir, api_check=check_api_key, ttl=PROBE_TTL, poll=0.5):
+    def __init__(self, launcher_fn, base_dir, api_check=check_api_key, ttl=PROBE_TTL, poll=0.5, env_fn=None,
+                 on_result=None):
         self._launcher_fn = launcher_fn
         self.base_dir = base_dir
         self._api_check = api_check
+        self._env_fn = env_fn          # fn(provider) -> extra helper environment (Copilot: company host, proxy, CA)
+        self._on_result = on_result    # fn(provider, status dict) - Copilot: the quota reading of the test prompt
         self.ttl = ttl
         self.poll = poll
         self._lock = threading.Lock()
@@ -481,7 +542,7 @@ class Probes:
         slot, value = stored(pid)
         if not slot:
             raise SigninError("not_connected", 404)
-        if pid != "claude":
+        if pid not in SIGNIN_PROVIDERS:
             _set_check(pid, "not_checked")
             return "not_checked"
         with self._lock:
@@ -494,10 +555,10 @@ class Probes:
 
     def _run(self, pid, slot, value):
         try:
-            if slot == "api_key":
+            if slot == "api_key" and pid == "claude":
                 result, detail = self._api_check(value), ""
             else:
-                result, detail = self._via_cli(value)
+                result, detail = self._via_cli(value, pid)
             if stored(pid)[1] == value:              # still the same credential (not replaced meanwhile)
                 _set_check(pid, result if result in PROBE_RESULTS else "unknown", detail)
         except Exception:
@@ -507,20 +568,34 @@ class Probes:
             with self._lock:
                 self._running.discard(pid)
 
-    def _via_cli(self, token):
+    def _via_cli(self, token, pid="claude"):
         launcher = self._launcher_fn()
         if launcher is None:
             return "not_checked", ""
         folder = os.path.join(self.base_dir, "probe-" + secrets.token_hex(8))
         os.makedirs(folder, mode=0o700, exist_ok=True)
         handle = None
+        if pid == "copilot":
+            mode, env = "copilot_probe", {"COPILOT_GITHUB_TOKEN": token}
+            if self._env_fn is not None:
+                try:
+                    env.update(self._env_fn(pid) or {})
+                except Exception:
+                    pass
+        else:
+            mode, env = "probe", {"CLAUDE_CODE_OAUTH_TOKEN": token}
+        env["WK_SIGNIN_TIMEOUT"] = str(self.ttl - 30)
         try:
-            handle = launcher.launch("probe", folder, {"CLAUDE_CODE_OAUTH_TOKEN": token,
-                                                       "WK_SIGNIN_TIMEOUT": str(self.ttl - 30)})
+            handle = launcher.launch(mode, folder, env)
             deadline = time.time() + self.ttl
             while time.time() < deadline:
                 st = _read_json(os.path.join(folder, "status.json"))
                 if st.get("state") == "done":
+                    if self._on_result is not None:
+                        try:
+                            self._on_result(pid, st)
+                        except Exception:
+                            pass
                     return str(st.get("result") or "unknown"), str(st.get("detail") or "")
                 time.sleep(self.poll)
             return "unreachable", "timeout"

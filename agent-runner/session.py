@@ -350,8 +350,9 @@ def write_limit(until, since, known=False):
 
 
 def write_plan(ev, now=None):
-    """Plan windows the CLI itself reported (its `rate_limit_event`), one file per provider + account. A window the
-    event does not mention keeps its last reading; every window carries the time it was read. Never raises."""
+    """Plan windows the CLI itself reported (Claude: its `rate_limit_event`; Copilot: `session.quota_observation`, the
+    `monthly` slot), one file per provider + account. A window the event does not mention keeps its last reading; every
+    window carries the time it was read. Never raises."""
     now = int(time.time() if now is None else now)
     acct = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("WK_ACCOUNT", ""))[:60]
     path = os.path.join(PLAN_DIR, "%s%s.json" % (re.sub(r"[^a-z0-9_-]", "_", PROVIDER.lower()) or "claude",
@@ -365,11 +366,18 @@ def write_plan(ev, now=None):
                 d = {}
         except (OSError, ValueError):
             d = {}
-        for slot in ("session", "weekly"):
+        for slot in ("session", "weekly", "monthly"):
             if isinstance(ev.get(slot), dict):
                 d[slot] = dict(ev[slot], at=now)
-        d.update(provider=PROVIDER, account=os.environ.get("WK_ACCOUNT", ""), status=str(ev.get("status") or ""),
-                 at=now, source="cli")
+        if isinstance(ev.get("models"), list):     # models the account really ran on (Copilot: what the org allows)
+            seen = [str(m)[:80] for m in (d.get("models") or []) if isinstance(m, str)]
+            for m in ev["models"]:
+                if isinstance(m, str) and m and m not in seen:
+                    seen.append(m[:80])
+            d["models"] = seen[-40:]
+        d.update(provider=PROVIDER, account=os.environ.get("WK_ACCOUNT", ""), source="cli")
+        if any(isinstance(ev.get(k), dict) for k in ("session", "weekly", "monthly")):
+            d.update(status=str(ev.get("status") or ""), at=now)
         _atomic_write(path, json.dumps(d, ensure_ascii=False))
     except Exception as e:   # the plan display is optional; a run never fails because of it
         log("plan status not written: %r" % e)
@@ -455,6 +463,7 @@ def main():
     sess_out = 0
     sess_in = 0               # input tokens (fresh + cache writes) summed over the session's results
     sess_cost = 0.0
+    sess_credits = [0.0, 0.0]  # [AI credits, premium requests] as reported by the CLI (Copilot); 0 for other providers
     sess_turns = 0
     stopped = False
     stream_retries = 0        # stream aborts (API) since the last real answer
@@ -492,6 +501,10 @@ def main():
         nonlocal bg_tid, bg_empty_since, bg_anchor, stuck
         sess_out += int(ev.get("out_tokens", 0) or 0)
         sess_in += int(ev.get("in_tokens", 0) or 0)
+        sess_credits[0] += float(ev.get("ai_credits", 0) or 0)          # Copilot: AI credits the CLI reported per prompt
+        sess_credits[1] += float(ev.get("premium_requests", 0) or 0)
+        if ev.get("models"):
+            write_plan({"models": ev["models"]})
         sess_cost = max(sess_cost, float(ev.get("cost", 0) or 0))
         sess_turns += 1
         if ev.get("window"):
@@ -983,13 +996,16 @@ def main():
     result["evidence"] = EVIDENCE.as_dict()
     write_status(ctx_pct, 0, 0)
 
-    if sess_out or sess_in or sess_cost:
+    if sess_out or sess_in or sess_cost or sess_credits[0]:
+        usage = {"slug": SLUG, "thread_id": THREAD_ID, "provider": PROVIDER,
+                 "model": MODEL, "output_tokens": sess_out, "input_tokens": sess_in,
+                 "account": os.environ.get("WK_ACCOUNT", ""),
+                 "cost_usd": round(sess_cost, 4), "turns": sess_turns,
+                 "at": int(time.time()), "stopped": stopped}
+        if sess_credits[0] or sess_credits[1]:
+            usage.update(ai_credits=round(sess_credits[0], 4), premium_requests=round(sess_credits[1], 4))
         _atomic_write(os.path.join(USAGE_DIR, "%s-%d-%d.json" % (SLUG, THREAD_ID, int(time.time()))),
-                      json.dumps({"slug": SLUG, "thread_id": THREAD_ID, "provider": PROVIDER,
-                                  "model": MODEL, "output_tokens": sess_out, "input_tokens": sess_in,
-                                  "account": os.environ.get("WK_ACCOUNT", ""),
-                                  "cost_usd": round(sess_cost, 4), "turns": sess_turns,
-                                  "at": int(time.time()), "stopped": stopped}, ensure_ascii=False))
+                      json.dumps(usage, ensure_ascii=False))
     print(json.dumps(result, ensure_ascii=False))
     log("session ended")
 

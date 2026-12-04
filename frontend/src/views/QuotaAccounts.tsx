@@ -5,7 +5,7 @@ import { t, fmtDateTime } from '../i18n'
 import { ErrMsg } from '../ui'
 import { Chart, age } from '../QuotaCard'
 import {
-  pctText, sentenceFor, stateLabelKey, kindLabelKey, stateId, hasStats, observesOnly, tokenLine, isAhead, slotsText, parseHandCap,
+  pctText, sentenceFor, stateLabelKey, kindLabelKey, stateId, hasStats, observesOnly, tokenLine, isAhead, slotsText, parseHandCap, isMonth, creditsLine,
 } from '../quotaText'
 
 const MODES: AccountMode[] = ['off', 'observe', 'on']
@@ -47,6 +47,7 @@ function AccountCard({ a, onChange }: { a: AccountQuota; onChange: (q: FirmQuota
   const s = a.slots, w = a.week
   const sl = slotsText(a)
   const tok = tokenLine(a)
+  const cred = creditsLine(a)
   const setHand_ = () => {
     const n = parseHandCap(hand)
     if (n == null) { setErr(t('quotaAcc.handInvalid')); return }
@@ -60,6 +61,7 @@ function AccountCard({ a, onChange }: { a: AccountQuota; onChange: (q: FirmQuota
           <span className="muted qacc-sub">{a.provider_label} · <span className="qacc-id">{a.id}</span></span>
         </div>
         <div className="qacc-chips">
+          {isMonth(a) && <span className="chip qchip">{t('quotaAcc.window.month')}</span>}
           <span className="chip qchip">{t(kindLabelKey(a.kind)) /* i18n-ok: key from quotaText */}</span>
           {st !== 'local' && <span className="chip qchip" style={{ color: stateColor(a.state) }}>{t(stateLabelKey(a.state)) /* i18n-ok: key from quotaText */}</span>}
           {a.stale && a.mode !== 'off' && st !== 'local' && <span className="chip qchip" style={{ color: 'var(--warn)' }}>{t('quota.noRecentRound')}</span>}
@@ -78,6 +80,7 @@ function AccountCard({ a, onChange }: { a: AccountQuota; onChange: (q: FirmQuota
         {t(`quotaAcc.sentence.${sen.id}`, sen.params)}
         {observesOnly(a) ? ' ' + t('quotaAcc.observeNote') : ''}
       </p>
+      {cred && <p className="muted qtokens" data-testid="quota-credits">{t(`quotaAcc.credits.${cred.id}`, cred.params)}</p>}
       {st === 'local' && (s.max_concurrent != null || s.busy > 0) && (
         <div className="qstats">
           {s.max_concurrent != null && <div className="qstat"><span className="muted">{t('quotaAcc.maxConcurrent')}</span><b>{s.max_concurrent}</b></div>}

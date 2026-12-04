@@ -15,9 +15,15 @@ RUN set -eu; \
     npm install -g \
       @anthropic-ai/claude-code@2.1.332 \
       @openai/codex \
-      @google/gemini-cli; \
+      @google/gemini-cli \
+      @github/copilot@1.0.120; \
     got="$(claude --version | cut -d' ' -f1)"; \
     [ "$got" = "2.1.332" ] || { echo "claude CLI version mismatch: got '$got', expected 2.1.332" >&2; exit 1; }
+
+# GitHub Copilot CLI (docs/providers-copilot.md): pinned, never updates itself inside a run, and its runtime is unpacked
+# once at build time (otherwise every ephemeral run would unpack ~300 MB first).
+ENV COPILOT_CACHE_HOME=/opt/copilot-cache \
+    COPILOT_AUTO_UPDATE=false
 
 WORKDIR /runner
 COPY . /runner
@@ -28,8 +34,10 @@ RUN chmod +x /runner/entrypoint.sh \
 
 # Non-root: the run is contained by the container, not by host users.
 RUN useradd -m -u 10001 runner \
-    && mkdir -p /workspace /events /inbox \
-    && chown -R runner:runner /runner /workspace /events /inbox
+    && mkdir -p /workspace /events /inbox /opt/copilot-cache \
+    && chown -R runner:runner /runner /workspace /events /inbox /opt/copilot-cache
 USER runner
+RUN set -eu; got="$(HOME=/tmp copilot --version 2>&1)"; \
+    case "$got" in *"CLI 1.0.120"*) ;; *) echo "copilot CLI version mismatch: got '$got', expected 1.0.120" >&2; exit 1;; esac
 
 ENTRYPOINT ["/runner/entrypoint.sh"]

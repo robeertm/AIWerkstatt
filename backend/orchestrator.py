@@ -36,6 +36,7 @@ import queue_priority
 import review_flow
 import review_jobs
 import context_pack
+import runner_network
 import store
 from firm import chief as chief_runtime
 from firm import issue_flow
@@ -241,6 +242,9 @@ class Orchestrator:
         # Optional (company core, docs/quota-accounts.md): account_gate(slug, provider) -> None or (account id, limit or
         # None). A build order whose account already runs ``limit`` build runs waits; orders of other accounts go on.
         self.account_gate = None
+        # Optional: provider_env_fn(provider, account or None) -> extra non-secret environment for a run (GitHub Copilot:
+        # company host, AI credit cap per run; docs/providers-copilot.md).
+        self.provider_env_fn = None
         self._client = docker.from_env() if docker else None
         self._running: dict[str, dict] = {}   # slug -> {container, thread_id}
         self._lock = threading.Lock()
@@ -379,8 +383,9 @@ class Orchestrator:
         workspace files carry the state). Covers threads created before this persistence
         existed and any lost/rotated store."""
         try:
-            for _root, _dirs, files in os.walk(cfg_dir):
-                if any(sid in f for f in files):
+            for _root, dirs, files in os.walk(cfg_dir):
+                # Claude keeps <sid>.jsonl files; the Copilot CLI keeps a folder per session under COPILOT_HOME
+                if any(sid in f for f in files) or any(sid in d for d in dirs):
                     return True
         except OSError:
             pass
@@ -487,6 +492,17 @@ class Orchestrator:
             if acct.get("env") is not None:
                 creds = acct["env"]
         env.update(creds)
+        # company proxy + root certificate for the provider CLI (docs/providers-copilot.md, "Behind a company proxy")
+        env.update(runner_network.env())
+        if provider == "copilot":
+            # The Copilot CLI keeps its sessions in COPILOT_HOME: the thread's persistent agent home, like Claude's store.
+            env["COPILOT_HOME"] = cfg_dir
+        penv = getattr(self, "provider_env_fn", None)   # test subclasses skip __init__
+        if penv:
+            try:
+                env.update(penv(provider, acct) or {})   # e.g. company host, AI credit cap per run
+            except Exception as e:                   # never stops a run
+                _log("provider env skipped for %s/%s: %r" % (slug, thread_id, e))
         api_loop = slug == chief_runtime.PROJECT and bool(acct) and isinstance(acct.get("runtime"), dict)
         if api_loop:
             env.update(api_runtime_env(acct["runtime"]))   # Chief without an agent CLI: the native tool loop

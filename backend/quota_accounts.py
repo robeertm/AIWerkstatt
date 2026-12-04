@@ -6,7 +6,8 @@ own controller instead, built from the same rules (target curve, dead band and d
 hand limit, modes off/observe/on with default observe):
 
 * **Measurement per kind.** ``subscription``: the account's usage source (percent of the plan week + reset), exactly what
-  the single controller reads. ``api_key``: tokens of the account's budget window from the usage ledger, in percent of the
+  the single controller reads; a plan that counts per calendar month (GitHub Copilot) runs its curve over the month
+  and reads the percent of its monthly budget (docs/providers-copilot.md). ``api_key``: tokens of the account's budget window from the usage ledger, in percent of the
   token budget; the curve runs over that window (day, week or month) and the goal lead scales with it (12 h of a week =
   about 7 % of any window). ``local``: nothing to measure; only its fixed ``max_concurrent`` applies.
 * **Control variable = build slots of this account.** The controller sets a cap: how many build runs on this account may
@@ -31,6 +32,7 @@ import os
 import time
 
 import config
+import planlimit
 import quota_controller as qc
 from firm import accounts, switches
 
@@ -148,11 +150,25 @@ def setting_change(aid, who, mode=None, param=None, hand_cap=_UNSET, reason="", 
 # ---------------------------------------------------------------- parameters per kind
 def window_of(account, now):
     """(start, end, kind) of the account's regulation window: the plan week for a subscription is taken from the source
-    (None here), the budget window for an API key from its calendar window."""
+    (None here), the budget window for an API key from its calendar window, the calendar month (UTC) for a plan that
+    counts per month (GitHub Copilot, docs/providers-copilot.md)."""
     if account["kind"] == "api_key":
         start, end = accounts.window_bounds(account["window"], now)
         return start, end, account["window"]
+    if monthly(account):
+        start, end = accounts.window_bounds("month", now)
+        return start, end, "month"
     return None, None, "week"
+
+
+def monthly(account):
+    """True for a subscription whose plan counts per calendar month (Copilot)."""
+    return accounts.plan_window(account) == "month"
+
+
+def _decimals(account):
+    """Readings with decimals are never estimated between whole percent (API key ledger, Copilot's credit numbers)."""
+    return account["kind"] == "api_key" or monthly(account)
 
 
 def params(account, setting, now):
@@ -160,7 +176,7 @@ def params(account, setting, now):
     length of an API key is fixed by its window and never taken from an override."""
     p = dict(qc.DEFAULTS)
     wh = None
-    if account["kind"] == "api_key":
+    if account["kind"] == "api_key" or monthly(account):
         start, end, _ = window_of(account, now)
         wh = (end - start) / 3600.0
         p["week_h"] = wh
@@ -280,6 +296,12 @@ def step_one(account, plant, reader=None, now=None):
     if account["kind"] == "api_key":
         reset_ts, reset_src = float(reading["weekly"]["resets_at"]), "window"
         raw_since = raw_last = None                         # the ledger has decimals: never estimated
+    elif monthly(account):
+        # Copilot: the reset the CLI reported, else the end of the calendar month (the documented reset)
+        reset_ts, reset_src = qc.pick_reset(reading, prev.get("reset_ts"), p, now)
+        if not reset_ts or reset_ts <= now:
+            reset_ts, reset_src = window_of(account, now)[1], "window"
+        raw_since = raw_last = None                         # credit numbers have decimals: never estimated
     else:
         reset_ts, reset_src = qc.pick_reset(reading, prev.get("reset_ts"), p, now)
         raw = reading["weekly"]["pct"] if reading else None
@@ -307,6 +329,9 @@ def step_one(account, plant, reader=None, now=None):
     if account["kind"] == "api_key" and d.get("ist_pct") is not None and d["ist_pct"] >= 100.0:
         d.update(state="budget_spent", emergency=True, reserve=0, target_build=0, target_curve=0,
                  reason="token budget of the window is used up: nothing new starts on this key")
+    elif monthly(account) and _month_spent(reading):
+        d.update(state="budget_spent", emergency=True, reserve=0, target_build=0, target_curve=0,
+                 reason="the monthly allowance is used up: nothing new starts on this account until the reset")
     d["active_build"] = active
     before = (prev.get("decision") or {}).get("state")
     if before and before != d["state"]:
@@ -329,6 +354,16 @@ def step_one(account, plant, reader=None, now=None):
     _history(aid, prev, history, new, now)
     qc._atomic(_p(aid, "state.json"), new)
     return d
+
+
+def _month_spent(reading):
+    """Copilot: used up = 100 % of the person's budget (GitHub's or the one set in the app) and no paid additional usage
+    allowed (with additional usage on, work may go on: the controller's curve still brakes before the end)."""
+    m = (reading or {}).get("monthly") or {}
+    pct = m.get("pct")
+    if pct is None or pct < 100.0:
+        return False
+    return m.get("basis") == "own_budget" or not m.get("overage_allowed")
 
 
 def _history(aid, prev, history, new, now):
@@ -390,7 +425,7 @@ def view_one(account, now=None, label=None):
     reset_ts = s.get("reset_ts")
     pace = s.get("pace")
     roh = (reading.get("weekly") or {}).get("pct")
-    if roh is not None and account["kind"] == "api_key":
+    if roh is not None and _decimals(account):
         ist, est = roh, False
     elif roh is not None:
         ist, est = qc.estimate(roh, s.get("raw_since"), pace, qc.target_pace(p), now)
@@ -406,7 +441,7 @@ def view_one(account, now=None, label=None):
         state = "disabled"
     log = [z for z in reversed(qc.read_jsonl(_p(aid, "log.jsonl"), 200))][:30]
     cap = controller_cap(aid, now)
-    win_kind = account["window"] if account["kind"] == "api_key" else "week"
+    win_kind = account["window"] if account["kind"] == "api_key" else ("month" if monthly(account) else "week")
     window = None
     if reset_ts:
         window = {"kind": win_kind, "start": qc._iso(reset_ts - p["week_h"] * 3600), "reset": qc._iso(reset_ts),
@@ -426,6 +461,8 @@ def view_one(account, now=None, label=None):
                  "forecast_goal_pct": qc.forecast(ist, pace, now, goal_ts) if goal_ts else None,
                  "estimated": est, "raw_pct": roh},
         "tokens": tokens,
+        # Copilot: left this month in the plan's unit (AI credits / premium requests), as the CLI reported it
+        "credits": _credits_view(reading.get("monthly"), account),
         "short_window": ({"pct": win["pct"], "target_pct": qc.window_target(now, win, p)} if win else None),
         "slots": {"cap": cap if cap is not None else (s.get("observed_cap") if st["mode"] == "observe" else None),
                   "target": d.get("target_build"), "min": d.get("min_build"), "max": d.get("max_build"),
@@ -442,6 +479,20 @@ def view_one(account, now=None, label=None):
                    for e in log],
         "param": p,
     }
+
+
+def _credits_view(m, account):
+    if not monthly(account):
+        return None
+    if not isinstance(m, dict) or not m:
+        try:   # no controller reading (e.g. only consumption known): show what the CLI reported anyway
+            m = planlimit.copilot_month(account["id"], account.get("secret_ref") != "own",
+                                        account.get("budget_credits")) or {}
+        except Exception:
+            m = {}
+    return {"basis": m.get("basis"), "unit": m.get("unit"), "used": m.get("used"), "limit": m.get("limit"),
+            "remaining": m.get("remaining"), "pct": m.get("pct"), "resets_at": m.get("resets_at"),
+            "overage_allowed": bool(m.get("overage_allowed")), "budget": account.get("budget_credits")}
 
 
 def view_all(now=None, labels=None):

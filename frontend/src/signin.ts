@@ -4,15 +4,15 @@
 
 export type CredKind = 'subscription' | 'api_key'
 export type CheckResult = 'ok' | 'invalid' | 'expired' | 'no_access' | 'limited' | 'no_credit' | 'unreachable'
-  | 'unknown' | 'not_checked' | 'running'
+  | 'unknown' | 'not_checked' | 'running' | 'sso' | 'policy' | 'no_seat'
 export type Credential = {
-  kind: CredKind; source: string; connected_at: number | null
+  kind: CredKind; source: string; connected_at: number | null; token_type?: 'oauth' | 'fine_grained' | string
   expires_at: number | null; expires_known: boolean; days_left: number | null
   renew_soon: boolean; expired: boolean
   check: { result: CheckResult | string; at: number | null; detail?: string }
 }
-export type SigninState = 'starting' | 'open_link' | 'checking' | 'connected' | 'failed' | 'cancelled'
-export type Signin = { id: string; provider: string; state: SigninState; started: number; reason: string | null; detail: string; url?: string; credential?: Credential }
+export type SigninState = 'starting' | 'open_link' | 'show_code' | 'checking' | 'connected' | 'failed' | 'cancelled'
+export type Signin = { id: string; provider: string; state: SigninState; started: number; reason: string | null; detail: string; url?: string; user_code?: string; credential?: Credential }
 export type Classified = { kind: string; use: 'oauth' | 'api_key' | null; length: number }
 
 // What the pasted value is, as one plain sentence (keys spelled out so the language checker sees every one).

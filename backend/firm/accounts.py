@@ -40,6 +40,9 @@ RUNTIMES = ("cli", "api")
 API_FORMS = ("auto", "messages", "chat", "responses", "gemini")
 API_FORM_OF_PROVIDER = {"claude": "messages", "codex": "chat", "gemini": "gemini"}
 ENDPOINT_MAX = 300
+# Plans that reset monthly instead of weekly (docs/providers-copilot.md): GitHub Copilot counts AI credits (or premium
+# requests on the legacy billing) per calendar month and resets on the 1st, 00:00 UTC.
+PLAN_WINDOW_OF_PROVIDER = {"copilot": "month"}
 _ENDPOINT = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~%!$&'()*+,;=:@/\-]*)?$")
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
@@ -89,7 +92,16 @@ def _row(r):
             "max_concurrent": r["max_concurrent"], "secret_ref": r["secret_ref"],
             "enabled": bool(r["enabled"]), "created": r["created"], "updated": r["updated"],
             "runtime": _col(r, "runtime", "cli"), "api_form": _col(r, "api_form", "auto"),
-            "endpoint": _col(r, "endpoint", "")}
+            "endpoint": _col(r, "endpoint", ""), "budget_credits": _col(r, "budget_credits", None),
+            "plan_window": plan_window({"kind": r["kind"], "provider": r["provider"]})}
+
+
+def plan_window(account):
+    """The window a subscription account's plan counts in: ``month`` for GitHub Copilot, ``week`` for the others.
+    None for API keys (their window is the budget window) and local accounts."""
+    if (account or {}).get("kind") != "subscription":
+        return None
+    return PLAN_WINDOW_OF_PROVIDER.get((account or {}).get("provider"), "week")
 
 
 def _col(r, name, default):
@@ -151,6 +163,8 @@ def _clean(d, base):
         out["budget_tokens"] = _whole(d["budget_tokens"], "budget_tokens")
     if "max_concurrent" in d:
         out["max_concurrent"] = _whole(d["max_concurrent"], "max_concurrent", 1, 1000)
+    if "budget_credits" in d:
+        out["budget_credits"] = _whole(d["budget_credits"], "budget_credits", 1, 10 ** 9)
     if "enabled" in d:
         out["enabled"] = 1 if d["enabled"] else 0
     if "secret_ref" in d:
@@ -187,6 +201,10 @@ def _clean(d, base):
         out["source"] = "none"
     if out["kind"] != "local":
         out["max_concurrent"] = None
+    # a monthly budget of the plan's own unit only for plans that count per month (Copilot), never for API keys
+    if plan_window({"kind": out["kind"], "provider": out.get("provider")}) != "month":
+        out["budget_credits"] = None
+    out.setdefault("budget_credits", None)
     return out
 
 
@@ -204,15 +222,16 @@ def create(provider, name, kind, actor="system", account_id=None, **fields):
         raise AccountError("an account with this id exists already")
     base = {"name": "", "kind": "api_key", "window": "month", "source": "auto", "budget_tokens": None,
             "max_concurrent": None, "secret_ref": "own", "enabled": 1, "provider": provider,
-            "runtime": "cli", "api_form": "auto", "endpoint": ""}
+            "runtime": "cli", "api_form": "auto", "endpoint": "", "budget_credits": None}
     v = _clean(dict(fields, name=name, kind=kind), base)
     now = store.iso()
     with store.tx() as c:
         c.execute("INSERT INTO provider_accounts(id,provider,name,kind,budget_tokens,window,source,max_concurrent,"
-                  "secret_ref,enabled,created,updated,runtime,api_form,endpoint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "secret_ref,enabled,created,updated,runtime,api_form,endpoint,budget_credits) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (account_id, provider, v["name"], v["kind"], v["budget_tokens"], v["window"], v["source"],
                    v["max_concurrent"], v["secret_ref"], v["enabled"], now, now, v["runtime"], v["api_form"],
-                   v["endpoint"]))
+                   v["endpoint"], v["budget_credits"]))
     _audit(actor, "account.create", account_id, "%s %s" % (provider, v["kind"]))
     return get(account_id)
 
@@ -223,14 +242,14 @@ def update(account_id, changes, actor="system"):
         raise AccountError("unknown account")
     allowed = {k: v for k, v in changes.items()
                if k in ("name", "kind", "budget_tokens", "window", "source", "max_concurrent", "enabled", "secret_ref",
-                        "runtime", "api_form", "endpoint")}
+                        "runtime", "api_form", "endpoint", "budget_credits")}
     v = _clean(allowed, cur)
     with store.tx() as c:
         c.execute("UPDATE provider_accounts SET name=?,kind=?,budget_tokens=?,window=?,source=?,max_concurrent=?,"
-                  "secret_ref=?,enabled=?,runtime=?,api_form=?,endpoint=?,updated=? WHERE id=?",
+                  "secret_ref=?,enabled=?,runtime=?,api_form=?,endpoint=?,budget_credits=?,updated=? WHERE id=?",
                   (v["name"], v["kind"], v["budget_tokens"], v["window"], v["source"], v["max_concurrent"],
                    v["secret_ref"], 1 if v["enabled"] else 0, v["runtime"], v["api_form"], v["endpoint"],
-                   store.iso(), account_id))
+                   v["budget_credits"], store.iso(), account_id))
     _audit(actor, "account.update", account_id, ",".join(sorted(allowed)))
     return get(account_id)
 
@@ -473,6 +492,8 @@ def view(account, reading=None, running=None, table=None, now=None):
             out["pct"] = reading["weekly"]["pct"]
             out["plan_usage"] = {"source": reading["source"], "plan": reading.get("plan"), "at": reading["at"],
                                  "weekly": reading["weekly"], "session": reading.get("session")}
+            if isinstance(reading.get("monthly"), dict):    # Copilot: left this month, in the plan's unit
+                out["plan_usage"]["monthly"] = reading["monthly"]
         else:
             out["state"] = "no_source"
     else:

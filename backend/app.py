@@ -26,6 +26,8 @@ import engine
 import providers
 import provider_signin
 import publish
+import runner_network
+from providers import copilot as copilot_provider
 import review
 import service_token
 import planlimit
@@ -520,9 +522,129 @@ def providers_list():
         # provider is connected; it returns when no credential is left.
         d["available"] = (not real) if not s.auth_modes else d["connected"]
         d["credential"] = provider_signin.view(s.id) if s.auth_modes else None
-        d["signin"] = s.id == "claude" and SIGNIN.available()
+        d["signin"] = s.id in provider_signin.SIGNIN_PROVIDERS and SIGNIN.available()
+        if s.id == copilot_provider.PROVIDER_ID:
+            d["copilot"] = _copilot_public()
         out.append(d)
     return jsonify(providers=out)
+
+
+# ---------- GitHub Copilot settings (docs/providers-copilot.md) ----------
+
+_COPILOT_SETTINGS = "provider:copilot:settings"
+
+
+def _copilot_settings():
+    """{"host": "" or https://<name>.ghe.com, "models": [model ids the organization allows]} (admin-maintained)."""
+    raw = store.get_secret(_COPILOT_SETTINGS)
+    try:
+        d = json.loads(raw) if raw else {}
+    except (ValueError, TypeError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    host = d.get("host") if copilot_provider.host_ok(d.get("host")) else ""
+    return {"host": host or "", "models": copilot_provider.clean_models(d.get("models"))}
+
+
+def _copilot_refresh():
+    """Offer copilot-auto, the models the admin listed and the models runs really used. Never raises."""
+    try:
+        st = _copilot_settings()
+        learned = planlimit.copilot_models()
+        return copilot_provider.set_models(st["models"] + [m for m in learned if m not in st["models"]])
+    except Exception:
+        return []
+
+
+def _copilot_public():
+    st = _copilot_settings()
+    learned = planlimit.copilot_models()
+    _copilot_refresh()
+    month, account = None, None
+    try:
+        acct = firm_accounts.account_for("", "copilot") if firm_switches.enabled("accounts") else None
+        if acct:
+            month = planlimit.copilot_month(acct["id"], acct["secret_ref"] != "own", acct.get("budget_credits"))
+            account = {"id": acct["id"], "name": acct["name"], "kind": acct["kind"],
+                       "budget_credits": acct.get("budget_credits")}
+        else:
+            month = planlimit.copilot_month()
+    except Exception:
+        month = None
+    return {"host": st["host"], "models": st["models"], "learned_models": learned, "month": month,
+            "account": account, "network": runner_network.status()}
+
+
+@app.put("/api/providers/copilot/settings")
+@admin_required
+def copilot_settings_put():
+    """Company host (GitHub Enterprise Cloud with data residency) and the model ids the organization allows."""
+    d = request.get_json(silent=True) or {}
+    cur = _copilot_settings()
+    host = cur["host"]
+    if "host" in d:
+        host = str(d.get("host") or "").strip().rstrip("/")
+        if not copilot_provider.host_ok(host):
+            return jsonify(error="The address must look like https://<name>.ghe.com (or stay empty for github.com).",
+                           code="host"), 400
+    models = cur["models"]
+    if "models" in d:
+        raw = d.get("models")
+        if isinstance(raw, str):
+            raw = raw.replace(",", " ").split()
+        if not isinstance(raw, list):
+            return jsonify(error="models must be a list of model ids.", code="models"), 400
+        bad = [m for m in raw if not copilot_provider.MODEL_RE.match(str(m or "").strip())]
+        if bad:
+            return jsonify(error="Some model ids contain characters that are not allowed.", code="models"), 400
+        models = copilot_provider.clean_models(raw)
+    store.set_secret(_COPILOT_SETTINGS, json.dumps({"host": host, "models": models}, sort_keys=True))
+    _copilot_refresh()
+    return jsonify(ok=True, copilot=_copilot_public())
+
+
+def _helper_env(provider):
+    """Extra environment of a sign-in/test helper: company proxy + certificate; Copilot: the company host."""
+    env = runner_network.env()
+    if provider == copilot_provider.PROVIDER_ID:
+        host = _copilot_settings()["host"]
+        if host:
+            env["WK_COPILOT_HOST"] = host
+    return env
+
+
+def _probe_result(provider, status):
+    """A Copilot test call brings the account's quota reading and the models it ran on: keep both."""
+    if provider == copilot_provider.PROVIDER_ID and planlimit.write_copilot_probe(status):
+        _copilot_refresh()
+
+
+def _provider_env(provider, acct):
+    """Orchestrator hook: non-secret run environment per provider. Copilot: the company host and an AI-credit cap per
+    run, so one run can never spend more than what is left of the account's monthly budget (docs/providers-copilot.md)."""
+    if provider != copilot_provider.PROVIDER_ID:
+        return {}
+    env = {}
+    host = _copilot_settings()["host"]
+    if host:
+        env["COPILOT_GH_HOST"] = host
+    caps = []
+    try:
+        per_run = int(os.environ.get("AIWERKSTATT_COPILOT_MAX_CREDITS_PER_RUN", "0") or 0)
+    except ValueError:
+        per_run = 0
+    if per_run >= 30:
+        caps.append(per_run)
+    if acct and acct.get("id"):
+        a = firm_accounts.get(acct["id"]) if firm_switches.enabled("accounts") else None
+        if a:
+            m = planlimit.copilot_month(a["id"], a["secret_ref"] != "own", a.get("budget_credits"))
+            if m and m.get("remaining") is not None and m.get("basis") in ("plan", "own_budget") \
+                    and not (m["basis"] == "plan" and m.get("overage_allowed")):
+                caps.append(max(30, int(m["remaining"])))    # 30 = the CLI's smallest session cap
+    if caps:
+        env["WK_MAX_AI_CREDITS"] = str(min(caps))
+    return env
 
 
 @app.post("/api/providers/<pid>/credentials")
@@ -582,8 +704,8 @@ def _signin_token(user, pid, token, source):
     PROBES.start(pid)
 
 
-SIGNIN = provider_signin.Flows(_signin_launcher, _signin_dir(), _signin_token)
-PROBES = provider_signin.Probes(_signin_launcher, _signin_dir())
+SIGNIN = provider_signin.Flows(_signin_launcher, _signin_dir(), _signin_token, env_fn=_helper_env)
+PROBES = provider_signin.Probes(_signin_launcher, _signin_dir(), env_fn=_helper_env, on_result=_probe_result)
 
 
 def _signin_error(e):
@@ -2085,6 +2207,9 @@ def _connected_providers():
 
 def _account_reading(a):
     """Usage-source reading of a subscription account (plan windows the CLI reported for runs on this account)."""
+    if a["provider"] == copilot_provider.PROVIDER_ID and a["source"] in ("auto", "planlimit"):
+        # GitHub Copilot: percent of the monthly budget the CLI reported (docs/providers-copilot.md)
+        return planlimit.copilot_reading(a["id"], a["secret_ref"] != "own", a.get("budget_credits"))
     if a["source"] == "none" or (a["source"] in ("auto", "planlimit") and a["provider"] != "claude"):
         return None
     return quota_source.read(setting={"source": a["source"], "account": a["id"]})   # never another account's plan
@@ -2158,7 +2283,7 @@ def firm_accounts_create():
     if not providers.get_spec(d.get("provider")):
         return jsonify(error="Unknown provider."), 400
     fields = {k: d[k] for k in ("window", "source", "budget_tokens", "max_concurrent", "enabled", "runtime", "api_form",
-                                "endpoint") if k in d}
+                                "endpoint", "budget_credits") if k in d}
     a, err = _acct_call(firm_accounts.create, d.get("provider"), d.get("name") or "", d.get("kind"),
                         current_user()["name"], **fields)
     if err:
@@ -3080,6 +3205,8 @@ def review_cancel(jid):
 ORCH = orch.Orchestrator(provider_creds)
 ORCH.account_fn = _account_hook   # a no-op while the company core is off (docs/provider-accounts.md)
 ORCH.account_gate = _account_gate  # build slots per account; a no-op while the controllers are off (docs/quota-accounts.md)
+ORCH.provider_env_fn = _provider_env   # GitHub Copilot: company host + AI-credit cap per run (docs/providers-copilot.md)
+_copilot_refresh()                     # the organization's models (admin list + models runs used) are offered at once
 # AI-free review runner: containers through the same socket proxy; idles while there is no job (docs/review-runner.md)
 REVIEW = review_runner.ReviewRunner(review_runner.DockerExecutor(ORCH._client))
 TRAINS = release_api.build_service(ORCH._client)   # inert while AIWERKSTATT_FIRM or its area switch is off
