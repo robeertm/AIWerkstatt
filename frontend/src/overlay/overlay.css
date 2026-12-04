@@ -26,7 +26,10 @@
 .liveoverlay {
   padding: max(.7rem, env(safe-area-inset-top)) max(.7rem, env(safe-area-inset-right)) max(.7rem, env(safe-area-inset-bottom)) max(.7rem, env(safe-area-inset-left));
   top: var(--vvtop, 0px); bottom: var(--kb, 0px); height: auto;
+  background: var(--bg);                 /* opaque: the page behind must not shine through the log text */
 }
+/* close buttons in sheet heads stay one line ("✕ Close" broke into two at 320 px) */
+.sheethead .chip, .scrim > .modal > .between:first-child > .chip { white-space: nowrap; flex: none; }
 
 /* ---------- phone ---------- */
 @media (max-width: 640px) {

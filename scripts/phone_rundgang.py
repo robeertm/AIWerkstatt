@@ -446,6 +446,8 @@ class Ctx:
         self.page_name = ""
 
     def add(self, kind, scene, detail):
+        if kind == "tap_too_small" and self.b > 500:
+            return        # 44 px is the touch rule of phone widths (like layout_check); a mouse needs less
         self.sink.findings.append({"kind": kind, "scene": scene, "width": self.b, "scheme": self.scheme, "firm": self.firm, "detail": detail})
 
     def page(self, scene):
@@ -511,8 +513,8 @@ class Ctx:
             f["element"] = "%s [%s/firm %s]: %s" % (name, self.scheme, self.firm, f.get("element", ""))
             self.sink.layout.append(f)
         for o in p.evaluate(OWN_JS, {"scope": None}):
-            if o["kind"] == "tap_too_small" and any(o["detail"].startswith(k) for k in known):
-                continue
+            if o["kind"] == "tap_too_small" and (self.b > 500 or any(o["detail"].startswith(k) for k in known)):
+                continue      # 44 px is the touch rule of phone widths (like layout_check); a mouse needs less
             self.add(o["kind"], name, o["detail"])
         res = p.evaluate(LAYOUT_PAGE_JS)
         h = res.get("header")
@@ -759,7 +761,7 @@ def overlays(c):
             p.wait_for_selector(".hdrsheet [role=dialog]")
             p.locator(".hdrsheet .menuitem").filter(has_text="demo").first.click()
         else:
-            p.locator(".hdrwide button[title='Account']").first.dispatch_event("click")
+            p.locator(".hdrwide button[title^='Account']").first.dispatch_event("click")
 
     def security(p):
         account(p)
@@ -806,7 +808,7 @@ def overlays(c):
              open=click(UPDATE_OPENER), after=dialog),
         dict(name="overlay-files", hash="#/project/demo-app", ready=".card", opener="button.chip:has-text('Files')", open=files, after=".filerow"),
         dict(name="overlay-file-preview", hash="#/project/demo-app", ready=".card", opener="button.chip:has-text('Files')",
-             open=preview, after="pre.code", restore_sel=".scrim"),
+             open=preview, after="pre.code"),     # both close before the check: focus back on "Files"
         dict(name="overlay-live-fullscreen", hash="#/thread/1", ready=".livebox", opener="button.chip[aria-label='Full screen']",
              open=live, after=".liveoverlay"),
         dict(name="overlay-confirm", hash="#/thread/1", ready="textarea.area", opener="textarea.area", restore_sel="textarea.area, .btn", open=confirm,

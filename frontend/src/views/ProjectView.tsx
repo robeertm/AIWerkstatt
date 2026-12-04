@@ -61,7 +61,7 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
 
       {!guest && (isAdmin || project.mine) && (
         <div className="card pad stack" style={{ marginBottom: '1rem' }}>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
+          <div className="row" style={{ flexWrap: 'wrap' }} data-layout-ok="the files button sits at the right edge of the settings row on purpose (flex spacer)">
             <label className="lbl">{t('project.provider')}</label>
             <select className="input sel-auto" value={project.provider}
               onChange={(e) => { const p = providers.find((x) => x.id === e.target.value); changeSettings(e.target.value, p?.default_model || '', '') }}>
