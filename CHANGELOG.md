@@ -9,6 +9,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## 0.66.0 — 2026-12-04
 
 ### Added
+- **Context pack 2.0 and a per-project reading proof** (company entry M3, knowledge area on). The context pack of a new
+  run reads from the knowledge store: an excerpt of the index, the project document (head, newest dated sections,
+  pitfalls) and the memory and lesson documents that match key words of the order (at most 3 each), same 12 KB cap,
+  paths and lines cited, secret-like documents and sections left out. The reading proof (`READ:` line) is now a project
+  setting (default, on, off) that wins over `AIW_READING_PROOF`; its result (ok, or missing after the follow-ups) shows
+  in the task's live feed. With the area off nothing changes. Docs: `docs/knowledge-store.md`.
 - **Events to the Chief, a daily handover and lesson proposals** (company entry C4, behind `AIWERKSTATT_FIRM` and
   `AIWERKSTATT_FIRM_CHIEF`; with the switch off nothing is reported, written or woken). One function,
   `chief_events.report(kind, payload)`, is how a source tells the Chief something: the same key inside 30 minutes

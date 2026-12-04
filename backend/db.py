@@ -109,6 +109,7 @@ def conn():
 #                                 review (NULL = restricted)
 #   tasks.origin                  which token sent each task (new task or follow-up)
 #   tasks.started_at / error      start of the latest attempt and the reason a task was given
+#   projects.reading_proof        reading proof per project: 'on', 'off' or empty (= environment); company mode only
 #   tasks.first_started_at        start of the FIRST attempt (never moved by a retry) → "task since"
 #                                 up; the self-healing retry needs both
 _ADDED_COLUMNS = (
@@ -117,6 +118,7 @@ _ADDED_COLUMNS = (
     ("threads", "origin_profile"), ("tasks", "origin"),
     ("tasks", "started_at"), ("tasks", "error"),
     ("tasks", "first_started_at"),
+    ("projects", "reading_proof"),
 )
 
 

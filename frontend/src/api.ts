@@ -142,6 +142,8 @@ export const getProject = (id: string) => fetch(`/api/projects/${id}`).then(j<{ 
 export const createProject = (p: { name: string; emoji: string; desc: string; idea: string; provider: string; model?: string; effort?: string }) =>
   req('/api/projects', 'POST', p).then(j<{ project: Project }>)
 export const deleteProject = (id: string) => req(`/api/projects/${id}`, 'DELETE').then(j<{ ok: boolean }>)
+export const setReadingProof = (id: string, reading_proof: 'default' | 'on' | 'off') =>
+  req(`/api/projects/${id}/settings`, 'POST', { reading_proof }).then(j<{ ok: boolean; project: Project }>)
 export const setProjectSettings = (id: string, provider: string, model: string, effort: string) =>
   req(`/api/projects/${id}/settings`, 'POST', { provider, model, effort }).then(j<{ ok: boolean; project: Project }>)
 

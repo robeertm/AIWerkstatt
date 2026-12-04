@@ -99,6 +99,32 @@ VAULT_BIND = "/vault"
 KNOWLEDGE_DIR = os.environ.get("AIWERKSTATT_KNOWLEDGE_DIR", "")
 MEMORY_DIR = os.environ.get("AIWERKSTATT_MEMORY_DIR", "")
 
+
+def store_dir() -> str:
+    """The company knowledge store folder while the knowledge area is on, else '' (nothing changes)."""
+    try:
+        from firm import knowledge
+        if knowledge.enabled():
+            r = knowledge.root()
+            return r if os.path.isdir(r) else ""
+    except Exception:    # noqa - the company part must never block a run
+        pass
+    return ""
+
+
+def reading_setting(slug: str) -> str:
+    """Project setting for the reading proof: 'on', 'off' or '' (= follow AIW_READING_PROOF). Ignored while the
+    knowledge area is off, so a switched-off installation behaves as before."""
+    try:
+        from firm import knowledge
+        if not knowledge.enabled():
+            return ""
+        row = db.query_one("SELECT reading_proof FROM projects WHERE id = ?", (slug,))
+        v = ((row["reading_proof"] if row else "") or "").strip().lower()
+        return v if v in ("on", "off") else ""
+    except Exception:    # noqa
+        return ""
+
 MEM_LIMIT = os.environ.get("AIWERKSTATT_RUN_MEM", "2g")
 # Fixed worker pool (0.15.0): at most this many agent runs at the same time across ALL projects.
 # Further orders wait in the task queue and start strictly in order (lowest task id first) as soon as
@@ -267,7 +293,7 @@ class Orchestrator:
         """Build the context pack for a NEW run; log + store its metadata. Never raises."""
         try:
             text, meta = context_pack.build(slug, title, vault_dir=vault_path, knowledge_dir=KNOWLEDGE_DIR,
-                                            memory_dir=MEMORY_DIR)
+                                            memory_dir=MEMORY_DIR, store_dir=store_dir())
         except Exception as e:   # a broken knowledge folder must never block a run
             _log("context pack failed for %s/%s: %r" % (slug, thread_id, e))
             return ""
@@ -287,10 +313,12 @@ class Orchestrator:
     def _reading_proof(slug, title, thread_id) -> tuple[str, dict]:
         """Opt-in reading proof for a NEW run (``AIW_READING_PROOF=1``, default off) -> (text for the first message,
         runner environment). Off or on any error: ("", {}) - nothing changes for existing installations."""
-        if os.environ.get("AIW_READING_PROOF") != "1":
+        setting = reading_setting(slug)       # project setting wins over the environment (company mode)
+        if setting == "off" or (setting != "on" and os.environ.get("AIW_READING_PROOF") != "1"):
             return "", {}
         try:
-            text, meta = context_pack.reading_list(slug, title, knowledge_dir=KNOWLEDGE_DIR, memory_dir=MEMORY_DIR)
+            text, meta = context_pack.reading_list(slug, title, knowledge_dir=KNOWLEDGE_DIR, memory_dir=MEMORY_DIR,
+                                                   store_dir=store_dir())
         except Exception as e:   # a broken knowledge folder must never block a run
             _log("reading list failed for %s/%s: %r" % (slug, thread_id, e))
             return "", {}

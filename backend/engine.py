@@ -102,6 +102,19 @@ def get_project(pid):
     return dict(r) if r else None
 
 
+def set_reading_proof(pid, value):
+    """Reading proof of a project: 'on', 'off' or '' (follow the environment)."""
+    v = (value or "").strip().lower()
+    if v in ("default", "env"):
+        v = ""
+    if v not in ("", "on", "off"):
+        raise ValueError("Reading proof must be on, off or default.")
+    if not get_project(pid):
+        raise ValueError("No such project.")
+    db.execute("UPDATE projects SET reading_proof=? WHERE id=?", (v, pid))
+    return get_project(pid)
+
+
 def set_project_settings(pid, provider=None, model=None, effort=None):
     p = get_project(pid)
     if not p:

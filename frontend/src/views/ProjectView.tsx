@@ -32,6 +32,9 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
   const changeSettings = async (provider: string, model: string, effort: string) => {
     try { const r = await api.setProjectSettings(id, provider, model, effort); setProject(r.project) } catch (e) { alert(String((e as Error).message)) }
   }
+  const changeReading = async (v: 'default' | 'on' | 'off') => {
+    try { const r = await api.setReadingProof(id, v); setProject(r.project) } catch (e) { alert(String((e as Error).message)) }
+  }
   const del = async () => {
     if (!project || !confirm(t('project.deleteConfirm', { name: project.name }))) return
     try { await api.deleteProject(id); onBack() } catch (e) { setErr(String((e as Error).message)) }
@@ -83,6 +86,18 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
             <div className="spacer" />
             <button className="chip" onClick={() => setFiles(true)}>📁 {t('project.files')}</button>
           </div>
+          {project.reading_proof_setting && (
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <label className="lbl" htmlFor="reading-proof">{t('project.readingProof')}</label>
+              <select id="reading-proof" className="input sel-auto" value={project.reading_proof || 'default'}
+                onChange={(e) => changeReading(e.target.value as 'default' | 'on' | 'off')}>
+                <option value="default">{t('project.readingProofDefault')}</option>
+                <option value="on">{t('project.readingProofOn')}</option>
+                <option value="off">{t('project.readingProofOff')}</option>
+              </select>
+              <span className="muted" style={{ fontSize: '.72rem' }}>{t('project.readingProofHint')}</span>
+            </div>
+          )}
           {project.model === 'auto' && (
             <div className="muted" style={{ fontSize: '.72rem' }}>
               🤖 <b>{t('project.autoLabel')}</b> {t('project.autoText')}
