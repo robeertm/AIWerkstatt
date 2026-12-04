@@ -128,3 +128,14 @@ rows are in `backend/firm/access.py`; the view in the app is described in [knowl
 * `backend/knowledge_api.py`: routes.
 * `backend/tests/test_knowledge_store.py`: round trip byte-equal, kinds, INDEX.md, links and backlinks, umlauts, search,
   canary credential refused, path and symlink escape refused, revisions and restore, adoption twice, zip, roles, switch.
+
+## Context pack 2.0 and reading proof per project
+
+With the knowledge area on, the context pack of a new run reads from the store: an excerpt of `INDEX.md`, the project
+document (`projects/<slug>*.md`: head, newest dated sections, pitfalls) and up to three `memory/` and three `lessons/`
+documents that match key words of the order. The pack stays within 12 KB, cites paths and lines and leaves out
+documents and sections that look like they hold a secret. Without the store folder the pack is the same as before.
+
+The reading proof can be set per project (project page: default, on, off). It overrides `AIW_READING_PROOF` while the
+knowledge area is on; the reading list then names the same store places. The result (ok, or still missing after the
+follow-ups) is posted to the task's live feed; a missing proof never aborts a run.

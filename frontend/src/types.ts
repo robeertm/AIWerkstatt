@@ -83,6 +83,7 @@ export type Provider = {
 export type Project = {
   id: string; name: string; emoji: string; descr: string; accent: string
   provider: string; model: string; effort: string
+  reading_proof?: '' | 'on' | 'off'; reading_proof_setting?: boolean   // reading proof per project (company knowledge area only)
   live_port: number | null; live_url: string | null; live_ready: boolean
   mine?: boolean; threads?: number; active?: boolean; created_by?: string; unread?: number
 }

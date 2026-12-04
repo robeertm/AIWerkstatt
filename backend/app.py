@@ -42,7 +42,7 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
                   flow as firm_flow, night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
                   store as firm_store, secret_mask as firm_secret_mask,
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
-                  view as firm_view)
+                  view as firm_view, knowledge as firm_knowledge)
 import quota_source
 import issue_api
 import knowledge_api
@@ -651,6 +651,14 @@ def providers_probe(pid):
 
 # ---------- projects ----------
 
+def _reading_setting_available():
+    """The per-project reading proof setting exists only while the company knowledge area is on."""
+    try:
+        return bool(firm_knowledge.enabled())
+    except Exception:
+        return False
+
+
 def _shape_project(p):
     d = dict(p)
     d["descr"] = p.get("descr")
@@ -658,6 +666,9 @@ def _shape_project(p):
     d["live_url"] = "http://%s:%s" % (config.PUBLIC_HOST, p["port"]) if p.get("port") else None
     d["live_ready"] = bool(p.get("live_ready"))
     d["mine"] = bool(current_user() and p.get("created_by") == current_user()["name"])
+    kn = _reading_setting_available()
+    d["reading_proof_setting"] = kn
+    d["reading_proof"] = ((p.get("reading_proof") or "") if kn else "")
     return d
 
 
@@ -727,7 +738,17 @@ def project_settings(pid):
     prov = d.get("provider")
     if prov and not provider_connected(prov):
         return jsonify(error="Connect that provider first."), 409
-    p = engine.set_project_settings(pid, provider=prov, model=d.get("model"), effort=d.get("effort"))
+    if "reading_proof" in d:
+        if not _reading_setting_available():
+            return jsonify(error="The reading proof setting needs the company knowledge area."), 409
+        try:
+            engine.set_reading_proof(pid, d.get("reading_proof"))
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+    if prov or d.get("model") is not None or d.get("effort") is not None:
+        p = engine.set_project_settings(pid, provider=prov, model=d.get("model"), effort=d.get("effort"))
+    else:
+        p = engine.get_project(pid)
     return jsonify(ok=True, project=_shape_project(p))
 
 

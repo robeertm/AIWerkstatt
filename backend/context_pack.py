@@ -18,6 +18,12 @@ with a note instead of their content. Without any matching master document the p
 ``reading_list()`` (opt-in, ``AIW_READING_PROOF=1``) names the places the agent has to read in full before it acts
 and asks for a ``READ: <files>`` line in the result; the runner checks that line (``agent-runner/reading_proof.py``).
 
+Context pack 2.0 (company mode): with a knowledge store folder (``store_dir``, see ``backend/firm/knowledge.py``)
+the pack reads from the store instead of loose folders: an excerpt of its ``INDEX.md``, the project document
+(``projects/<slug>*.md``: head, newest dated sections, pitfalls) and the ``memory/`` and ``lessons/`` documents that match
+key words of the order (rarity-weighted, at most 3 each). Same 12 KB cap, paths and lines cited, secret-like sections
+left out. Without a store folder everything above is unchanged. ``reading_list()`` names the same places.
+
 Standard library only. ``build()`` returns ``(text, meta)``.
 """
 from __future__ import annotations
@@ -194,13 +200,61 @@ def index_excerpt(text: str, limit: int, n: int = INDEX_ENTRIES) -> str:
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- knowledge store (context pack 2.0)
+STORE_PER_KIND = 3       # memory / lesson documents per pack
+STORE_NOTE_CHARS = 1500  # characters of one memory / lesson document
+
+
+def store_folder(store_dir: str, name: str) -> str:
+    return os.path.join(store_dir, name)
+
+
+def store_picks(store_dir: str, slug: str, title: str = "") -> dict:
+    """What the pack takes from a knowledge store -> {project: [paths], memory: [paths], lessons: [paths], index: path|''}.
+    Never raises; missing folders give empty lists."""
+    out = {"project": [], "memory": [], "lessons": [], "index": ""}
+    if not store_dir or not os.path.isdir(store_dir):
+        return out
+    try:
+        pdir = store_folder(store_dir, "projects")
+        if os.path.isdir(pdir):
+            names, _how = find_docs(pdir, slug, title)
+            out["project"] = [os.path.join(pdir, f) for f in names if f.lower() != "index.md"]
+        for kind in ("memory", "lessons"):
+            d = store_folder(store_dir, kind)
+            if os.path.isdir(d):
+                out[kind] = [os.path.join(d, f) for f in memory_hits(d, title, n=STORE_PER_KIND)]
+        ip = os.path.join(store_dir, "INDEX.md")
+        if os.path.isfile(ip):
+            out["index"] = ip
+    except Exception:   # noqa - a broken store folder must never block a run
+        return {"project": [], "memory": [], "lessons": [], "index": ""}
+    return out
+
+
+def _note_block(path: str, text: str) -> tuple[str, bool]:
+    """One short store document -> (block, omitted_as_secret). Front matter is dropped, the rest clipped."""
+    body = _strip_front_matter(text)
+    if looks_secret(body):
+        return ("#### %s — omitted: looks like it contains a secret. Read it yourself if needed, never print it."
+                % path, True)
+    return "#### %s\n%s" % (path, _clip(body, STORE_NOTE_CHARS, path, 1)), False
+
+
 def build(slug: str, title: str = "", vault_dir: str = "", knowledge_dir: str = "", memory_dir: str = "",
-          max_bytes: int = MAX_BYTES) -> tuple[str, dict]:
+          max_bytes: int = MAX_BYTES, store_dir: str = "") -> tuple[str, dict]:
     """-> (text, meta). ``vault_dir`` = the project's own folder (holds ``knowledge.md``).
 
-    meta: docs (paths used), index (file name or ''), bytes, no_match, omitted (secret-like sections), sections.
+    ``store_dir`` = a knowledge store folder (company mode); its project document, index excerpt and matching
+    memory / lesson documents are used in addition to ``vault_dir``. Without it nothing changes.
+
+    meta: docs (paths used), index (file name or ''), bytes, no_match, omitted (secret-like sections), sections,
+    store (paths taken from the store: project, memory, lessons, index).
     """
     meta = {"docs": [], "index": "", "bytes": 0, "no_match": False, "omitted": 0, "sections": []}
+    picks = store_picks(store_dir, slug, title) if store_dir else None
+    if picks is not None:
+        meta["store"] = {"project": [], "memory": [], "lessons": [], "index": ""}
     budget = int(max_bytes * 0.94)          # umlauts/dashes cost 2-3 bytes; the hard byte cut is below
     parts = ["Knowledge selected for this order (read-only excerpts). Read the full section before changing "
              "a system."]
@@ -209,6 +263,11 @@ def build(slug: str, title: str = "", vault_dir: str = "", knowledge_dir: str = 
     if own and os.path.isfile(own):
         sources.append((own, "project knowledge"))
     global_hit = False
+    if picks:
+        for path in picks["project"]:
+            sources.append((path, "project document from the knowledge store"))
+            meta["store"]["project"].append(path)
+            global_hit = True
     if knowledge_dir and os.path.isdir(knowledge_dir):
         names, how = find_docs(knowledge_dir, slug, title)
         for f in names:
@@ -256,7 +315,38 @@ def build(slug: str, title: str = "", vault_dir: str = "", knowledge_dir: str = 
             t = "(omitted: looks like it contains a secret — read it yourself)"
         if t:
             parts.append(head + "\n" + t)
-    if not meta["docs"] or (knowledge_dir and not global_hit):
+    if picks:
+        extra = []
+        ipath = picks["index"]
+        if ipath:
+            t = index_excerpt(_read(ipath), 1400)
+            if looks_secret(t):
+                meta["omitted"] += 1
+                t = "(omitted: looks like it contains a secret — read it yourself)"
+            if t:
+                extra.append("### Knowledge index: %s (newest entries)\n%s" % (ipath, t))
+                meta["store"]["index"] = ipath
+        notes = []
+        for kind in ("memory", "lessons"):
+            for path in picks[kind]:
+                text_n = _read(path)
+                if not text_n.strip():
+                    continue
+                block, om = _note_block(path, text_n)
+                meta["omitted"] += 1 if om else 0
+                notes.append(block)
+                meta["store"][kind].append(path)
+        if notes:
+            extra.append("### Matching memory and lessons (key words of this order)\n\n" + "\n\n".join(notes))
+        for e in extra:
+            room = budget - used - 10
+            if room < 200:
+                break
+            if len(e) > room:
+                e = e[:room].rstrip() + "\n… (truncated — rest in the paths named above)"
+            parts.append(e)
+            used += len(e) + 2
+    if not meta["docs"] or (knowledge_dir and not global_hit and not (picks and any(picks.values()))):
         meta["no_match"] = True
         parts.append(NO_MATCH)
     text = "\n\n".join(parts)
@@ -310,7 +400,7 @@ def memory_hits(memory_dir: str, title: str, n: int = MAX_MEMORY_HITS, exclude=(
         return []
     try:
         names = sorted(f for f in os.listdir(memory_dir) if f.endswith(".md") and f != "MEMORY.md"
-                       and not f.startswith("index_") and not f.startswith("."))
+                       and not f.startswith("index_") and f.lower() != "index.md" and not f.startswith("."))
     except OSError:
         return []
     if not names:
@@ -342,7 +432,8 @@ def memory_hits(memory_dir: str, title: str, n: int = MAX_MEMORY_HITS, exclude=(
     return [f for _s, _m, f in scored[:n]]
 
 
-def reading_list(slug: str, title: str = "", knowledge_dir: str = "", memory_dir: str = "") -> tuple[str, dict]:
+def reading_list(slug: str, title: str = "", knowledge_dir: str = "", memory_dir: str = "",
+                 store_dir: str = "") -> tuple[str, dict]:
     """Places the agent must read before it acts -> (text, meta). Never raises.
 
     meta: required (always True), light, paths (as shown to the agent), stems (file names without ``.md``, lower
@@ -375,6 +466,17 @@ def reading_list(slug: str, title: str = "", knowledge_dir: str = "", memory_dir
         for f in hits:
             meta["memory"].append(f)
             places.append((os.path.join(memory_dir, f), "memory note matching words of the title"))
+    if store_dir:      # company mode: the knowledge store's places come first (project document, index, matches)
+        picks = store_picks(store_dir, slug, title)
+        seen = {p for p, _w in places}
+        extra: list[tuple[str, str]] = [(p, "project document (knowledge store)") for p in picks["project"]]
+        if not light:
+            if picks["index"]:
+                extra.append((picks["index"], "knowledge index"))
+            extra += [(p, "memory note matching words of the title") for p in picks["memory"]]
+            extra += [(p, "lesson matching words of the title") for p in picks["lessons"]]
+        places = [x for x in extra if x[0] not in seen] + places
+        meta["store"] = [p for p, _w in extra]
     meta["paths"] = [p for p, _w in places]
     meta["stems"] = [os.path.splitext(os.path.basename(p))[0].lower() for p in meta["paths"]]
     meta["none"] = not places
