@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 # The schema of the tables as an older release created them (no columns added later).
 _OLD_SCHEMA = """
+CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);
 CREATE TABLE threads (
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, title TEXT,
   state TEXT DEFAULT 'open', session_id TEXT DEFAULT '', created_at TEXT
