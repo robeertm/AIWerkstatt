@@ -1102,3 +1102,47 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
   .chatcomposer { position: sticky; bottom: 0; left: auto; right: auto; border: 1px solid var(--border); border-radius: 16px; margin-top: .4rem; }
   .chatcomposer[data-kb="open"] { bottom: 0; }
 }
+/* ---- the Chief as the one entry point (docs/chief-central.md): what became of a message, who works on what ---- */
+.chatmain { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.chatstack { display: flex; flex-direction: column; gap: .3rem; min-width: 0; max-width: min(85%, 38rem); }
+.chatrow.mine .chatstack { align-items: flex-end; }
+.chatstack .chatbubble { max-width: 100%; }
+.worklist { display: flex; flex-direction: column; gap: .3rem; width: min(100%, 26rem); padding: .45rem; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.workhead { font-size: .74rem; padding: 0 .25rem; }
+.workrow, .slotrow { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .35rem .5rem; border-radius: 10px; color: var(--text); text-decoration: none; min-width: 0; }
+.workrow:hover, .slotrow:hover { background: var(--surface-2); }
+.workmain { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; gap: .05rem; }
+.worktitle { font-size: .86rem; overflow-wrap: anywhere; }
+.workmeta { font-size: .74rem; overflow-wrap: anywhere; }
+.workaccept { font-size: .74rem; color: var(--ink-good); overflow-wrap: anywhere; }
+.workstate { flex: none; font-size: .72rem; cursor: default; }
+.workstate[data-tone="run"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.workstate[data-tone="wait"] { color: var(--ink-warn); }
+.workstate[data-tone="good"] { color: var(--ink-good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+.workstate[data-tone="bad"] { color: var(--ink-bad); }
+.workpanel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.worksum { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 52px; padding: .55rem .85rem; background: transparent; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.worksumtxt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; font-size: .86rem; }
+.worksumtxt .muted { font-size: .78rem; }
+.workyou { flex: none; color: var(--ink-warn); font-weight: 700; font-size: .74rem; cursor: default; }
+.workcaret { flex: none; color: var(--muted); }
+.workbody { display: none; flex-direction: column; gap: .45rem; padding: 0 .6rem .7rem; }
+.workpanel[data-open="true"] .workbody { display: flex; }
+.workh { margin: .35rem .25rem 0; font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.slotlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.slotno { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: .8rem; font-weight: 700; }
+.worknone, .workbudget { margin: 0 .25rem; font-size: .8rem; }
+.worklinks { display: flex; flex-wrap: wrap; gap: .4rem; padding: .2rem .25rem 0; }
+.worklinks .chip { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.setupcard { width: 100%; }
+.setuplist { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .25rem; font-size: .84rem; }
+.setupbudget { flex-wrap: wrap; font-size: .84rem; }
+@media (min-width: 1100px) {
+  .chatpage { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; grid-template-areas: "head side" "main side"; grid-template-rows: auto 1fr; column-gap: 1rem; align-items: start; }
+  .chatpage > .chathdr { grid-area: head; }
+  .chatpage > .chatmain { grid-area: main; }
+  .chatpage > .workpanel { grid-area: side; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  .workpanel .workbody { display: flex; }
+  .worksum { cursor: default; pointer-events: none; }
+  .workcaret { display: none; }
+}

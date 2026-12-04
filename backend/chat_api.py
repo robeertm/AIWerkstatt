@@ -17,10 +17,10 @@ from functools import wraps
 from flask import Response, jsonify, request
 
 from chief_api import _body, _gate
-from firm import chat, chief
+from firm import chat, chief, chief_work
 
 CHAT_TOKEN_WRITES = ("chief_reply", "chief_say")
-MEMBER_READS = ("chat_get", "chat_attachment")
+MEMBER_READS = ("chat_get", "chat_attachment", "chat_work")
 MEMBER_SELF = ("chat_read",)
 MEMBER_WRITES = ("chat_post", "chat_question_answer")
 ADMIN_WRITES = ("chat_proposal_approve", "chat_settings_set", "chat_model_set")
@@ -37,9 +37,53 @@ def _call(fn):
         return jsonify(error=str(e)), e.status
 
 
-def install(app, current_user, alive_fn, engine, providers):
+def install(app, current_user, alive_fn, engine, providers, pool_fn=None, info_fn=None, name_fn=None):
+    """``pool_fn() -> pool snapshot``, ``info_fn(snapshot) -> info(thread)`` (live state of a task), ``name_fn(project)``
+    -> display name: the Chief home (docs/chief-central.md) shows what the Chief made of every message and who works
+    on what. Without them the chat works as before (no work rows)."""
     def alive():
         return bool(alive_fn and alive_fn())
+
+    def snapshot():
+        try:
+            return pool_fn() if pool_fn else {}
+        except Exception:   # noqa: BLE001 - a pool hiccup never hides the chat
+            return {}
+
+    def model_label(mid):
+        """The display name of a model id (no raw ids on the page); the id itself when no provider lists it."""
+        if not mid:
+            return ""
+        try:
+            for spec in providers.all_specs():
+                for m in spec.models:
+                    if m.id == mid:
+                        return m.label.split(" (")[0]
+        except Exception:   # noqa: BLE001
+            pass
+        return mid
+
+    def labelled(rows):
+        for r in rows:
+            r["model_label"] = model_label(r.get("model"))
+        return rows
+
+    def work_for(messages, snap):
+        """``{message id: [work rows]}`` for the messages of a person on this page."""
+        if not info_fn:
+            return {}
+        ids = [m["id"] for m in messages if m["author"] == "human"]
+        links = chief_work.links_for(ids)
+        if not links:
+            return {}
+        info = info_fn(snap)
+        return {mid: labelled(chief_work.work_rows(rows, info)) for mid, rows in links.items()}
+
+    def setup_block(st):
+        """The setup card of the Chief home: shown to admins until one made the leading/observer choice."""
+        return {"needed": st["mode"] != "off" and not st.get("setup"), "recommended": "leading",
+                "daily_actions": st["daily_actions"], "actions_left": st["actions_left"],
+                "choices": list(chief_work.BUDGET_CHOICES), "never": st["never"], "done": st.get("setup")}
 
     def session(role_ok):
         def deco(fn):
@@ -104,12 +148,41 @@ def install(app, current_user, alive_fn, engine, providers):
         except ValueError:
             return jsonify(error="since and limit must be numbers."), 400
         st = chief.status(alive=alive())
-        return jsonify(messages=chat.timeline(since, limit), unread=chat.unread(u["name"]), open=chat.open_count(),
+        msgs = chat.timeline(since, limit)
+        work = work_for(msgs, snapshot())
+        for m in msgs:
+            if m["id"] in work:
+                m["work"] = work[m["id"]]
+        return jsonify(messages=msgs, unread=chat.unread(u["name"]), open=chat.open_count(),
+                       setup=setup_block(st) if u.get("role") == "admin" else None,
+                       budget={"daily": st["daily_actions"], "left": st["actions_left"]},
                        can_write=chat.can_write(u.get("role")), is_admin=u.get("role") == "admin",
                        member_write=chat.member_write(), state=chat.line_state(alive()), mode=st["mode"],
                        modes=list(chief.MODES), killed=st["killed"], chief=chief_block(),
                        limits={"text": chat.TEXT_MAX, "attachments": chat.ATTACH_MAX, "bytes": chat.ATTACH_BYTES,
                                "types": sorted(list(chat.IMAGE_TYPES) + list(chat.TEXT_TYPES))})
+
+    @app.get("/api/firm/chat/work")
+    @_gate
+    @reader
+    def chat_work():
+        """The live side of the Chief home: who works on what (busy slots, waiting orders), the newest tasks the Chief
+        made with their state, and what waits for a person (open questions, proposals, unanswered messages)."""
+        snap = snapshot()
+        info = info_fn(snap) if info_fn else (lambda _t: None)
+        rows = chief_work.recent()
+        recent = []
+        for r in rows:
+            shaped = labelled(chief_work.work_rows([r], info))
+            if shaped:
+                recent.append(dict(shaped[0], message=r["message_id"]))
+        st = chief.status(alive=alive())
+        slots = chief_work.slots(snap, name_fn or (lambda _p: ""), chief.PROJECT)
+        labelled(slots["runs"])
+        return jsonify(slots=slots, recent=recent, waiting={"questions": st["open_questions"],
+                                                            "proposals": st["pending_proposals"],
+                                                            "messages": chat.open_count()},
+                       mode=st["mode"], budget={"daily": st["daily_actions"], "left": st["actions_left"]})
 
     @app.post("/api/firm/chat/messages")
     @_gate

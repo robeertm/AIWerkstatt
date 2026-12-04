@@ -5,9 +5,15 @@ The token is read from the file ``AIW_TOKEN_FILE`` (written 0600 into this conta
 taken from the command line or printed. ``AIW_API`` is the address of the web app (default http://web:8095).
 
     aiw status [--events]
-    aiw task <project> "<title>" "<text>" [--model M] [--effort E] [--reason R]
-    aiw followup <thread> "<text>" [--reason R]
-    aiw priority <thread> <urgent|normal|front|up|down|end|position> [--position N]
+    aiw task <project> "<title>" "<text>" [--class C | --model M --effort E] [--reason R] [--for N]
+                                             C = trivial|light|standard|hard|critical (tier policy picks model and
+                                             effort); N = the chat message the task is for (repeatable)
+    aiw followup <thread> "<text>" [--reason R] [--for N]
+    aiw priority <thread> <urgent|normal|front|up|down|end|position> [--position N] [--for N]
+    aiw stop <thread> --reason R [--for N]   stop a task that runs or waits
+    aiw show <thread>                        a task: state, review, its newest messages (read the result)
+    aiw accept <thread> "<what you checked>" accept a finished task (shown under its chat message)
+    aiw tiers [<project>]                    the tier policy: model and effort per class
     aiw reply <message number> "<text>"      answer ONE chat message (every human message needs its own reply)
     aiw say "<text>"                         a chat note that answers nothing in particular
     aiw ask "<question>" [--option A] [--option B] ...
@@ -136,32 +142,83 @@ def _int(v, what):
         raise Fail("%s must be a number" % what, 2)
 
 
+def _for(payload, got):
+    """``--for N`` (repeatable): the chat message(s) this action is for; the chat shows the task under them."""
+    if got.get("for"):
+        payload["for"] = [_int(v.lstrip("#"), "message number") for v in got["for"]]
+    return payload
+
+
 def cmd_task(args):
-    pos, got = opts(args, ("model", "effort", "reason"))
+    pos, got = opts(args, ("model", "effort", "reason", "class", "for"))
     if len(pos) != 3:
-        raise Fail('usage: aiw task <project> "<title>" "<text>"', 2)
+        raise Fail('usage: aiw task <project> "<title>" "<text>" [--class C] [--reason R] [--for N]', 2)
     payload = {"project": pos[0], "title": pos[1], "text": pos[2]}
-    for k in ("model", "effort"):
+    for k in ("model", "effort", "class"):
         if one(got, k):
             payload[k] = one(got, k)
-    act("task", payload, one(got, "reason"))
+    act("task", _for(payload, got), one(got, "reason"))
 
 
 def cmd_followup(args):
-    pos, got = opts(args, ("reason",))
+    pos, got = opts(args, ("reason", "for"))
     if len(pos) != 2:
         raise Fail('usage: aiw followup <thread> "<text>"', 2)
-    act("followup", {"thread": _int(pos[0], "thread"), "text": pos[1]}, one(got, "reason"))
+    act("followup", _for({"thread": _int(pos[0], "thread"), "text": pos[1]}, got), one(got, "reason"))
 
 
 def cmd_priority(args):
-    pos, got = opts(args, ("position", "reason"))
+    pos, got = opts(args, ("position", "reason", "for"))
     if len(pos) != 2:
         raise Fail("usage: aiw priority <thread> <urgent|normal|front|up|down|end|position> [--position N]", 2)
     payload = {"thread": _int(pos[0], "thread"), "action": pos[1]}
     if one(got, "position"):
         payload["position"] = _int(one(got, "position"), "position")
-    act("priority", payload, one(got, "reason"))
+    act("priority", _for(payload, got), one(got, "reason"))
+
+
+def cmd_stop(args):
+    pos, got = opts(args, ("reason", "for"))
+    if len(pos) != 1 or not one(got, "reason"):
+        raise Fail('usage: aiw stop <thread> --reason "<why>"', 2)
+    act("stop", _for({"thread": _int(pos[0], "thread"), "reason": one(got, "reason")}, got), one(got, "reason"))
+
+
+def task_summary(d, keep=8, text_max=1500):
+    """The part of a task the Chief needs to judge it: state, review, the newest messages (long ones cut)."""
+    tl = d.get("timeline") or []
+    rows = []
+    for e in tl[-keep:]:
+        t = str(e.get("text") or "")
+        rows.append({"type": e.get("type"), "author": e.get("author"), "at": e.get("created_at"),
+                     "text": t if len(t) <= text_max else t[:text_max - 1] + "…"})
+    rv = d.get("review") or None
+    return {"thread": d.get("id"), "title": d.get("title"), "project": d.get("project_id"), "status": d.get("status"),
+            "review": {k: rv.get(k) for k in ("state", "decided_by", "decided_at") if k in rv} if isinstance(rv, dict) else None,
+            "messages": len(tl), "newest": rows}
+
+
+def cmd_show(args):
+    if len(args) != 1:
+        raise Fail("usage: aiw show <thread>", 2)
+    _, d = call("GET", "/api/threads/%d" % _int(args[0], "thread"))
+    out(task_summary(d))
+
+
+def cmd_accept(args):
+    if len(args) != 2:
+        raise Fail('usage: aiw accept <thread> "<what you checked>"', 2)
+    _, d = call("POST", "/api/firm/chief/accept", {"thread": _int(args[0], "thread"), "note": args[1]})
+    out({"accepted": d.get("thread"), "note": (d.get("accepted") or {}).get("note")})
+
+
+def cmd_tiers(args):
+    if len(args) > 1:
+        raise Fail("usage: aiw tiers [<project>]", 2)
+    _, d = call("GET", "/api/firm/chief/tiers", query={"project": args[0] if args else None})
+    out({"classes": d.get("classes"), "project": d.get("project"),
+         "providers": [{"id": p.get("id"), "rows": [{k: r.get(k) for k in ("class", "model", "effort", "source")}
+                                                     for r in p.get("rows") or []]} for p in d.get("providers") or []]})
 
 
 def cmd_ask(args):
@@ -291,7 +348,7 @@ def cmd_issue(args):
 COMMANDS = {"status": cmd_status, "task": cmd_task, "followup": cmd_followup, "priority": cmd_priority,
             "ask": cmd_ask, "reply": cmd_reply, "say": cmd_say, "propose": cmd_propose, "knowledge": cmd_knowledge,
             "decision": cmd_decision, "request": cmd_request, "handover": cmd_handover, "lesson": cmd_lesson,
-            "issue": cmd_issue}
+            "issue": cmd_issue, "stop": cmd_stop, "show": cmd_show, "accept": cmd_accept, "tiers": cmd_tiers}
 
 
 def main(argv=None):

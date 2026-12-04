@@ -127,6 +127,10 @@ def main():
                             return js(200, me)
                         if path == "/api/firm/chat" and r.request.method == "GET":
                             return js(200, chat_view)
+                        if path == "/api/firm/chat/work":      # the Chief home side panel (docs/chief-central.md)
+                            return js(200, {"slots": {"max": 3, "busy": 0, "waiting": 0, "runs": []}, "recent": [],
+                                            "waiting": {"questions": 1, "proposals": 1, "messages": 2}, "mode": chat_view["mode"],
+                                            "budget": {"daily": 20, "left": 20}})
                         if path == "/api/firm/chat/read":
                             return js(200, {"upto": 0, "unread": 0})
                         if path == "/api/firm/chat/messages":
@@ -267,9 +271,9 @@ def main():
                     p.keyboard.press("Escape")
                 else:
                     p.select_option("select.langsel", "de")
-                p.wait_for_selector("text=Chat mit dem Chef")
+                p.wait_for_selector("text=Dein Chef")
                 german = p.inner_text("body")
-                for en in ("Waiting for a reply", "Question", "Proposal", "Send", "Approve", "Reject", "Chat with the Chief"):
+                for en in ("Waiting for a reply", "Question", "Proposal", "Send", "Approve", "Reject", "Your Chief"):
                     if re.search(r"\b%s\b" % re.escape(en), german):
                         problems.append("german %d %s: English text %r" % (b, farbe, en))
                 for need in ("Wartet auf Antwort", "Frage", "Vorschlag", "Freigeben", "Ablehnen"):

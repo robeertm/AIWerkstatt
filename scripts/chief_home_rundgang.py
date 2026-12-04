@@ -1,0 +1,240 @@
+"""Walk-through of the Chief home (docs/chief-central.md): fixture + intercepted API answers, no backend.
+
+Scenes: the empty hash opens the Chief (not the projects); a conversation where every message shows the tasks the Chief
+made of it (number, project, slot, tier, model and effort, live state, acceptance); the side panel "At work now" with
+the busy slots (open on the phone after a tap, always open from 1100 px); the setup card that proposes leading mode
+with a daily budget (the click sends mode, budget and setup in one confirmed request); the German page; a member (no
+setup card). Every scene is photographed and measured with scripts/layout_check.py. Extra assertions: the Chief is the
+first navigation entry, tap targets are at least 44 px on the phone, no raw model ids or catalog keys, the composer
+never covers the last entry.
+Exit 1 on a failed assertion, raw text or open layout findings.
+Run (after `cd frontend && npm run build`):
+  python3 scripts/chief_home_rundgang.py --out OUT [--breiten 375,390,1512] [--farben hell,dunkel] [--engine webkit|chromium]
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import chat_rundgang as cr  # noqa: E402  (messages, chat view, dist lookup)
+import errors_rundgang as base  # noqa: E402
+import layout_check  # noqa: E402
+import update_rundgang as upd  # noqa: E402
+
+RAW_MODEL = "claude-sonnet-5-5"     # an id that has a label: the page must show the label, never this id
+
+
+def work(thread, title, project, project_name, status, slot=None, tier="standard", label="Sonnet 5.5", effort="high",
+         accepted=None):
+    return {"thread": thread, "actions": ["task"], "tier": tier, "model": RAW_MODEL, "model_label": label, "effort": effort,
+            "reason": "", "status": status, "title": title, "project": project, "project_name": project_name, "slot": slot,
+            "accepted": accepted}
+
+
+def messages():
+    m = cr.messages()[:4]
+    m[0]["work"] = [work(41, "Keep the cart after a reload", "demo-app", "Demo app", "done", tier="light", label="Haiku 5.5",
+                         effort="low", accepted={"note": "Reload test green, cart keeps 3 items.", "at": cr.ts(-5)})]
+    m[2]["work"] = [work(42, "Translate the checkout", "demo-app", "Demo app", "working", slot=1),
+                    work(43, "Check the German texts of the shop", "blog", "Team blog", "queued", tier="trivial",
+                         label="Haiku 5.5", effort="low")]
+    m[3]["work"] = [work(44, "Keep the sketch colours in the theme", "demo-app", "Demo app", "review", slot=2, tier="hard",
+                         label="Opus 5.5", effort="high")]
+    m.append(cr.chief(9, "I filed #42 (standard, Sonnet) and #43 (trivial, Haiku). #42 runs on slot 1.", 3, -17))
+    return m
+
+
+def work_view(mode="leading"):
+    return {"slots": {"max": 3, "busy": 2, "waiting": 1, "runs": [
+        {"slot": 1, "thread": 42, "project": "demo-app", "project_name": "Demo app", "title": "Translate the checkout",
+         "model": RAW_MODEL, "model_label": "Sonnet 5.5", "role": "build", "started_at": cr.ts(-12)},
+        {"slot": 2, "thread": 44, "project": "demo-app", "project_name": "Demo app", "title": "Keep the sketch colours in the theme",
+         "model": "claude-opus-5-5", "model_label": "Opus 5.5", "role": "review", "started_at": cr.ts(-4)}]},
+        "recent": [dict(work(44, "Keep the sketch colours in the theme", "demo-app", "Demo app", "review", 2, "hard", "Opus 5.5"), message=4),
+                   dict(work(43, "Check the German texts of the shop", "blog", "Team blog", "queued", None, "trivial", "Haiku 5.5", "low"), message=3),
+                   dict(work(42, "Translate the checkout", "demo-app", "Demo app", "working", 1), message=3)],
+        "waiting": {"questions": 1, "proposals": 0, "messages": 1}, "mode": mode, "budget": {"daily": 20, "left": 17}}
+
+
+SETUP = {"needed": True, "recommended": "leading", "daily_actions": 20, "actions_left": 20, "choices": [5, 10, 20, 50, 100],
+         "never": ["release", "publish"], "done": None}
+
+
+def chat_view(setup=True, role="admin", mode="observer"):
+    v = cr.view(messages(), mode=mode, is_admin=role == "admin")
+    v["setup"] = dict(SETUP) if setup and role == "admin" else None
+    v["budget"] = {"daily": 20, "left": 17}
+    return v
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.environ.get("RUNDGANG_OUT"), required=not os.environ.get("RUNDGANG_OUT"))
+    ap.add_argument("--dist", default="")
+    ap.add_argument("--breiten", default="375,390,1512")
+    ap.add_argument("--farben", default="hell,dunkel")
+    ap.add_argument("--engine", default="")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    from playwright.sync_api import sync_playwright
+    srv = upd.serve(cr.find_dist(a.dist))
+    root = "http://127.0.0.1:%d" % srv.server_address[1]
+    problems, findings, browsers = [], [], set()
+    widths = [int(x) for x in a.breiten.split(",")]
+    schemes = a.farben.split(",")
+    with sync_playwright() as pw:
+        for farbe in schemes:
+            for b in widths:
+                eng_name = a.engine or ("webkit" if b <= 500 else "chromium")
+                browsers.add(eng_name)
+                br = getattr(pw, eng_name).launch()
+                opts = dict(viewport={"width": b, "height": 844 if b <= 500 else 900},
+                            color_scheme="dark" if farbe == "dunkel" else "light", reduced_motion="reduce")
+                if b <= 500:
+                    opts.update(is_mobile=True, has_touch=True, device_scale_factor=2)
+                cx = br.new_context(**opts)
+                cx.add_init_script("localStorage.setItem('aiw_onboarded','1')")
+                sent = []
+
+                def page(view, role="admin"):
+                    p = cx.new_page()
+                    get = base.answers([base.PROJ])
+
+                    def route(r):
+                        path = r.request.url.split(root)[-1].split("?")[0]
+                        js = lambda status, body: r.fulfill(status=status, content_type="application/json", body=json.dumps(body))  # noqa: E731
+                        if path == "/api/me":
+                            me = json.loads(json.dumps(base.ADMIN))
+                            me["user"]["role"] = role
+                            me["firm"] = {"on": True, "env": "AIWERKSTATT_FIRM", "features": [{"key": "chief", "enabled": True}]}
+                            return js(200, me)
+                        if path == "/api/firm/chat" and r.request.method == "GET":
+                            return js(200, view)
+                        if path == "/api/firm/chat/work":
+                            return js(200, work_view())
+                        if path == "/api/firm/chat/read":
+                            return js(200, {"upto": 0, "unread": 0})
+                        if path.startswith("/api/firm/chief/") or path.startswith("/api/firm/chat/"):
+                            sent.append((path, r.request.method, json.loads(r.request.post_data or "{}")))
+                            return js(200, {"ok": True})
+                        st, data = get(path)
+                        r.fulfill(status=st, content_type="application/json", body=json.dumps(data))
+                    p.route("**/api/**", route)
+                    return p
+
+                def shot(p, name):
+                    p.wait_for_timeout(700)
+                    p.evaluate("document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getTiming().iterations !== Infinity) a.finish() } catch (e) {} })")
+                    p.wait_for_timeout(100)
+                    p.screenshot(path=os.path.join(a.out, "%s-%d-%s.png" % (name, b, farbe)), full_page=True)
+                    txt = p.inner_text("body")
+                    for bad in ("Failed to fetch", "HTTP ", "undefined", "NaN", "[object", '{"', "thread_id", RAW_MODEL, "claude-opus"):
+                        if bad in txt:
+                            problems.append("%s %d %s: raw text %r" % (name, b, farbe, bad))
+                    key = re.search(r"\b(?:chat|nav|chief|firm|err|app)\.[a-z][A-Za-z.]+", txt)
+                    if key:
+                        problems.append("%s %d %s: raw catalog key %r" % (name, b, farbe, key.group(0)))
+                    for f in layout_check.measure(p, b, eng_name, farbe):
+                        f["element"] = "%s: %s" % (name, f.get("element", ""))
+                        findings.append(f)
+
+                def small(p, selector):
+                    return p.evaluate("(s) => [...document.querySelectorAll(s)].filter(e => e.offsetParent !== null).map(e => ({t: (e.innerText || e.getAttribute('aria-label') || '').slice(0, 24), h: Math.round(e.getBoundingClientRect().height)})).filter(x => x.h < 44)", selector)
+
+                def box(p, selector):
+                    return p.evaluate("(s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom} }", selector)
+
+                # 1. the empty hash is the Chief: conversation with the work of every message, panel, setup card
+                p = page(chat_view())
+                p.goto(root + "/")
+                p.wait_for_selector(".chatlist [data-id]")
+                p.wait_for_selector(".workpanel .worksum")
+                if not p.locator(".chatpage").count():
+                    problems.append("home %d %s: the empty hash did not open the Chief" % (b, farbe))
+                if p.locator(".worklist .workrow").count() != 4:
+                    problems.append("home %d %s: work rows under the messages: %d (want 4)" % (b, farbe, p.locator(".worklist .workrow").count()))
+                if "Accepted" not in p.inner_text("[data-id='1']"):
+                    problems.append("home %d %s: acceptance not shown under message 1" % (b, farbe))
+                if not p.locator("[data-card=setup]").count():
+                    problems.append("home %d %s: setup card missing for the admin" % (b, farbe))
+                first = p.locator("[data-nav=side] .navitem, [data-nav=bottom] .navtab").first.get_attribute("href")
+                if first != "#/chat":
+                    problems.append("home %d %s: first navigation entry is %r, not the Chief" % (b, farbe, first))
+                if b <= 500:
+                    bad = small(p, ".workrow, .worksum, [data-card=setup] .btn, [data-card=setup] select, .chatcomposer .btn")
+                    if bad:
+                        problems.append("home %d %s: tap targets under 44 px %r" % (b, farbe, bad))
+                    if p.locator(".workbody").first.is_visible():
+                        problems.append("home %d %s: the panel should start folded on the phone" % (b, farbe))
+                elif not p.locator(".workpanel .slotrow").first.is_visible():
+                    problems.append("home %d %s: the panel must be open on a wide screen" % (b, farbe))
+                shot(p, "01-home")
+                p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                p.wait_for_timeout(300)
+                lastb, comp = box(p, ".chatlist > li:last-child"), box(p, ".chatcomposer")
+                if b <= 500 and lastb and comp and lastb["bottom"] > comp["top"] + 1:
+                    problems.append("home %d %s: the composer covers the last entry" % (b, farbe))
+
+                # 2. phone: open the panel; everybody: the setup card sends mode, budget and setup in one request
+                if b <= 500:
+                    p.evaluate("window.scrollTo(0, 0)")
+                    p.locator(".worksum").click()
+                    p.wait_for_selector(".workbody .slotrow")
+                    bad = small(p, ".slotrow, .worklinks .chip")
+                    if bad:
+                        problems.append("panel %d %s: tap targets under 44 px %r" % (b, farbe, bad))
+                    shot(p, "02-panel-open")
+                p.select_option("[data-card=setup] select", "50")
+                p.locator("[data-card=setup] .btn.primary").click()
+                p.wait_for_timeout(400)
+                if not any(x[0] == "/api/firm/chief/mode" and x[1] == "PUT" and x[2] == {"mode": "leading", "daily_actions": 50, "setup": True}
+                           for x in sent):
+                    problems.append("setup %d %s: leading not sent as one request (%r)" % (b, farbe, sent))
+                p.close()
+
+                # 3. German
+                p = page(chat_view())
+                p.goto(root + "/")
+                p.wait_for_selector(".chatlist [data-id]")
+                if b <= 500:
+                    p.locator("[data-hdr=menu]").click()
+                    p.select_option(".hdrsheet select.langsel", "de")
+                    p.keyboard.press("Escape")
+                else:
+                    p.select_option("select.langsel", "de")
+                p.wait_for_selector("text=Dein Chef")
+                german = p.inner_text("body")
+                for en in ("At work now", "Accepted", "Waiting for a slot", "Let the Chief lead", "Your Chief", "slot 1"):
+                    if en in german:
+                        problems.append("german %d %s: English text %r" % (b, farbe, en))
+                for need in ("Gerade in Arbeit", "Abgenommen", "Wartet auf einen Platz", "Soll der Chef führen?", "Platz 1"):
+                    if need not in german:
+                        problems.append("german %d %s: %r missing" % (b, farbe, need))
+                shot(p, "03-german")
+                p.evaluate("localStorage.setItem('aiw_lang', 'en')")
+                p.close()
+
+                # 4. a member: the same home, no setup card, no admin chips
+                p = page(chat_view(role="member"), role="member")
+                p.goto(root + "/")
+                p.wait_for_selector(".chatlist [data-id]")
+                if p.locator("[data-card=setup]").count():
+                    problems.append("member %d %s: setup card shown" % (b, farbe))
+                shot(p, "04-member")
+                p.close()
+                cx.close()
+                br.close()
+    srv.shutdown()
+    data = layout_check.report(findings, [], widths, ["light" if s == "hell" else "dark" for s in schemes],
+                               sorted(browsers), "Chief home (fixture)")
+    layout_check.write(data, a.out)
+    print(data["line"])
+    print("PROBLEMS:", problems or "none")
+    return 1 if problems or data["open"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

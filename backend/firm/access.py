@@ -204,15 +204,16 @@ RULES.update(_firm("knowledge", writes=("firm_knowledge_save", "firm_knowledge_d
 
 # Chief runtime (docs/chief-runtime.md): admins read and decide, the mode switch needs a fresh confirmation. The token
 # routes (status, act, propose, ask, book, knowledge) belong to the chief token; the routes refuse signed-in people.
-RULES.update(_firm("chief", reads=("chief_get", "chief_status", "chief_knowledge_search", "chief_knowledge_show"),
+RULES.update(_firm("chief", reads=("chief_get", "chief_status", "chief_knowledge_search", "chief_knowledge_show",
+                                   "chief_tiers"),
                    writes=("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message",
                            "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
-                           "chief_issue_draft"),
+                           "chief_issue_draft", "chief_accept"),
                    confirm={"chief_mode_set": "chief.mode"}))
 
 # Chat with the Chief (docs/chief-chat.md): members and admins read; admins write; members write while the setting
 # chat_member_write is on (the route checks it); guests have no chat. The Chief token's reply and say belong to the token.
-RULES.update({ep: _r("member", "read", area="chief") for ep in ("chat_get", "chat_attachment")})
+RULES.update({ep: _r("member", "read", area="chief") for ep in ("chat_get", "chat_attachment", "chat_work")})
 RULES["chat_read"] = _r("member", "self", area="chief")
 RULES.update({ep: _r("member", "write", area="chief") for ep in ("chat_post", "chat_question_answer")})
 RULES.update(_firm("chief", writes=("chat_proposal_approve", "chat_settings_set", "chat_model_set", "chief_reply",

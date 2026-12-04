@@ -12,6 +12,7 @@ export type ChatMessage = {
   id: number; author: 'human' | 'chief' | 'system'; by: string; kind: 'text' | 'question' | 'proposal'; text: string
   reply_to: number | null; state: MessageState | null; at: string; seen_at: string | null; answered_at: string | null
   open: boolean; attachments: ChatAttachment[]; card?: QuestionCard | ProposalCard | null
+  work?: import('./chiefWork').WorkRow[]     // what the Chief made of this message (docs/chief-central.md)
 }
 export type ChiefModel = { id: string; label: string; context_window?: number }
 export type ChatView = {
@@ -19,6 +20,7 @@ export type ChatView = {
   state: ChatState; mode: 'off' | 'observer' | 'leading'; modes: string[]; killed: boolean
   chief: { set_up: boolean; provider: string; model: string; effort: string; models: ChiefModel[]; efforts: string[] }
   limits: { text: number; attachments: number; bytes: number; types: string[] }
+  setup?: import('./chiefWork').ChiefSetup | null; budget?: { daily: number; left: number }
 }
 
 /** Same lists as backend/firm/chat.py (a test compares them). */
@@ -37,7 +39,7 @@ export const stateId = (s: string): ChatState => pickId(s, ['off', 'thinking', '
 export const modeId = (m: string): 'off' | 'observer' | 'leading' => pickId(m, ['off', 'observer', 'leading'], 'observer') as 'off' | 'observer' | 'leading'
 export const msgStateId = (s: string | null): MessageState => pickId(s, ['sent', 'seen', 'answered'], 'sent') as MessageState
 export const proposalStateId = (s: string): ProposalCard['state'] => pickId(s, ['pending', 'done', 'failed', 'rejected'], 'pending') as ProposalCard['state']
-export const actionId = (a: string): 'task' | 'followup' | 'priority' => pickId(a, ['task', 'followup', 'priority'], 'task') as 'task' | 'followup' | 'priority'
+export const actionId = (a: string): 'task' | 'followup' | 'priority' | 'stop' => pickId(a, ['task', 'followup', 'priority', 'stop'], 'task') as 'task' | 'followup' | 'priority' | 'stop'
 
 /** Which type an attachment has, or null when it is not on the positive list (the server checks again). */
 export function attachmentType(name: string, mime: string): string | null {

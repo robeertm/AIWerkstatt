@@ -123,18 +123,30 @@ TOOLS = [
     {"name": "file_task", "description": "File a new task for a project (direct in leading mode within the daily "
      "budget, otherwise a proposal).",
      "parameters": _obj({"project": _s("project id"), "title": _s("short title"), "text": _s("the full task"),
-                         "model": _s("model (optional, from the tier policy)"), "effort": _s("effort (optional)"),
-                         "reason": _s("why")}, ["project", "title", "text"])},
-    {"name": "follow_up", "description": "Add a follow-up to an existing task (by mode).",
-     "parameters": _obj({"thread": _i("task (thread) id"), "text": _s("the follow-up"), "reason": _s("why")},
-                        ["thread", "text"])},
+                         "class": _s("tier class: picks model and effort from the tier policy",
+                                     enum=["trivial", "light", "standard", "hard", "critical"]),
+                         "model": _s("model (optional, instead of a class)"), "effort": _s("effort (optional)"),
+                         "reason": _s("why this task and this tier, one short sentence"),
+                         "for": _i("the chat message number this task is for")}, ["project", "title", "text"])},
+    {"name": "follow_up", "description": "Add a follow-up to an existing task (by mode); also the answer to a "
+     "question a slot asked in its result.",
+     "parameters": _obj({"thread": _i("task (thread) id"), "text": _s("the follow-up"), "reason": _s("why"),
+                         "for": _i("the chat message number this is for (optional)")}, ["thread", "text"])},
+    {"name": "stop_task", "description": "Stop a task that runs or waits (by mode).",
+     "parameters": _obj({"thread": _i("task (thread) id"), "reason": _s("why it is stopped"),
+                         "for": _i("the chat message number this is for (optional)")}, ["thread", "reason"])},
+    {"name": "accept_task", "description": "Accept a finished task after reading its result with task_detail; the "
+     "chat shows it under the message the task was made for.",
+     "parameters": _obj({"thread": _i("task (thread) id"), "note": _s("what you checked")}, ["thread", "note"])},
+    {"name": "tier_policy", "description": "Which model and effort each tier class gets (for one project's provider).",
+     "parameters": _obj({"project": _s("project id (optional)")})},
     {"name": "change_priority", "description": "Change the queue priority of a task (by mode).",
      "parameters": _obj({"thread": _i("task (thread) id"),
                          "action": _s("what to do", enum=["urgent", "normal", "front", "up", "down", "end", "position"]),
                          "position": _i("target position (only for action position)"), "reason": _s("why")},
                         ["thread", "action"])},
     {"name": "propose", "description": "Always a proposal that a person decides (task, followup or priority).",
-     "parameters": _obj({"action": _s("the action", enum=["task", "followup", "priority"]),
+     "parameters": _obj({"action": _s("the action", enum=["task", "followup", "priority", "stop"]),
                          "payload": {"type": "object", "description": "same fields as file_task / follow_up / "
                                      "change_priority"},
                          "reason": _s("why")}, ["action", "payload"])},
@@ -232,7 +244,13 @@ def run_tool(name, args):
         if name == "project_detail":
             return aiw.call("GET", "/api/projects/%s" % q(_str_arg(args, "project"), safe=""))[1]
         if name == "task_detail":
-            return aiw.call("GET", "/api/threads/%d" % _int_arg(args, "thread"))[1]
+            return aiw.task_summary(aiw.call("GET", "/api/threads/%d" % _int_arg(args, "thread"))[1])
+        if name == "accept_task":
+            _, d = aiw.call("POST", "/api/firm/chief/accept", {"thread": _int_arg(args, "thread"),
+                                                               "note": _str_arg(args, "note")})
+            return {"accepted": d.get("thread")}
+        if name == "tier_policy":
+            return aiw.call("GET", "/api/firm/chief/tiers", query={"project": _str_arg(args, "project", False)})[1]
         if name == "events_feed":
             return aiw.call("GET", "/api/firm/events",
                             query={"since": _int_arg(args, "since", False) or 0, "limit": 50})[1]
@@ -240,19 +258,23 @@ def run_tool(name, args):
             return aiw.call("GET", "/api/firm/plans")[1]
         if name == "plan_detail":
             return aiw.call("GET", "/api/firm/plans/%s" % q(_str_arg(args, "name"), safe=""))[1]
-        if name in ("file_task", "follow_up", "change_priority"):
+        if name in ("file_task", "follow_up", "change_priority", "stop_task"):
             if name == "file_task":
                 action, payload = "task", {"project": _str_arg(args, "project"), "title": _str_arg(args, "title"),
                                            "text": _str_arg(args, "text")}
-                for k in ("model", "effort"):
+                for k in ("model", "effort", "class"):
                     if _str_arg(args, k, False):
                         payload[k] = args[k]
             elif name == "follow_up":
                 action, payload = "followup", {"thread": _int_arg(args, "thread"), "text": _str_arg(args, "text")}
+            elif name == "stop_task":
+                action, payload = "stop", {"thread": _int_arg(args, "thread"), "reason": _str_arg(args, "reason")}
             else:
                 action, payload = "priority", {"thread": _int_arg(args, "thread"), "action": _str_arg(args, "action")}
                 if _int_arg(args, "position", False) is not None:
                     payload["position"] = _int_arg(args, "position")
+            if _int_arg(args, "for", False) is not None:
+                payload["for"] = [_int_arg(args, "for")]
             _, d = aiw.call("POST", "/api/firm/chief/act",
                             {"action": action, "payload": payload, "reason": str(args.get("reason") or "")})
             if "done" in d:

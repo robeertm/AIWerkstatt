@@ -4,6 +4,8 @@ import { ErrMsg } from '../ui'
 import { fmtDateTime, t } from '../i18n'
 import { useGuest } from '../security/role'
 import { refreshChatUnread } from '../chatUnread'
+import type { WorkView } from '../chiefWork'
+import { SetupCard, WorkList, WorkPanel } from './ChiefWork'
 import {
   ATTACH_MAX, actionId, canWrite, checkAttachment, fmtBytes, groupStarts, guessMime, isCritical, keyboardInset, lastId,
   modeId, msgStateId, proposalStateId, stateId, type ChatMessage, type ChatView, type ProposalCard, type QuestionCard,
@@ -113,6 +115,7 @@ function Bubble({ m, all, me, head, write, admin, onChanged }: {
   const st = m.author === 'human' ? msgStateId(m.state) : null
   return (
     <li className={`chatrow ${m.author === 'chief' ? 'chief' : mine ? 'mine' : 'other'}`} data-id={m.id} data-author={m.author} data-open={m.open ? 'true' : undefined} data-msg-state={st || undefined}>
+      <div className="chatstack">
       <div className="chatbubble">
         {head && <div className="chathead"><b>{who}</b><span className="muted tnum" title={dayTime(m.at)}>{clock(m.at)}</span></div>}
         {quoted && <div className="chatquote muted">{t('chat.replyTo', { text: quoted.text.length > 60 ? quoted.text.slice(0, 59) + '…' : quoted.text })}</div>}
@@ -125,6 +128,8 @@ function Bubble({ m, all, me, head, write, admin, onChanged }: {
           </div>
         )}
       </div>
+      {m.work && m.work.length > 0 && <WorkList rows={m.work} />}
+      </div>
     </li>
   )
 }
@@ -133,6 +138,7 @@ function Bubble({ m, all, me, head, write, admin, onChanged }: {
 export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean; onOpenMask: () => void }) {
   const guest = useGuest()
   const [view, setView] = useState<ChatView | null>(null)
+  const [work, setWork] = useState<WorkView | null>(null)
   const [err, setErr] = useState('')
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Pending[]>([])
@@ -146,7 +152,10 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
   const stick = useRef(true)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const load = useCallback(() => api.getChat(0, 100).then((v) => { setView(v); setErr('') }).catch((e) => setErr((e as Error).message)), [])
+  const load = useCallback(() => {
+    api.getChiefWork().then(setWork).catch(() => { /* the side panel waits for the next poll */ })
+    return api.getChat(0, 100).then((v) => { setView(v); setErr('') }).catch((e) => setErr((e as Error).message))
+  }, [])
   useEffect(() => { load(); const iv = setInterval(load, POLL_MS); return () => clearInterval(iv) }, [load])
 
   // read marker: everything shown counts as read while this page is open and visible
@@ -222,7 +231,7 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
     <div className="wrap chatpage" data-chat-state={st} style={{ ['--kb' as string]: `${kb}px`, ['--composer-h' as string]: `${composerH}px` }}>
       <header className="chathdr">
         <div className="between">
-          <h2 className="firmtitle"><span aria-hidden>💬</span> {t('chat.title')}</h2>
+          <h2 className="firmtitle"><span aria-hidden>🧑‍✈️</span> {t('chief.home.title')}</h2>
           <span className="chip nowrap chatstate" data-state={st} role="status" aria-label={t('chat.state.label')}>
             <span aria-hidden>●</span> {t(`chat.state.${st}`)}
           </span>
@@ -257,10 +266,15 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
             </>
           )}
         </div>
+        <p className="muted chathint">{t('chief.home.lead')}</p>
         {isAdmin && <p className="muted chathint">{t(`chat.mode.${modeId(view.mode)}.hint`)}</p>}
         {view.open > 0 && <p className="chatopencount" role="status">{t('chat.open.count', { n: view.open })}</p>}
+        {isAdmin && view.setup?.needed && <SetupCard setup={view.setup} onDone={load} />}
       </header>
 
+      <WorkPanel work={work} now={Date.now()} />
+
+      <div className="chatmain">
       {msgs.length === 0 ? <p className="muted chatempty">{t('chat.empty')}</p> : (
         <ul className="chatlist" role="log" aria-live="polite" aria-label={t('chat.title')}>
           {msgs.map((m) => <Bubble key={m.id} m={m} all={msgs} me={me} head={starts.has(m.id)} write={write} admin={isAdmin} onChanged={load} />)}
@@ -304,6 +318,7 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
           </>
         )}
       </form>
+      </div>
     </div>
   )
 }

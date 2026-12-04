@@ -274,6 +274,16 @@ SCHEMA = (
          id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL,
          size INTEGER NOT NULL, data BLOB NOT NULL, created REAL NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS chat_attachments_msg ON chat_attachments(message_id)",
+    # The Chief as the one entry point (docs/chief-central.md): which tasks the Chief made of which chat message (with
+    # the tier it chose and why), and its acceptance of a finished task
+    """CREATE TABLE IF NOT EXISTS chief_links (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL, thread_id INTEGER NOT NULL,
+         project_id TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, tier TEXT NOT NULL DEFAULT '',
+         model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+         proposal_id INTEGER, created REAL NOT NULL, UNIQUE (message_id, thread_id, action))""",
+    "CREATE INDEX IF NOT EXISTS chief_links_msg ON chief_links(message_id)",
+    """CREATE TABLE IF NOT EXISTS chief_accepts (
+         thread_id INTEGER PRIMARY KEY, note TEXT NOT NULL DEFAULT '', by TEXT NOT NULL DEFAULT '', at REAL NOT NULL)""",
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).

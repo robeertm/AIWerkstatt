@@ -36,7 +36,7 @@ import os
 import re
 import time
 
-from . import audit, chief_events, events, register, store, switches
+from . import audit, chief_events, chief_work, events, register, store, switches
 
 AREA = "chief"
 PROJECT = "_chief"                   # the system project (hidden in the gallery; a user slug never starts with "_")
@@ -49,11 +49,13 @@ RULES_PATH = "notes/chief-rules.md"
 
 MODES = ("off", "observer", "leading")
 DEFAULT_MODE = "observer"
-ACTIONS = ("task", "followup", "priority")
+ACTIONS = ("task", "followup", "priority", "stop")   # stop: entry "Chief as the one entry point" (chief-central.md)
 PROPOSAL_ONLY = ("lesson",)          # entry C4: exist only as proposals (an admin takes a lesson over), never as direct act
 # Never, in any mode, not even as a proposal. The token profile has no route for any of these either.
 NEVER = ("release", "publish", "plan.approve", "settings", "users", "providers", "secrets", "update")
 PRIORITY_ACTIONS = ("urgent", "normal", "front", "up", "down", "end", "position")
+TIER_CLASSES = ("trivial", "light", "standard", "hard", "critical")   # same as firm.tiers.CLASSES (a test compares)
+STARTS_WORK = ("task", "followup")   # actions that start agent work: the quota brake turns them into proposals
 
 # event kinds (prefixes) that wake the Chief; its own kinds never do (no loop)
 DEFAULT_WAKE = ("task.", "review.", "release.train.", "issue.", "update_watch.", "quota.", "plans.runway",
@@ -126,8 +128,10 @@ def max_wait_s():
 
 
 def daily_actions():
-    """Direct actions per local day in leading mode (AIWERKSTATT_CHIEF_DAILY_ACTIONS, default 20, 0 = none)."""
-    return _int_env("AIWERKSTATT_CHIEF_DAILY_ACTIONS", 20, 0, 1000)
+    """Direct actions per local day in leading mode: the budget an admin set in the app (setup card), else
+    AIWERKSTATT_CHIEF_DAILY_ACTIONS (default 20, 0 = none)."""
+    v = chief_work.budget_override()
+    return v if v is not None else _int_env("AIWERKSTATT_CHIEF_DAILY_ACTIONS", 20, 0, 1000)
 
 
 def compact_hour():
@@ -162,16 +166,26 @@ def mode():
     return m if m in MODES else DEFAULT_MODE
 
 
-def set_mode(value, by):
+def set_mode(value, by, daily=None, setup=False):
+    """Switch the mode (admin, fresh confirmation on the route). ``daily`` sets the daily budget of direct actions at
+    the same time; ``setup`` records that the admin made the choice on the setup card (it is not shown again)."""
     if value not in MODES:
         raise Invalid("mode must be one of: %s" % ", ".join(MODES))
+    if daily is not None:
+        try:
+            chief_work.set_budget(daily)
+        except chief_work.Invalid as e:
+            raise Invalid(str(e))
+        audit.append(_actor(by), "chief.budget", str(daily))
+    if setup:
+        chief_work.mark_setup(value, _actor(by))
     before = mode()
     with store.tx() as c:
         _kv_set(c, MODE_KEY, value)
     if before != value:
         audit.append(_actor(by), "chief.mode", value, {"before": before})
         events.emit("chief.mode", {"mode": value, "before": before, "by": _clean(by, 40)})
-    return {"mode": value, "before": before}
+    return {"mode": value, "before": before, "daily_actions": daily_actions()}
 
 
 def _actor(by):
@@ -333,6 +347,13 @@ def batch_text(wid, rows, now=None, mode_=None):
     tail = ("Handle this batch with the `aiw` command, then end your turn. Answer every human message on its own in "
             "the chat: ONE `aiw reply <number> '<text>'` for EVERY human message (a reply names one message; two messages "
             "need two replies). Check the decision register before you ask anything.")
+    if humans:
+        tail += (" You are the one entry point: turn a request into tasks for the slots yourself (`aiw task <project> "
+                 "'<title>' '<text>' --class <class> --reason '<why this tier>' --for <number>`), then say in the reply "
+                 "which tasks you filed. Ask only when the request is really unclear.")
+    if any(r["kind"] in ("task.done", "review.result") for r in others):
+        tail += (" For a finished task: read its result with `aiw show <task>`; answer a question of the slot with "
+                 "`aiw followup`, accept good work with `aiw accept <task> '<what you checked>'`.")
     if any(r["kind"] == "lesson.candidate" for r in rows):
         tail += (" A lesson.candidate line means an escalation or a repeated event: if there is something to learn, "
                  "propose it with `aiw lesson` (an admin takes it over); never write a lesson yourself.")
@@ -525,10 +546,16 @@ def open_questions_text():
     return "\n".join(lines) or "- none"
 
 
-CLI_HELP = """aiw status [--events]                        state of projects, queue, your mode and budget
-aiw task <project> "<title>" "<text>" [--model M --effort E]   file a task (observer: becomes a proposal)
-aiw followup <thread> "<text>"                follow-up on a task (observer: proposal)
+CLI_HELP = """aiw status [--events]                        state of projects, slots, queue, your mode and budget
+aiw task <project> "<title>" "<text>" --class C --reason R [--for N]   file a task (observer: becomes a proposal);
+                                              C = trivial|light|standard|hard|critical picks model and effort from
+                                              the tier policy (or --model M --effort E); N = the chat message it is for
+aiw followup <thread> "<text>" [--for N]      follow-up on a task, also the answer to a question of a slot
 aiw priority <thread> <urgent|normal|front|up|down|end|position> [--position N]
+aiw stop <thread> --reason R                  stop a task that runs or waits (observer: proposal)
+aiw show <thread>                             a task: state, review, the newest messages (read its result)
+aiw accept <thread> "<what you checked>"      accept a finished task (shown in the chat under its message)
+aiw tiers [<project>]                         the tier policy: which model and effort each class gets
 aiw ask "<question>" [--option A --option B]  ask a person (answer arrives as an event)
 aiw propose <task|followup|priority> '<json>' always a proposal, in every mode
 aiw knowledge search <words> | show <path>    read the knowledge store
@@ -546,7 +573,9 @@ def seed_text(reason, now=None):
     parts = [
         "You are the Chief of this AIWerkstatt company: you coordinate the build and review agents through tasks. "
         "You run in short wakes: each wake brings a batch of events; handle it with the `aiw` command and end your "
-        "turn. You have no other tools that change the company.",
+        "turn. You have no other tools that change the company. You are the one entry point: people bring every "
+        "request to you in the chat; you split it into tasks, pick the tier per task, file them for the slots, answer "
+        "their questions, accept the results and report back in the chat.",
         "Fresh session (%s, %s)." % (reason, store.iso(now)),
         "## Mode and limits\nMode: %s. Direct actions per day in leading mode: %d (left today: %s). In observer mode "
         "every write becomes a proposal a person approves. Never, in any mode: %s." % (
@@ -712,6 +741,17 @@ def validate_action(action, payload, proposal=False):
         raise Invalid("unknown action %s (allowed: %s)" % (_clean(action, 40), ", ".join(ACTIONS)))
     if not isinstance(payload, dict):
         raise Invalid("payload must be an object")
+    try:
+        msgs = chief_work.clean_for(payload.get("for"))
+    except chief_work.Invalid as e:
+        raise Invalid(str(e))
+    out = _validate_core(action, payload)
+    if msgs:
+        out["for"] = msgs
+    return out
+
+
+def _validate_core(action, payload):
     if action == "task":
         project = _clean(payload.get("project"), 64)
         title, text = _clean(payload.get("title"), TITLE_MAX), str(payload.get("text") or "").strip()[:TEXT_MAX]
@@ -723,12 +763,24 @@ def validate_action(action, payload, proposal=False):
         for k in ("model", "effort"):
             if payload.get(k):
                 out[k] = _clean(payload[k], 40)
+        cls = payload.get("class")
+        if cls not in (None, ""):
+            if cls not in TIER_CLASSES:
+                raise Invalid("class must be one of: %s" % ", ".join(TIER_CLASSES))
+            out["class"] = cls
         return out
     if action == "followup":
         thread, text = payload.get("thread"), str(payload.get("text") or "").strip()[:TEXT_MAX]
         if isinstance(thread, bool) or not isinstance(thread, int) or thread < 1 or not text:
             raise Invalid("a follow-up needs thread (number) and text")
         return {"thread": thread, "text": text}
+    if action == "stop":
+        thread, why = payload.get("thread"), _clean(payload.get("reason"), 500)
+        if isinstance(thread, bool) or not isinstance(thread, int) or thread < 1:
+            raise Invalid("a stop needs thread (number)")
+        if len(why) < 4:
+            raise Invalid("a stop needs a reason of at least 4 characters")
+        return {"thread": thread, "reason": why}
     thread, act = payload.get("thread"), payload.get("action")
     if isinstance(thread, bool) or not isinstance(thread, int) or thread < 1 or act not in PRIORITY_ACTIONS:
         raise Invalid("a priority change needs thread (number) and action (%s)" % ", ".join(PRIORITY_ACTIONS))
@@ -747,25 +799,62 @@ def _record(action, target, outcome, m, now):
                   (now, local_day(now), action, _clean(target, 120), m, outcome))
 
 
+_brake_check = None
+
+
+def set_brake_check(fn):
+    """``fn(action, payload) -> reason or None``: the quota brake of the account a task would run on (web app). While
+    it brakes, leading mode files no work directly; it becomes a proposal with that reason."""
+    global _brake_check
+    _brake_check = fn
+
+
+def _braked_reason(action, clean):
+    if action not in STARTS_WORK or _brake_check is None:
+        return None
+    try:
+        return _brake_check(action, clean)
+    except Exception:   # noqa: BLE001 - an unreadable controller never blocks, the pool still throttles
+        return None
+
+
+def _link(action, clean, result, reason="", proposal_id=None, now=None):
+    """The chat shows under each message what the Chief made of it (soft: never an error in the flow)."""
+    try:
+        if clean.get("for"):
+            chief_work.link(clean["for"], action, dict(clean, reason_line=reason), result, proposal_id, now=now)
+    except Exception:   # noqa: BLE001
+        pass
+
+
 def act(action, payload, by="chief", reason="", now=None):
     """A write of the Chief. observer -> proposal; leading -> executed while the daily budget lasts, else proposal;
-    off -> refused. Returns {"done": result} or {"proposal": proposal}."""
+    off -> refused. Returns {"done": result} or {"proposal": proposal}. Without ``for`` the action counts for the
+    messages of the wake the Chief handles now (chief_work.default_for)."""
     _need_live()
     ts = time.time() if now is None else now
     clean = validate_action(action, payload)
     m = mode()
     if m == "off":
         raise Refused("the Chief is off")
-    if m == "leading" and actions_left(ts) > 0:
+    if "for" not in clean:
+        msgs = chief_work.default_for(ts)
+        if msgs:
+            clean["for"] = msgs
+    brake = _braked_reason(action, clean) if m == "leading" else None
+    if m == "leading" and actions_left(ts) > 0 and not brake:
         if _executor is None:
             raise Conflict("no executor in this process")
         result = _executor(action, clean, by)
         _record(action, json.dumps(clean, ensure_ascii=False)[:120], "done", m, ts)
         audit.append(_actor(by), "chief.act." + action, json.dumps(clean, ensure_ascii=False)[:200])
         events.emit("chief.acted", {"action": action, "result": result})
+        _link(action, clean, result, reason, now=ts)
         return {"done": result, "mode": m}
     why = reason or ("observer mode" if m == "observer" else "daily action budget used up")
-    if m == "leading":
+    if brake:
+        why = brake
+    elif m == "leading":
         _record(action, json.dumps(clean, ensure_ascii=False)[:120], "over_budget", m, ts)
     return {"proposal": propose(action, clean, by, why, now=ts, validated=True), "mode": m}
 
@@ -827,6 +916,7 @@ def decide(pid, approve, by, now=None):
         try:
             result = _executor(p["action"], p["payload"], by)
             state = "done"
+            _link(p["action"], p["payload"], result, p.get("reason") or "", proposal_id=int(pid), now=ts)
         except Exception as e:   # noqa: BLE001 - the proposal records why it failed
             result, state = {"error": _clean(e, 300)}, "failed"
     with store.tx() as c:
@@ -931,6 +1021,7 @@ def status(now=None, alive=None):
         "pending_proposals": store.query_one("SELECT COUNT(*) AS n FROM chief_proposals WHERE state='pending'")["n"],
         "awake": bool(alive),
         "handover": dict(chief_events.handover_state(ts), woken_day=_kv_get(chief_events.HANDOVER_KEY)),
+        "setup": chief_work.setup_state(),
     }
 
 

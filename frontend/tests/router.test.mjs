@@ -4,8 +4,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseRoute, formatRoute, visibleRoute, activeNavId, navItems, NAV, FIRM_AREAS } from '../src/router.ts'
 
-test('empty hash and #/gallery are the gallery', () => {
-  for (const h of ['', '#', '#/', '#/gallery', 'gallery', '#/gallery/']) assert.deepEqual(parseRoute(h), { page: 'gallery' }, h)
+test('#/gallery is the gallery, the empty hash is home', () => {
+  for (const h of ['#/gallery', 'gallery', '#/gallery/']) assert.deepEqual(parseRoute(h), { page: 'gallery' }, h)
+  for (const h of ['', '#', '#/']) assert.deepEqual(parseRoute(h), { page: 'home' }, h)
+  assert.equal(formatRoute({ page: 'home' }), '#/')
+})
+
+test('home is the Chief while the company and its Chief are on, else the projects (docs/chief-central.md)', () => {
+  assert.deepEqual(visibleRoute(parseRoute(''), true, true), { page: 'firm', area: 'chat', sub: [] })
+  assert.deepEqual(visibleRoute(parseRoute('#/'), true, false), { page: 'gallery' }, 'Chief off or a guest: projects')
+  assert.deepEqual(visibleRoute(parseRoute(''), false, true), { page: 'gallery' }, 'company off: projects as before')
+  assert.deepEqual(visibleRoute(parseRoute('#/gallery'), true, true), { page: 'gallery' }, 'the projects stay reachable')
+  assert.equal(NAV[0].id, 'chat', 'the Chief is the first entry of the navigation')
+  assert.equal(NAV[0].phone, 'bar')
 })
 
 test('project and thread routes', () => {

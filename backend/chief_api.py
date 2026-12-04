@@ -19,12 +19,12 @@ from functools import wraps
 
 from flask import jsonify, request
 
-from firm import book as firm_book, chat, chief, chief_events, switches
+from firm import book as firm_book, chat, chief, chief_events, chief_work, events as firm_events, switches
 
 # routes of this module the Chief token may call (the profile adds the read routes of other modules in app.py)
-CHIEF_TOKEN_READS = ("chief_status", "chief_knowledge_search", "chief_knowledge_show")
+CHIEF_TOKEN_READS = ("chief_status", "chief_knowledge_search", "chief_knowledge_show", "chief_tiers")
 CHIEF_TOKEN_WRITES = ("chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
-                      "chief_issue_draft")
+                      "chief_issue_draft", "chief_accept")
 CHIEF_TOKEN_ROUTES = CHIEF_TOKEN_READS + CHIEF_TOKEN_WRITES
 ADMIN_READS = ("chief_get",)
 ADMIN_WRITES = ("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message")
@@ -48,7 +48,7 @@ def _call(fn):
         return jsonify(error=str(e)), e.status
     except (chief_events.Invalid, chief_events.Refused) as e:
         return jsonify(error=str(e)), e.status
-    except firm_book.Invalid as e:
+    except (firm_book.Invalid, chief_work.Invalid) as e:
         return jsonify(error=str(e)), 400
     except firm_book.Conflict as e:
         return jsonify(error=str(e)), 409
@@ -59,6 +59,27 @@ def _body():
     return d if isinstance(d, dict) else None
 
 
+def resolve_tier(project, payload):
+    """(model, effort, class) for a task of the Chief. An explicit model/effort wins; a class of the tier policy
+    (trivial … critical) is resolved for the project's provider (the admin's rules, else the built-in ladder of auto
+    mode). Without either, the project's own setting decides (None, None)."""
+    model, effort, cls = payload.get("model"), payload.get("effort"), payload.get("class") or ""
+    if model or not cls:
+        return model, effort, cls
+    try:
+        import automode               # noqa: PLC0415
+        import providers              # noqa: PLC0415
+        from firm import tiers        # noqa: PLC0415
+        spec = providers.get_spec(project["provider"])
+        if not spec:
+            return None, effort, cls
+        models = [m.id for m in spec.models if m.id != automode.AUTO_MODEL]
+        m, e, _src = tiers.pick(spec.id, cls, automode.default_policy(spec.id), models, list(spec.efforts))
+        return (m or None), (effort or e or None), cls
+    except Exception:   # noqa: BLE001 - an unreadable policy never blocks a task; the project setting decides
+        return None, effort, cls
+
+
 def make_executor(engine, db, queue_priority, orch_ref):
     """The one place that really files a task, a follow-up or a priority change for the Chief (direct in leading mode,
     or after a person approved the proposal). ``by`` is ``chief:<token>`` or the approving admin."""
@@ -67,9 +88,19 @@ def make_executor(engine, db, queue_priority, orch_ref):
             p = engine.get_project(payload["project"])
             if not p or str(p["id"]).startswith("_"):
                 raise chief.Invalid("no project %s" % payload["project"])
-            res = engine.create_thread(p, payload["title"], payload["text"], chief.AUTHOR, model=payload.get("model"),
-                                       effort=payload.get("effort"), origin=chief.ORIGIN, profile=engine.COORDINATOR)
-            return {"thread": int(res["thread_id"]), "project": p["id"]}
+            model, effort, tier = resolve_tier(p, payload)
+            res = engine.create_thread(p, payload["title"], payload["text"], chief.AUTHOR, model=model,
+                                       effort=effort, origin=chief.ORIGIN, profile=engine.COORDINATOR)
+            out = {"thread": int(res["thread_id"]), "project": p["id"]}
+            out.update({k: v for k, v in (("model", model), ("effort", effort), ("tier", tier)) if v})
+            return out
+        if action == "stop":
+            th = db.query_one("SELECT project_id FROM threads WHERE id=?", (payload["thread"],))
+            if not th or str(th["project_id"]).startswith("_"):
+                raise chief.Invalid("no task %s" % payload["thread"])
+            engine.enqueue_stop(engine.get_project(th["project_id"]), payload["thread"],
+                                note="⏹️ stopped by the Chief: %s" % payload["reason"])
+            return {"thread": payload["thread"], "project": th["project_id"], "stopped": True}
         if action == "followup":
             th = db.query_one("SELECT project_id FROM threads WHERE id=?", (payload["thread"],))
             if not th or str(th["project_id"]).startswith("_"):
@@ -94,8 +125,12 @@ def make_executor(engine, db, queue_priority, orch_ref):
     return execute
 
 
-def install(app, admin_required, current_user, executor, alive_fn=None, model_fn=None):
+def install(app, admin_required, current_user, executor, alive_fn=None, model_fn=None, status_fn=None, slots_fn=None,
+            brake_fn=None, tiers_fn=None):
+    """``status_fn(thread) -> live state`` (acceptance), ``slots_fn() -> chief_work.slots(...)`` (who works on what, for
+    ``aiw status``), ``brake_fn(action, payload) -> reason|None`` (quota brake), ``tiers_fn(project|None) -> policy``."""
     chief.set_executor(executor)
+    chief.set_brake_check(brake_fn)
 
     def token_only(fn):
         """The Chief token only; people act directly and get 403 here."""
@@ -141,7 +176,45 @@ def install(app, admin_required, current_user, executor, alive_fn=None, model_fn
     @_gate
     @chief_or_admin
     def chief_status():
-        return jsonify(chief.status(alive=live()))
+        out = chief.status(alive=live())
+        if slots_fn:
+            try:
+                out["slots"] = slots_fn()
+            except Exception:   # noqa: BLE001 - the status never fails on the pool view
+                out["slots"] = None
+        return jsonify(out)
+
+    @app.post("/api/firm/chief/accept")
+    @_gate
+    @token_only
+    def chief_accept():
+        """``{"thread": n, "note": "what was checked"}``: the Chief accepts a finished task. A record in every mode
+        (it changes no work); the chat shows it under the message the task was made for."""
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+
+        def go():
+            chief.check_live()
+            if chief.mode() == "off":
+                raise chief.Refused("the Chief is off")
+            tid = d.get("thread")
+            st = status_fn(tid) if status_fn and isinstance(tid, int) and not isinstance(tid, bool) else None
+            res = chief_work.accept(tid, d.get("note"), by(), st)
+            firm_events.emit("chief.accepted", {"thread": tid})
+            resp = jsonify(accepted=res, thread=tid)
+            resp.status_code = 201
+            return resp
+        return _call(go)
+
+    @app.get("/api/firm/chief/tiers")
+    @_gate
+    @token_only
+    def chief_tiers():
+        """The tier policy the Chief picks from: per class model and effort (for one project's provider, or all)."""
+        if not tiers_fn:
+            return jsonify(error="Not available."), 404
+        return jsonify(tiers_fn(request.args.get("project") or None))
 
     @app.post("/api/firm/chief/act")
     @_gate
@@ -307,7 +380,10 @@ def install(app, admin_required, current_user, executor, alive_fn=None, model_fn
         d = _body()
         if d is None:
             return jsonify(error="Expected a JSON object."), 400
-        return _call(lambda: jsonify(chief.set_mode(d.get("mode"), by())))
+        daily = d.get("daily_actions")
+        if daily is not None and (isinstance(daily, bool) or not isinstance(daily, int)):
+            return jsonify(error="daily_actions must be a whole number."), 400
+        return _call(lambda: jsonify(chief.set_mode(d.get("mode"), by(), daily=daily, setup=d.get("setup") is True)))
 
     @app.post("/api/firm/chief/proposals/<int:pid>/decide")
     @_gate

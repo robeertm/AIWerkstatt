@@ -395,5 +395,8 @@ export const answerQuestion = async (id: number, answer: string, force = false) 
 export const approveProposal = (id: number) => req(`/api/firm/chat/proposals/${id}/approve`, 'POST', {}).then(j<unknown>)
 export const decideChiefProposal = (id: number, approve: boolean) => req(`/api/firm/chief/proposals/${id}/decide`, 'POST', { approve }).then(j<unknown>)
 export const setChiefMode = (mode: string) => req('/api/firm/chief/mode', 'PUT', { mode }).then(j<unknown>)
+/** Setup card of the Chief home: mode plus daily budget in one confirmed step (docs/chief-central.md). */
+export const setupChief = (mode: string, daily_actions: number) => req('/api/firm/chief/mode', 'PUT', { mode, daily_actions, setup: true }).then(j<unknown>)
+export const getChiefWork = () => fetch('/api/firm/chat/work').then(j<import('./chiefWork').WorkView>)
 export const setChiefModel = (model: string, effort: string) => req('/api/firm/chat/model', 'PUT', { model, effort }).then(j<unknown>)
 export const setChatMemberWrite = (member_write: boolean) => req('/api/firm/chat/settings', 'PUT', { member_write }).then(j<{ member_write: boolean }>)

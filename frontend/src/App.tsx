@@ -61,7 +61,9 @@ export default function App() {
   useEffect(() => { if (!down) return; const iv = setInterval(refreshMe, 5000); return () => clearInterval(iv) }, [down, refreshMe])
   useEffect(() => { api.getHealth().then((h) => setVersion(h.version)).catch(() => {}) }, [])
   const firm = !!(me && me.logged_in && me.firm?.on)
-  const route = visibleRoute(rawRoute, firm)
+  // the Chief is the home of the company (docs/chief-central.md): company on, Chief area on, not a guest
+  const chiefHome = !!(me && me.logged_in && me.firm?.on && me.firm.features.some((f) => f.key === 'chief' && f.enabled) && me.user.role !== 'guest')
+  const route = visibleRoute(rawRoute, firm, chiefHome)
   // A new page starts at the top (the hash changes, the browser would keep the old scroll position).
   useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : ''])
 
@@ -90,6 +92,7 @@ export default function App() {
   const deadline = sec ? deadlineMs(sec.enroll_deadline) : null
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
   const toGallery = () => go({ page: 'gallery' })
+  const toHome = () => go({ page: 'home' })
   const openThread = (tid: number) => go({ page: 'thread', tid })
   const view = (
     <>
@@ -113,8 +116,8 @@ export default function App() {
   return (
     <GuestContext.Provider value={guest}>
       <div className="hdr">
-        <span className="emoji" style={{ fontSize: '1.4rem', cursor: 'pointer' }} onClick={toGallery}>🛠️</span>
-        <div className="brand" style={{ cursor: 'pointer' }} onClick={toGallery}>AIWerkstatt<small>{t('app.tagline')}</small></div>
+        <span className="emoji" style={{ fontSize: '1.4rem', cursor: 'pointer' }} onClick={toHome}>🛠️</span>
+        <div className="brand" style={{ cursor: 'pointer' }} onClick={toHome}>AIWerkstatt<small>{t('app.tagline')}</small></div>
         <div className="spacer" />
         {guest && <span className="chip guestchip" title={t('guest.chipTitle')} style={{ cursor: 'default' }}>👁️ <span className="gc-long">{t('guest.chip')}</span><span className="gc-short">{t('guest.chipShort')}</span></span>}
         <div className="hdrwide">

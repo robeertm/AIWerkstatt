@@ -54,6 +54,7 @@ import release_api
 import security_api
 from firm import auth as firm_auth
 from firm import chief as firm_chief
+from firm import chief_work as firm_chief_work
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -2385,14 +2386,63 @@ API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm
 knowledge_api.install(app, admin_required, current_user)
 
 # ---- Chief runtime (docs/chief-runtime.md): the chief token's positive list = reads of the company + its own routes ----
+def _chief_slots():
+    """Who works on what (the Chief home and ``aiw status``): the busy slots of the pool, without the Chief's own run."""
+    return firm_chief_work.slots(ORCH.pool_snapshot(), _firm_project_name, firm_chief.PROJECT)
+
+
+def _chief_task_info(snapshot=None):
+    """``info(thread) -> {status, title, project, project_name, slot}`` for the work rows of the chat (live)."""
+    slot = firm_chief_work.slot_of(snapshot if snapshot is not None else ORCH.pool_snapshot(), firm_chief.PROJECT)
+
+    def info(tid):
+        th = db.query_one("SELECT title, project_id FROM threads WHERE id=?", (tid,))
+        if not th or str(th["project_id"]).startswith("_"):
+            return None
+        return {"status": engine._thread_status(tid), "title": (th["title"] or "")[:120], "project": th["project_id"],
+                "project_name": _firm_project_name(th["project_id"]), "slot": slot.get(tid)}
+    return info
+
+
+def _chief_brake(action, payload):
+    """The quota brake of the account the Chief's task would run on: a reason while it allows no run, else None."""
+    if not firm_switches.enabled("accounts"):        # same rule as the wake brake of the Chief (firm.chief.Engine.braked)
+        return None
+    pid = payload.get("project")
+    if not pid and payload.get("thread"):
+        th = db.query_one("SELECT project_id FROM threads WHERE id=?", (payload["thread"],))
+        pid = th["project_id"] if th else None
+    p = engine.get_project(pid) if pid else None
+    if not p:
+        return None
+    acct = firm_accounts.account_for(p["id"], p["provider"])
+    if acct and quota_accounts.limit_for(acct) == 0:
+        return "the quota controller allows no run on the account of %s now (budget used up); a person decides" % p["id"]
+    return None
+
+
+def _chief_tiers(project=None):
+    v = _tiers_view()
+    if project:
+        p = engine.get_project(project)
+        if not p or str(p["id"]).startswith("_"):
+            return {"error": "no project %s" % str(project)[:64]}
+        v = dict(v, project=p["id"], provider=p["provider"],
+                 providers=[x for x in v["providers"] if x["id"] == p["provider"]])
+    return v
+
+
 API_ENDPOINTS["chief"] = API_ENDPOINTS["chief"] | set(chief_api.install(
     app, admin_required, current_user, chief_api.make_executor(engine, db, queue_priority, lambda: orch),
-    alive_fn=lambda: ORCH._alive(firm_chief.PROJECT) is not None))
+    alive_fn=lambda: ORCH._alive(firm_chief.PROJECT) is not None, status_fn=engine._thread_status,
+    slots_fn=_chief_slots, brake_fn=_chief_brake, tiers_fn=_chief_tiers))
 API_ENDPOINTS["chief"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                            "firm_proposals_list", "firm_issues_get", "firm_issue_case_get"}
 API_WRITES["chief"] = API_WRITES["chief"] | set(chief_api.CHIEF_TOKEN_WRITES)
 # ---- chat with the Chief (docs/chief-chat.md): people use the chat routes; the token adds reply and say ----
-_chat_token = set(chat_api.install(app, current_user, lambda: ORCH._alive(firm_chief.PROJECT) is not None, engine, providers))
+_chat_token = set(chat_api.install(app, current_user, lambda: ORCH._alive(firm_chief.PROJECT) is not None, engine, providers,
+                                   pool_fn=lambda: ORCH.pool_snapshot(), info_fn=_chief_task_info,
+                                   name_fn=_firm_project_name))
 API_ENDPOINTS["chief"] |= _chat_token
 API_WRITES["chief"] = API_WRITES["chief"] | _chat_token
 

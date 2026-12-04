@@ -281,6 +281,8 @@ def summary(action, payload):
     if action == "priority":
         return "#%s: %s%s" % (payload.get("thread"), payload.get("action"),
                               (" %s" % payload["position"]) if payload.get("position") else "")
+    if action == "stop":
+        return "#%s: %s" % (payload.get("thread"), chief._clean(payload.get("reason"), 120))
     return chief._clean(action, 40)
 
 

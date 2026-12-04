@@ -31,18 +31,23 @@ CHIEF_READS = {"firm_register_list", "firm_events_list", "firm_plans_list", "fir
                "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get", "firm_proposals_list",
                "chief_status", "chief_knowledge_search", "chief_knowledge_show",
                # issue watch flow (entry I2): the Chief reads the cases and drafts; it never posts
-               "firm_issues_get", "firm_issue_case_get"}
+               "firm_issues_get", "firm_issue_case_get",
+               # the Chief as the one entry point (docs/chief-central.md): the tier policy it picks from
+               "chief_tiers"}
 CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400,   # an empty body: checked / refused, nothing stored
                 "chief_act": 400, "chief_propose": 400, "chief_ask": 400, "chief_book_propose": 400,
                 "chief_handover": 400, "chief_issue_draft": 400,
                 # chat with the Chief (docs/chief-chat.md): its reply and its note; an empty body is refused
-                "chief_reply": 400, "chief_say": 400}
+                "chief_reply": 400, "chief_say": 400,
+                # the Chief as the one entry point: accepting a finished task (an empty body names no task)
+                "chief_accept": 400}
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}
 MEMBER_READS = {"firm_view_get", "firm_related_get", "firm_flow_get", "firm_capacity_get",
                 "firm_knowledge_list", "firm_knowledge_search", "firm_knowledge_get", "firm_knowledge_revisions",
-                "firm_knowledge_export", "firm_knowledge_index", "chat_get"}
+                "firm_knowledge_export", "firm_knowledge_index", "chat_get",
+                "chat_work"}   # the Chief home: who works on what (docs/chief-central.md)
 # Chat with the Chief: members read, mark read and write (while the setting is on); an empty body or a missing object is
 # refused for a reason of its own, never as "forbidden". Guests have no chat at all.
 MEMBER_CHAT_OTHER = {"chat_attachment": 404, "chat_read": 400, "chat_post": 400, "chat_question_answer": 404}
