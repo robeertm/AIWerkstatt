@@ -3,6 +3,7 @@ import type { PlanCompare, PlanSchedule, PlanScheduleEntry, PlanSummary, PlansVi
 import * as api from '../api'
 import { ErrMsg, relTime } from '../ui'
 import { t, fmtNum } from '../i18n'
+import { Overlay } from '../overlay/Overlay'
 import {
   PLAN_FILTERS, PRIORITIES, SLOT_CHOICES, applyFilter, authorKey, axisTicks, barBox, byProject, countOf, depLabel, diffSize,
   entryId, entryProject, entryStateKey, entryTone, fieldKey, planFromSub, planStateOf, plansHash, progress, runwayLow, sortPlans,
@@ -102,7 +103,7 @@ function Ask({ kind, p, onDone, onClose }: { kind: AskKind; p: PlanSummary; onDo
     } finally { setBusy(false) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <form className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t(`plans.ask.${kind}.title`)} style={{ maxWidth: 420 }}
             onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (ready && !busy) submit() }}>
         <b>{t(`plans.ask.${kind}.title`)}</b>
@@ -120,12 +121,12 @@ function Ask({ kind, p, onDone, onClose }: { kind: AskKind; p: PlanSummary; onDo
                  value={reason} onChange={(e) => setReason(e.target.value)} />
         )}
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="row modalactions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('plans.cancel')}</button>
           <button type="submit" className={`btn ${kind === 'approve' ? 'primary' : 'danger'}`} disabled={busy || !ready} data-confirm={kind}>{t(`plans.ask.${kind}.go`)}</button>
         </div>
       </form>
-    </div>
+    </Overlay>
   )
 }
 

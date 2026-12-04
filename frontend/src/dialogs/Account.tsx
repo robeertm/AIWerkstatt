@@ -4,6 +4,7 @@ import * as api from '../api'
 
 import { ErrMsg } from '../ui'
 import { t } from '../i18n'
+import { Overlay } from '../overlay/Overlay'
 
 // ---------- Change PIN (also the forced first-run flow) ----------
 export function ChangePin({ forced, onDone, onClose, onSecurity }: { forced: boolean; onDone: () => void; onClose?: () => void; onSecurity?: () => void }) {
@@ -17,7 +18,7 @@ export function ChangePin({ forced, onDone, onClose, onSecurity }: { forced: boo
     try { await api.changePin(pin); onDone() } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
   return (
-    <div className="scrim" onClick={forced ? undefined : onClose}>
+    <Overlay onClose={forced ? undefined : onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360 }}>
         <div className="between"><b>{forced ? `🔒 ${t('account.setPin')}` : `🔒 ${t('account.changePin')}`}</b>
           {!forced && <button className="chip" onClick={onClose}>✕ {t('account.close')}</button>}</div>
@@ -30,7 +31,7 @@ export function ChangePin({ forced, onDone, onClose, onSecurity }: { forced: boo
         <button className="btn primary" disabled={busy || !pin} onClick={save}>{busy ? t('account.saving') : t('account.savePin')}</button>
         {!forced && onSecurity && <button className="btn" onClick={onSecurity}>🔐 {t('account.security')}</button>}
       </div>
-    </div>
+    </Overlay>
   )
 }
 
@@ -67,7 +68,7 @@ export function AdminUsersModal({ meName, security, onClose }: { meName: string;
     try { await api.removeUser(n); await load() } catch (e) { alert(String((e as Error).message)) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <div className="card modal pad stack fadein sec" onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>👥 {t('account.users')}</b><button className="chip" onClick={onClose}>✕ {t('account.close')}</button></div>
         <div className="stack" style={{ gap: '.25rem' }}>
@@ -115,7 +116,7 @@ export function AdminUsersModal({ meName, security, onClose }: { meName: string;
           <button className="btn primary" disabled={busy || !name.trim() || pin.length < 4} onClick={add}>{busy ? t('account.adding') : t('account.addUserButton')}</button>
         </div>
       </div>
-    </div>
+    </Overlay>
   )
 }
 

@@ -4,6 +4,7 @@ import * as api from '../api'
 
 import { t, fmtClock, fmtAgo } from '../i18n'
 import { useGuest } from '../security/role'
+import { Overlay } from '../overlay/Overlay'
 
 // ---------- plan status as reported by the unmodified CLI during runs (no sign-in, no provider call) ----------
 export function fmtResetTime(r: string | null | undefined): string | null {
@@ -59,7 +60,7 @@ export function UsageModal({ onClose }: { onClose: () => void }) {
     </div>
   )
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>📊 {t('usage.title')}</b><button className="chip" onClick={onClose}>✕ {t('usage.close')}</button></div>
         {!guest && <PlanLimitSection />}
@@ -106,7 +107,7 @@ export function UsageModal({ onClose }: { onClose: () => void }) {
           )
         })()}
       </div>
-    </div>
+    </Overlay>
   )
 }
 

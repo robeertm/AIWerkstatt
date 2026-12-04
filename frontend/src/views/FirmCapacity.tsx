@@ -9,6 +9,7 @@ import { go } from '../useRoute'
 import { holdId } from '../flow'
 import { pctText, stateId, stateLabelKey, kindLabelKey } from '../quotaText'
 import { FlowTabs } from './FlowTabs'
+import { Overlay } from '../overlay/Overlay'
 
 const POLL_MS = 5000
 const modelName = (m: string | null) => (m ? MODEL_LABEL[m] || m : '')
@@ -83,7 +84,7 @@ function SwitchDialog({ d, onDone, onClose }: { d: CapacityDept; onDone: () => v
   }
   const name = t(`company.dept.${d.id}`)
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <form className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('capacity.dialog')} style={{ maxWidth: 380 }}
             onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (pin && !busy) submit() }}>
         <b>{off ? t('capacity.askOff', { name }) : t('capacity.askOn', { name })}</b>
@@ -93,12 +94,12 @@ function SwitchDialog({ d, onDone, onClose }: { d: CapacityDept; onDone: () => v
                placeholder={t('company.kill.pin')} aria-label={t('company.kill.pin')}
                value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))} />
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="row modalactions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('company.kill.cancel')}</button>
           <button type="submit" className={`btn ${off ? 'danger' : 'primary'}`} disabled={busy || !pin}>{off ? t('capacity.switchOff') : t('capacity.switchOn')}</button>
         </div>
       </form>
-    </div>
+    </Overlay>
   )
 }
 

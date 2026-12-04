@@ -4,6 +4,7 @@ import { ErrMsg } from '../ui'
 import { t, has } from '../i18n'
 import { answerConfirm, currentConfirm, subscribeConfirm } from './confirm'
 import { decodeRequestOptions, encodeAssertion } from './webauthn'
+import { Overlay } from '../overlay/Overlay'
 
 type Method = 'passkey' | 'totp' | 'recovery' | 'secret'
 const KNOWN: Method[] = ['passkey', 'totp', 'recovery', 'secret']
@@ -63,7 +64,7 @@ export function ConfirmDialog() {
     passkey: t('confirm.method.passkey'), totp: t('confirm.method.totp'), recovery: t('confirm.method.recovery'), secret: t('confirm.method.secret'),
   }
   return (
-    <div className="scrim" style={{ zIndex: 80 }}>
+    <Overlay style={{ zIndex: 80 }} onClose={() => answerConfirm(null)}>
       <div className="card modal pad stack fadein sec" role="dialog" aria-modal="true" aria-label={t('confirm.title')} style={{ maxWidth: 400 }}>
         <b>🔐 {t('confirm.title')}</b>
         <div className="muted" style={{ fontSize: '.85rem' }}>{has(purposeKey) ? t(`confirm.purpose.${cur.purpose}`) : t('confirm.purpose.other')}</div>
@@ -95,6 +96,6 @@ export function ConfirmDialog() {
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
         <button className="btn ghost" onClick={() => answerConfirm(null)}>{t('confirm.cancel')}</button>
       </div>
-    </div>
+    </Overlay>
   )
 }

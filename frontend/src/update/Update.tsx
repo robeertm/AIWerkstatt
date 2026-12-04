@@ -6,6 +6,7 @@ import { OPEN_UPDATER_EVENT } from '../updates'
 
 import { Working } from '../ui'
 import { t } from '../i18n'
+import { Overlay } from '../overlay/Overlay'
 
 /** Release notes as plain blocks (no HTML from the notes ever reaches the page). */
 export function ReleaseNotes({ notes, url }: { notes?: string; url: string }) {
@@ -50,7 +51,7 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
     finally { setSending(false) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <div className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('update.dialogLabel', { version: u.latest })} onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>⤴️ {t('update.title', { version: u.latest })}</b><button className="chip" onClick={onClose}>✕ {t('update.close')}</button></div>
         <div className="muted" style={{ fontSize: '.82rem' }}>{t('update.intro', { current: u.current, latest: u.latest })}</div>
@@ -74,7 +75,7 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
           <a className="update-link" href={u.url} target="_blank" rel="noreferrer">{t('update.releasePage')}</a>
         </div>
       </div>
-    </div>
+    </Overlay>
   )
 }
 

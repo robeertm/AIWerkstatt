@@ -6,6 +6,7 @@ import { type Classified, cleanPaste, needsRenewal, pasteKey, pasteTone } from '
 import { CredentialStatus, SubscriptionSignin } from './SubscriptionSignin'
 import { CopilotPanel } from './CopilotSignin'
 import { isTesting } from '../copilot'
+import { Overlay } from '../overlay/Overlay'
 
 const TONE: Record<string, string> = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)' }
 // The one-line hint under a provider card, in the language of the page (the server's English line is the fallback).
@@ -151,7 +152,7 @@ export function ProvidersModal({ onClose, isAdmin, renew }: { onClose: () => voi
     return () => window.clearInterval(timer)
   }, [testing, load, list])
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>{t('providers.title')}</b><button className="chip" onClick={onClose}>✕ {t('providers.close')}</button></div>
         <div className="muted" style={{ fontSize: '.85rem' }}>{t('providers.intro')}</div>
@@ -159,7 +160,7 @@ export function ProvidersModal({ onClose, isAdmin, renew }: { onClose: () => voi
           <ProviderCard key={p.id} p={p} isAdmin={isAdmin} reload={load} autoRenew={renew === p.id && isAdmin} />
         ))}
       </div>
-    </div>
+    </Overlay>
   )
 }
 

@@ -7,6 +7,7 @@ import { svcText, svcLine } from '../firmText'
 import { AgentLive, MODEL_LABEL, fmtSpan } from '../project/Live'
 import { runTime } from '../pool/Pool'
 import { go } from '../useRoute'
+import { Overlay } from '../overlay/Overlay'
 
 const POLL_MS = 5000
 
@@ -111,14 +112,9 @@ function ChiefCard({ v }: { v: FirmView }) {
 
 /** Side sheet with the live feed of one running task (the same feed as the task page, with its full screen view). */
 function Sheet({ sel, working, onClose }: { sel: Selected; working: boolean; onClose: () => void }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
   const meta = [sel.project, modelName(sel.model), working ? runTime(sel.started) : ''].filter(Boolean).join(' · ')
   return (
-    <div className="scrim sheetscrim" onClick={onClose}>
+    <Overlay className="sheetscrim" onClose={onClose}>
       <aside className="card sheet stack fadein" role="dialog" aria-modal="true" aria-label={t('company.sheet.label')} data-sheet={sel.tid}
              onClick={(e) => e.stopPropagation()}>
         <div className="between sheethead">
@@ -132,7 +128,7 @@ function Sheet({ sel, working, onClose }: { sel: Selected; working: boolean; onC
         <AgentLive tid={sel.tid} working={working} empty={<p className="muted">{t('company.sheet.noActivity')}</p>} />
         <div><button type="button" className="btn" onClick={() => go({ page: 'thread', tid: sel.tid })}>{t('company.sheet.openTask')}</button></div>
       </aside>
-    </div>
+    </Overlay>
   )
 }
 
@@ -149,7 +145,7 @@ function KillDialog({ svc, onDone, onClose }: { svc: FirmService; onDone: () => 
     finally { setBusy(false) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <form className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('company.kill.title')} style={{ maxWidth: 380 }}
             onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (pin && !busy) submit() }}>
         <b>{off ? t('company.kill.askOff', { name: svcText(svc, 'title') }) : t('company.kill.askOn', { name: svcText(svc, 'title') })}</b>
@@ -158,14 +154,14 @@ function KillDialog({ svc, onDone, onClose }: { svc: FirmService; onDone: () => 
                placeholder={t('company.kill.pin')} aria-label={t('company.kill.pin')}
                value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))} />
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="row modalactions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('company.kill.cancel')}</button>
           <button type="submit" className={`btn ${off ? 'danger' : 'primary'}`} disabled={busy || !pin}>
             {off ? t('company.kill.switchOff') : t('company.kill.switchOn')}
           </button>
         </div>
       </form>
-    </div>
+    </Overlay>
   )
 }
 
@@ -206,7 +202,7 @@ function RelatedDialog({ items, onDone, onClose }: { items: RelatedItem[]; onDon
     finally { setBusy(false) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <form className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('company.rel.title')} style={{ maxWidth: 460 }}
             onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (!busy) save() }}>
         <b>{t('company.rel.title')}</b>
@@ -220,12 +216,12 @@ function RelatedDialog({ items, onDone, onClose }: { items: RelatedItem[]; onDon
         ))}
         {rows.length < 8 && <button type="button" className="btn ghost" onClick={() => setRows([...rows, { name: '', url: '', health_url: '' }])}>+ {t('company.rel.add')}</button>}
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="row modalactions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('company.rel.cancel')}</button>
           <button type="submit" className="btn primary" disabled={busy}>{t('company.rel.save')}</button>
         </div>
       </form>
-    </div>
+    </Overlay>
   )
 }
 

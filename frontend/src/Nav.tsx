@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { t } from './i18n'
 import { useChatUnread } from './chatUnread'
 import { activeNavId, navItems, type NavItem, type Route } from './router'
+import { Overlay } from './overlay/Overlay'
 
 const label = (n: NavItem) => t(`nav.${n.id}`)
 
@@ -38,12 +39,6 @@ export function BottomNav({ route, admin, guest = false }: { route: Route; admin
   const rest = items.filter((n) => n.phone === 'more')
   const restHere = rest.some((n) => n.id === here)
   useEffect(() => { setMore(false) }, [route])
-  useEffect(() => {
-    if (!more) return
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false) }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [more])
   return (
     <>
       <nav className="bottomnav" aria-label={t('nav.main')} data-nav="bottom">
@@ -57,7 +52,7 @@ export function BottomNav({ route, admin, guest = false }: { route: Route; admin
         </button>
       </nav>
       {more && (
-        <div className="scrim moresheet" onClick={() => setMore(false)}>
+        <Overlay className="moresheet" onClose={() => setMore(false)}>
           <div className="card modal pad stack fadein" role="dialog" aria-label={t('nav.more')} onClick={(e) => e.stopPropagation()}>
             <div className="between"><b>{t('nav.more')}</b><button className="chip" onClick={() => setMore(false)}>{t('nav.close')}</button></div>
             <div className="stack" style={{ gap: '.25rem' }}>
@@ -68,7 +63,7 @@ export function BottomNav({ route, admin, guest = false }: { route: Route; admin
               ))}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </>
   )

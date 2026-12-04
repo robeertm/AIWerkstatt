@@ -6,6 +6,7 @@ import type { SecurityState } from '../security/state'
 import { groupSecret, PASSWORD_MIN, PASSWORD_MAX } from '../security/state'
 import { decodeCreationOptions, encodeAttestation } from '../security/webauthn'
 import { QrCode } from '../security/QrCode'
+import { Overlay } from '../overlay/Overlay'
 
 const Fail = ({ text }: { text: string | null }) =>
   text ? <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={text} /></div> : null
@@ -181,7 +182,7 @@ export function SecurityModal({ security, onClose, onChanged }: { security: Secu
   }
   const hasFactor = !!f && (f.totp.on || f.passkeys.length > 0)
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <div className="card modal pad stack fadein sec" onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>🔐 {t('security.title')}</b><button className="chip" onClick={onClose}>✕ {t('account.close')}</button></div>
         <div className="muted" style={{ fontSize: '.85rem' }}>{t('security.intro')}</div>
@@ -201,6 +202,6 @@ export function SecurityModal({ security, onClose, onChanged }: { security: Secu
           </>
         )}
       </div>
-    </div>
+    </Overlay>
   )
 }

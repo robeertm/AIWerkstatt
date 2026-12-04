@@ -3,6 +3,7 @@ import type { LiveEntry, LiveFeed } from '../types'
 import * as api from '../api'
 import { Working } from '../ui'
 import { t, fmtClock } from '../i18n'
+import { Overlay } from '../overlay/Overlay'
 
 // ---------- Live link ----------
 export function LiveLink({ project, building }: { project: { live_port: number | null; live_ready: boolean }; building: boolean }) {
@@ -151,12 +152,6 @@ export function AgentLive({ tid, working, empty = null }: { tid: number; working
     box.current?.scrollTo({ top: box.current.scrollHeight })
     bigBox.current?.scrollTo({ top: bigBox.current.scrollHeight })
   }, [entries.length, full, big])
-  useEffect(() => {
-    if (!big) return
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setBig(false) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [big])
   const persistFull = (v: boolean) => {
     setFull(v)
     try { localStorage.setItem('aiw-live-full', v ? '1' : '0') } catch { /* private mode */ }
@@ -178,7 +173,7 @@ export function AgentLive({ tid, working, empty = null }: { tid: number; working
   // "Which model / intensity is the agent using right now" — own line so the header row
   // (toggle / full-screen) does not overflow on a phone.
   const metaRow = meta && (
-    <div className="stack" style={{ gap: '.3rem', fontSize: '.66rem' }}>
+    <div className="stack" style={{ gap: '.3rem', fontSize: '.72rem' }}>
       <div className="row" style={{ gap: '.35rem', flexWrap: 'wrap' }}>
         {meta.auto && (
           <button type="button" className="chip" aria-pressed={planOpen} onClick={() => setPlanOpen((v) => !v)}
@@ -215,7 +210,7 @@ export function AgentLive({ tid, working, empty = null }: { tid: number; working
       {vit && <LiveVitals v={vit.v} at={vit.at} working={working} />}
       <div className={`livebox${full ? ' full' : ''}`} ref={box}>{rows(false)}</div>
       {big && (
-        <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={t('live.titleFull')}>
+        <Overlay scrim={false} className="liveoverlay" label={t('live.titleFull')} onClose={() => setBig(false)}>
           <div className="between" style={{ fontSize: '.82rem', marginBottom: '.5rem' }}>
             <span className="row">{live ? <Working color="var(--accent)" /> : <span>🔎</span>}
               <b>{t('live.title')}</b></span>
@@ -228,7 +223,7 @@ export function AgentLive({ tid, working, empty = null }: { tid: number; working
           {metaRow}
           {vit && <LiveVitals v={vit.v} at={vit.at} working={working} />}
           <div className="liveoverlay-box" ref={bigBox}>{rows(true)}</div>
-        </div>
+        </Overlay>
       )}
     </div>
   )

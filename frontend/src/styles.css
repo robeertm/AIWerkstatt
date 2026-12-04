@@ -139,7 +139,7 @@ label.lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
 .b-agent { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 4px; }
 .b-sys { align-self: center; background: var(--tint-1); color: var(--muted); font-size: .85rem; }
 .b-bad { align-self: flex-start; background: #fb71831f; border: 1px solid #fb718355; color: var(--ink-bad); }
-.b-label { font-size: .68rem; color: var(--muted); margin: 0 .3rem .2rem; }
+.b-label { font-size: .72rem; color: var(--muted); margin: 0 .3rem .2rem; }
 
 /* status pill */
 .pill { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .18rem .6rem; }
@@ -192,7 +192,7 @@ label.lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
 .liverow { padding: .12rem .1rem; line-height: 1.4; word-break: break-word; }
 .liverow.say { color: var(--text); }
 .tnum { font-variant-numeric: tabular-nums; }
-.livetime { color: var(--muted); opacity: .8; font-size: .68em; margin-right: .45rem; white-space: nowrap; flex: none; }
+.livetime { color: var(--muted); opacity: .8; font-size: max(.72em, 11px); margin-right: .45rem; white-space: nowrap; flex: none; }
 /* time in its own column: a wrapped line continues under the text, not under the time */
 .liverow { display: flex; align-items: baseline; }
 .liveline { display: flex; align-items: flex-start; }
@@ -203,7 +203,7 @@ label.lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
 .liverow.tool { color: var(--ink-accent); }
 .liverow.tool.bash { font-family: ui-monospace, monospace; color: var(--ink-good); }
 /* Full-text mode: taller feed, and each entry shown ungated, newlines preserved. */
-.livebox.full { max-height: 60vh; }
+.livebox.full { max-height: 60dvh; }
 .livefull {
   white-space: pre-wrap; word-break: break-word; overflow-x: auto; max-width: 100%;
   font-family: ui-monospace, monospace; font-size: .72rem; line-height: 1.45;
@@ -808,7 +808,7 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .relunrel summary, .rellog summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .relunrel, .rellog { margin: -.3rem 0; }
 .relunrel ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; overflow-wrap: anywhere; }
-.relsec { font-size: .68rem; padding: 0 .5rem; min-height: 0; cursor: default; }
+.relsec { font-size: .72rem; padding: 0 .5rem; min-height: 0; cursor: default; }
 .reltrain { border-top: 1px solid var(--border); padding-top: .7rem; }
 .relactions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .relfoot { margin-top: auto; }

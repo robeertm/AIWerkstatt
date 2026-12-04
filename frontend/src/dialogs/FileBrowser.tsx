@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FileEntry, FileListing } from '../types'
 import * as api from '../api'
 import { t } from '../i18n'
+import { Overlay } from '../overlay/Overlay'
 
 
 // ---------- File browser ----------
@@ -26,7 +27,7 @@ export function FileBrowser({ id, name, onClose }: { id: string; name: string; o
   }
   const crumbs = path ? path.split('/') : []
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <div className="card modal pad stack fadein" onClick={(e) => e.stopPropagation()}>
         <div className="between"><b>📁 {t('files.title', { name })}</b><button className="chip" onClick={onClose}>✕ {t('files.close')}</button></div>
         <div className="row" style={{ flexWrap: 'wrap', fontSize: '.85rem' }}>
@@ -45,7 +46,7 @@ export function FileBrowser({ id, name, onClose }: { id: string; name: string; o
         </div>
       </div>
       {preview && (
-        <div className="scrim" onClick={() => setPreview(null)}>
+        <Overlay onClose={() => setPreview(null)}>
           <div className="card modal pad stack" onClick={(e) => e.stopPropagation()}>
             <div className="between"><b>{preview.name}</b>
               <span className="row"><a className="chip" href={api.fileRawUrl(id, preview.path)} target="_blank" rel="noreferrer">↗ {t('files.open')}</a>
@@ -54,8 +55,8 @@ export function FileBrowser({ id, name, onClose }: { id: string; name: string; o
               ? <img src={api.fileRawUrl(id, preview.path)} alt={preview.name} style={{ maxWidth: '100%' }} />
               : <pre className="code">{text ?? t('files.loading')}</pre>}
           </div>
-        </div>
+        </Overlay>
       )}
-    </div>
+    </Overlay>
   )
 }
