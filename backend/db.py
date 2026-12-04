@@ -132,7 +132,8 @@ def migrate(c):
     Returns the list of ``table.column`` names it added."""
     added = []
     for table, col in _ADDED_COLUMNS:
-        if col in _columns(c, table):
+        have = _columns(c, table)
+        if not have or col in have:      # no such table (partial old file): nothing to add to
             continue
         try:
             c.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (table, col))
