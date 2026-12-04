@@ -31,6 +31,7 @@ import os
 import re
 import select
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -125,7 +126,19 @@ def signin_failure(text: str) -> str:
     return "unknown"
 
 
+def _stop_cleanly():
+    """SIGTERM (the app stops the helper when the flow ends) ends this process through ``finally``, so the throw-away
+    home folder - which may hold the CLI's token for a moment - is always removed, also outside a container."""
+    def _term(signum, _frame):
+        raise SystemExit(128 + signum)
+    try:
+        signal.signal(signal.SIGTERM, _term)
+    except ValueError:      # not the main thread (tests calling in-process): nothing to install
+        pass
+
+
 def run_signin(folder, cli: str, key_hex: str, timeout: float, encrypt, mask) -> int:
+    _stop_cleanly()
     home = tempfile.mkdtemp(prefix="aiw-copilot-signin-")
     chome = os.path.join(home, ".copilot")
     os.makedirs(chome, mode=0o700, exist_ok=True)
@@ -242,6 +255,7 @@ def probe_verdict(stdout: str, stderr: str, rc: int) -> dict:
 
 
 def run_probe(folder, cli: str, timeout: float) -> int:
+    _stop_cleanly()
     home = tempfile.mkdtemp(prefix="aiw-copilot-probe-")
     folder.status(state="checking")
     env = _env(home)

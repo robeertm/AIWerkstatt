@@ -239,9 +239,15 @@ class _LocalHandle:
         self.proc = proc
 
     def stop(self):
+        """SIGTERM first (the helper then removes its throw-away folders), SIGKILL if it does not end in 3 s."""
         try:
-            self.proc.kill()
-            self.proc.wait(timeout=5)
+            if self.proc.poll() is None:
+                self.proc.terminate()
+                try:
+                    self.proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait(timeout=5)
         except Exception:
             pass
 

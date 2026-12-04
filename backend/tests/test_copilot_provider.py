@@ -429,9 +429,18 @@ class Flow(Base):
             ps.save(pid, token, by=user, source=source)
             stored.append((user, pid, source))
 
-        f = ps.Flows(lambda: self.launcher, self.base, on_token, ttl=30, poll=0.05, env_fn=env_fn)
+        self.helper_tmp = tempfile.mkdtemp(prefix="aiw-copilot-helpertmp-")
+        self.addCleanup(shutil.rmtree, self.helper_tmp, True)
+
+        def env(pid):       # the helper's own temp folder, to prove it leaves nothing behind
+            return dict((env_fn(pid) if env_fn else {}), TMPDIR=self.helper_tmp)
+
+        f = ps.Flows(lambda: self.launcher, self.base, on_token, ttl=30, poll=0.05, env_fn=env)
         self.addCleanup(lambda: [f.cancel(x["id"], x["user"]) for x in list(f._flows.values())])
         return f, stored
+
+    def assert_no_leftovers(self):
+        wait_for(lambda: not os.listdir(self.helper_tmp), timeout=10)
 
     def finished(self, f, sid):
         return wait_for(lambda: (lambda d: d if d["state"] in ("connected", "failed", "cancelled") else None)(
@@ -457,6 +466,7 @@ class Flow(Base):
         self.assertFalse(os.path.exists(os.path.join(self.base, st["id"])))
         argv = calls(self.log)[0]["argv"]
         self.assertEqual(argv, ["login", "--device-code"])
+        self.assert_no_leftovers()                                          # the throw-away home with the token is gone
 
     def test_company_host_goes_to_the_cli(self):
         f, _ = self.flows(env_fn=lambda pid: {"WK_COPILOT_HOST": "https://acme.ghe.com"})
@@ -473,6 +483,7 @@ class Flow(Base):
                 done = self.finished(f, st["id"])
                 self.assertEqual((done["state"], done["reason"]), ("failed", reason))
                 self.assertEqual((stored, self.mem.d), ([], {}))
+                self.assert_no_leftovers()
 
     def test_cancel(self):
         set_fake(self.cli_dir, FAKE_COPILOT_LOGIN="hang")
@@ -481,6 +492,7 @@ class Flow(Base):
         wait_for(lambda: f.get(st["id"], "ada")["state"] == "show_code")
         self.assertEqual(f.cancel(st["id"], "ada")["state"], "cancelled")
         self.assertEqual(stored, [])
+        self.assert_no_leftovers()                                          # stopped with SIGTERM, cleaned up itself
 
 
 class Probe(Base):
