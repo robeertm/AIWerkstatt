@@ -10,7 +10,7 @@
 | Page | Hash | What it shows |
 | --- | --- | --- |
 | Cases | `#/issues` | A card per case: `owner/name#number`, kind (issue or pull request), title, stage, reporter (trusted, new, team or unknown), "needs a person" for odd cases and the answer deadline as a coloured dot **and** words. Counts on top (open, overdue, need a person, waiting for a click), filter by repo and by open or all. Refreshes every 15 seconds while the tab is visible. |
-| One case | `#/issues/case/<id>` | The stages as a track with "Move on to ..." (forward only), facts (reporter, opened, comments, contributions on record), the odd reasons in plain words, the task of the issue (open it, or file one with your own words), the replies written so far and the editor. |
+| One case | `#/issues/case/<id>` | The stages as a track with "Move on to ..." (forward only), facts (reporter, opened, comments, contributions on record), the odd reasons in plain words, the **analysis** (state, classification, summary, the open question, the proposed task; buttons **Analyse now** and **File as urgent task**), the task of the issue (open it, or file one with your own words), the **proof of the fix** (fix file and text, **Check release** for a version, the failed check steps in plain words, or **No change needed** with a reason), the replies written so far (kind chip, "waits for the proof" on a final reply without one, "posted alone") and the editor. |
 | Reporters | `#/issues/reporters` | Per reporter (by numeric forge id): switches **Trusted** and **May run alone** (alone needs trusted), the number of contributions, and the **book**: counts per kind and the last rows (issue opened, comment, edit, ...). |
 | Repos | `#/issues/repos` | Watched repos with "Read now" and "Stop watching", a form to watch another repo, and the write-only forge token (only a short fingerprint is ever shown). |
 
@@ -21,7 +21,7 @@ The editor writes **drafts**, never posts. Three kinds:
 | Kind | Stored as | Meaning |
 | --- | --- | --- |
 | Interim answer | action `comment`, stage = the case's own stage (reply and later stages count as `release`) | A short answer while the work goes on. The case stays where it is. |
-| Final answer | action `comment`, stage `reply` | The answer that says what was done. The proof of the published fix comes with I2. |
+| Final answer | action `comment`, stage `reply` | The answer that says what was done. Can only be approved once the case has a proof (card **Proof of the fix**). |
 | Close | action `close`, stage `close` | Closes the issue on the forge; a last word is optional. |
 
 While typing, the preview shows the text exactly as it will be posted, **with the footer** the watch adds (the server sends
@@ -41,11 +41,14 @@ forge", and only for an `https` address. The issue body itself is not stored by 
 - `GET /api/firm/issues` also returns `footer`, `now` (the server clock for the deadline light) and, per case,
   `reporter_trusted` and `reporter_alone`.
 - New confirmation purpose `issue.post` for `POST /api/firm/issues/drafts/<id>/decide`.
+- I2: the case answer carries `analysis`, `proofs`, `proof`, `analysis_mode` and `footers` (the preview of a draft posted
+  alone shows the footer of that way); each proof check carries a `key` that the view translates (`release`, `published`,
+  `tag`, `archive`, `file`, `text`, `no_fix`). See [issue-watch.md](issue-watch.md#flow-i2).
 
 ## Tests
 
 `cd frontend && node --test tests/issues.test.mjs` pins the routes, the stage, odd-reason and ledger lists against the
-backend source, the draft kind mapping, the deadline light, the reporter state, the https-only link rule and that every word
+backend source, the draft kind mapping, the analysis classes and proof steps against the backend source, the deadline light, the reporter state, the https-only link rule and that every word
 exists in English and German. `cd backend && python3 -m unittest tests.test_issue_view` pins the list additions, the
 confirmation and that saving a draft posts nothing. `scripts/issues_rundgang.py` walks the pages with placeholder cases at
 390 and 1512 px, light and dark, and measures the layout.

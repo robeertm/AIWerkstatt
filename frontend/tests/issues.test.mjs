@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   issuesPage, issuesHash, caseHash, draftStage, draftAction, kindOfDraft, canSave, deadlineLight, secondsLeft, reporterState,
-  stageKey, oddKey, ledgerKey, ledgerTotal, safeHttps, previewText, repoId, validRemote, STAGES, ODD_REASONS, LEDGER_KINDS, DRAFT_KINDS,
+  stageKey, oddKey, ledgerKey, classKey, analysisStateKey, analysisBusy, canFileProposal, proofStepKey, PROOF_STEPS, ANALYSIS_CLASSES, ANALYSIS_STATES, ledgerTotal, safeHttps, previewText, repoId, validRemote, STAGES, ODD_REASONS, LEDGER_KINDS, DRAFT_KINDS,
 } from '../src/issues.ts'
 import { parseRoute, formatRoute, navItems } from '../src/router.ts'
 
@@ -121,10 +121,43 @@ test('every word the view can show exists in both languages', () => {
       ...['none', 'green', 'amber', 'red', 'done'].map((s) => `issues.light.${s}`),
       ...['member', 'trusted', 'new', 'unknown'].map((s) => `issues.reporter.${s}`),
       ...['open', 'overdue', 'human', 'drafts'].map((s) => `issues.stat.${s}`),
+      ...ANALYSIS_CLASSES.map(classKey), ...ANALYSIS_STATES.map(analysisStateKey),
+      ...['trusted', 'all', 'manual'].map((m) => `issues.analysis.mode.${m}`),
+      'issues.analysis.note', 'issues.analysis.modeNote', 'issues.analysis.none', 'issues.analysis.run', 'issues.analysis.again', 'issues.analysis.question',
+      'issues.analysis.proposal', 'issues.analysis.fix', 'issues.analysis.fileTask',
+      ...['heading', 'note', 'none', 'release', 'noFix', 'openRelease', 'failed', 'ok', 'bad', 'fixFile', 'fixText', 'saveFix', 'version', 'check', 'noFixOpen', 'reason', 'noFixSave'].map((k) => `issues.proof.${k}`),
+      'issues.drafts.waitsProof', 'issues.drafts.alone',
       'confirm.purpose.issue.post',
     ]
     for (const k of keys) assert.ok(c[k], `${lang}: ${k}`)
   }
   const states = py('firm/issue_watch.py').match(/^DRAFT_STATES = \(([^)]*)\)/m)[1].split(',').map((s) => s.trim().replace(/"/g, '')).filter(Boolean)
   for (const s of states) assert.ok(catalogs.en[`issues.draftState.${s}`], s)
+})
+
+test('the analysis classes are the backend CLASSES, and unknown ones never show a raw id', () => {
+  const m = py('firm/issue_flow.py').match(/^CLASSES = \(([^)]*)\)/m)
+  assert.deepEqual(m[1].split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean), [...ANALYSIS_CLASSES])
+  assert.equal(classKey('whatever'), 'issues.class.other')
+  assert.equal(analysisStateKey('whatever'), 'issues.analysis.state.preparing')
+  const modes = py('firm/issue_flow.py').match(/^MODES = \(([^)]*)\)/m)[1].split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean)
+  for (const mode of modes) assert.ok(catalogs.en[`issues.analysis.mode.${mode}`] && catalogs.de[`issues.analysis.mode.${mode}`], mode)
+})
+
+test('every proof step the backend names has words in both languages; unknown steps fall back to the server line', () => {
+  const src = py('firm/issue_flow.py')
+  const named = new Set([...src.matchAll(/key="([a-z_]+)"/g)].map((m) => m[1]))
+  named.add('archive')   // the default of add()
+  for (const k of named) assert.ok((PROOF_STEPS).includes(k), `step ${k} is not in PROOF_STEPS`)
+  for (const k of PROOF_STEPS) for (const lang of ['en', 'de']) assert.ok(catalogs[lang][proofStepKey(k)], `${lang}: ${k}`)
+  assert.equal(proofStepKey('whatever'), null); assert.equal(proofStepKey(undefined), null)
+  assert.ok(src.includes('"key": "no_fix"'))
+})
+
+test('the analysis buttons: busy states and the task proposal rule', () => {
+  assert.ok(analysisBusy('preparing') && analysisBusy('queued')); assert.ok(!analysisBusy('done') && !analysisBusy(undefined))
+  const done = { state: 'done', task_text: 'Do it' }
+  assert.ok(canFileProposal(done, true, false))
+  assert.ok(!canFileProposal(done, false, false)); assert.ok(!canFileProposal(done, true, true))
+  assert.ok(!canFileProposal({ state: 'done', task_text: '' }, true, false)); assert.ok(!canFileProposal({ state: 'failed', task_text: 'x' }, true, false)); assert.ok(!canFileProposal(null, true, false))
 })

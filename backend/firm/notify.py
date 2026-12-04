@@ -557,6 +557,9 @@ EVENT_LEVELS = {
     "update_watch.newer_tag": "C", "book.deadlines": "B", "firm.worker.started": "D",
     "issue.deadline.overdue": "A", "issue.deadline.escalated": "B", "issue.case.odd": "B", "issue.case.new": "C",
     "issue.rate_limited": "C", "issue.ledger.healed": "C", "issue.draft.posted": "C", "issue.task.filed": "C",
+    # entry I2: the flow (an analysis that failed is a hint, not an emergency)
+    "issue.analysis.started": "D", "issue.analysis.done": "C", "issue.analysis.question": "B",
+    "issue.analysis.failed": "B", "issue.proof.found": "C", "issue.proof.missing": "C", "issue.final.posted": "C",
 }
 
 _TITLES = {
@@ -569,7 +572,11 @@ _TITLES = {
            "issue.deadline.escalated": "Issue answer is due soon", "issue.case.odd": "Issue needs a person",
            "issue.case.new": "New issue", "issue.rate_limited": "Forge rate limit: issue watch pauses",
            "issue.ledger.healed": "Issue ledger completed", "issue.draft.posted": "Issue reply posted",
-           "issue.task.filed": "Task filed for an issue", "_failed": "Something failed", "_other": "Event"},
+           "issue.task.filed": "Task filed for an issue", "issue.analysis.started": "Issue analysis started",
+           "issue.analysis.done": "Issue analysis finished", "issue.analysis.question": "Issue analysis has a question",
+           "issue.analysis.failed": "Issue analysis failed", "issue.proof.found": "Fix found in the published release",
+           "issue.proof.missing": "Fix not found in the release", "issue.final.posted": "Final issue reply posted",
+           "_failed": "Something failed", "_other": "Event"},
     "de": {"release.train.red": "Freigabe-Prüfung ist rot", "release.train.stalled": "Release-Zug hängt",
            "release.train.published": "Release veröffentlicht", "release.train.green": "Freigabe-Prüfung ist grün",
            "release.train.tagged": "Release getaggt", "release.train.approved": "Release freigegeben",
@@ -579,7 +586,12 @@ _TITLES = {
            "issue.deadline.escalated": "Antwort auf ein Issue ist bald fällig", "issue.case.odd": "Issue braucht einen Menschen",
            "issue.case.new": "Neues Issue", "issue.rate_limited": "Forge-Limit: Issue-Wache pausiert",
            "issue.ledger.healed": "Issue-Kassenbuch ergänzt", "issue.draft.posted": "Antwort auf ein Issue gepostet",
-           "issue.task.filed": "Auftrag zu einem Issue angelegt", "_failed": "Etwas ist fehlgeschlagen", "_other": "Ereignis"},
+           "issue.task.filed": "Auftrag zu einem Issue angelegt", "issue.analysis.started": "Issue-Analyse gestartet",
+           "issue.analysis.done": "Issue-Analyse fertig", "issue.analysis.question": "Issue-Analyse hat eine Rückfrage",
+           "issue.analysis.failed": "Issue-Analyse fehlgeschlagen",
+           "issue.proof.found": "Fix im veröffentlichten Release gefunden",
+           "issue.proof.missing": "Fix im Release nicht gefunden", "issue.final.posted": "Endantwort auf ein Issue gepostet",
+           "_failed": "Etwas ist fehlgeschlagen", "_other": "Ereignis"},
 }
 _DETAIL_KEYS = ("repo", "project", "version", "tag", "key", "image", "count", "state", "error")
 

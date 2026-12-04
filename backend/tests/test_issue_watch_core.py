@@ -583,7 +583,8 @@ class Drafts(Base):
         self.case = iw.find_case(self.repo["id"], 1)
 
     def test_draft_posts_only_after_the_click(self):
-        d = self.watch.create_draft(self.case["id"], "reply", "Fixed in the next release. " + "token: " + "abcd1234efgh", "admin")
+        # an interim reply (stage build): the final reply needs a proof since I2 (tests.test_issue_watch_flow)
+        d = self.watch.create_draft(self.case["id"], "build", "We are on it. " + "token: " + "abcd1234efgh", "admin")
         self.assertEqual(d["state"], "pending")
         self.assertEqual(self.fake.posted, [])
         d = self.watch.decide_draft(d["id"], True, "admin")
@@ -600,22 +601,24 @@ class Drafts(Base):
         self.assertEqual(self.watch.decide_draft(d["id"], False, "admin")["state"], "rejected")
         self.assertEqual(self.fake.posted, [])
 
-    def test_close_draft(self):
+    def test_close_draft_waits_for_the_final_reply(self):
         d = self.watch.create_draft(self.case["id"], "close", "Closing, fixed.", "admin", action="close")
-        self.watch.decide_draft(d["id"], True, "admin")
-        self.assertEqual(self.fake.closed, [1])
+        with self.assertRaises(iw.Conflict):        # since I2: close only after the final reply (with its proof)
+            self.watch.decide_draft(d["id"], True, "admin")
+        self.assertEqual(self.fake.closed, [])
+        self.assertEqual(iw.get_draft(d["id"])["state"], "pending")
 
     def test_automatic_writer_waits_unless_alone_is_allowed(self):
-        d = self.watch.create_draft(self.case["id"], "reply", "Looking into it.", "chief", auto=True)
+        d = self.watch.create_draft(self.case["id"], "build", "Looking into it.", "chief", auto=True)
         self.assertEqual(d["state"], "pending")
         iw.set_reporter("forge.example", 501, {"trusted": True, "alone": True}, "admin")
-        iw.set_policy({"reply": "trusted_alone"}, "admin")
-        d = self.watch.create_draft(self.case["id"], "reply", "Looking into it.", "chief", auto=True)
+        iw.set_policy({"build": "trusted_alone"}, "admin")
+        d = self.watch.create_draft(self.case["id"], "build", "Looking into it.", "chief", auto=True)
         self.assertEqual(d["state"], "posted")
         self.assertEqual(d["decided_by"], "auto:chief")
 
     def test_forge_failure_keeps_the_draft(self):
-        d = self.watch.create_draft(self.case["id"], "reply", "Hello.", "admin")
+        d = self.watch.create_draft(self.case["id"], "build", "Hello.", "admin")
         self.srv.shutdown()
         self.srv.server_close()
         d = self.watch.decide_draft(d["id"], True, "admin")

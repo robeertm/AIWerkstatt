@@ -29,10 +29,12 @@ CHIEF_READS = {"firm_register_list", "firm_events_list", "firm_plans_list", "fir
                "firm_plan_diff",
                # Chief runtime (docs/chief-runtime.md): the book lists, its own status and the knowledge reads
                "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get", "firm_proposals_list",
-               "chief_status", "chief_knowledge_search", "chief_knowledge_show"}
+               "chief_status", "chief_knowledge_search", "chief_knowledge_show",
+               # issue watch flow (entry I2): the Chief reads the cases and drafts; it never posts
+               "firm_issues_get", "firm_issue_case_get"}
 CHIEF_WRITES = {"firm_plans_validate": 200, "firm_plan_draft": 400,   # an empty body: checked / refused, nothing stored
                 "chief_act": 400, "chief_propose": 400, "chief_ask": 400, "chief_book_propose": 400,
-                "chief_handover": 400}
+                "chief_handover": 400, "chief_issue_draft": 400}
 # The only write a coordinator token has under /api/firm: it SUGGESTS a change to the decision register or request book.
 # A suggestion changes nothing until an admin approves it (docs/firm-book.md); every other write is sign-in only.
 COORDINATOR_PROPOSES = {"firm_proposal_create"}

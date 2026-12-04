@@ -38,6 +38,7 @@ import review_jobs
 import context_pack
 import store
 from firm import chief as chief_runtime
+from firm import issue_flow
 import db
 import engine
 import update_guard
@@ -388,6 +389,8 @@ class Orchestrator:
     # ---- launch -----------------------------------------------------------
     def _launch(self, d):
         slug = d["slug"]
+        if slug == issue_flow.PROJECT:
+            return self._launch_analysis(d)    # its own sandbox: none of the shared folders below
         thread_id = int(d["thread_id"])
         provider = d.get("provider") or "claude"
         # Ensure the project's workspace dir exists (shared volume, uid 10001) — the
@@ -411,7 +414,8 @@ class Orchestrator:
         vault_path = self._ensure_vault(slug)
         first_text = d.get("text", "")
         role = d.get("role") or "build"
-        system = slug == chief_runtime.PROJECT       # the Chief's seed is complete: no build block, vault or pack
+        # system projects (the Chief, the issue analysis) bring a complete first message: no build block, vault or pack
+        system = slug.startswith("_")
         if d.get("kind") == "new" and role == "build" and not system:
             # build/review split on (probe or on): a new builder task learns how to hand over (docs/review-runner.md)
             try:
@@ -542,6 +546,78 @@ class Orchestrator:
             raise
         return container
 
+    def _launch_analysis(self, d):
+        """An issue analysis (docs/issue-watch.md, entry I2) in its own sandbox: NO shared volume, the repo snapshot
+        unpacked root-owned and read-only under /analysis/repo, the first message as a read-only file, the runner's
+        own folders container-local, only Read/Grep/Glob as tools, no forge token and none of the app's other settings
+        in the environment (only the provider credentials). The run's output is copied out when it ended
+        (``_import_analysis``)."""
+        slug, thread_id = d["slug"], int(d["thread_id"])
+        provider = d.get("provider") or "claude"
+        creds = self._creds_fn(provider) or {}
+        acct = None
+        if self.account_fn:
+            try:
+                acct = self.account_fn(slug, provider)
+            except Exception as e:                   # an account lookup must never stop a run
+                _log("account lookup skipped for %s/%s: %r" % (slug, thread_id, e))
+        if acct and acct.get("env") is not None:
+            creds = acct["env"]
+        env = {"WK_SLUG": slug, "WK_THREAD_ID": str(thread_id), "WK_PROVIDER": provider,
+               "WK_MODEL": d.get("model", ""), "WK_EFFORT": d.get("effort", ""), "WK_FIRST_TASK": str(int(d["id"])),
+               "AIW_API_RETRY_DELAYS": os.environ.get("AIW_API_RETRY_DELAYS", "120,300,900"),
+               "CLAUDE_CODE_SUBAGENT_MODEL": os.environ.get("AIWERKSTATT_SUBAGENT_MODEL", "haiku"),
+               **stall_guard_env()}
+        if acct:
+            env["WK_ACCOUNT"] = str(acct["id"])
+        extra = {}
+        if run_nano_cpus():
+            extra["nano_cpus"] = run_nano_cpus()
+        name = "aiwerkstatt-run-%s-%d-%d" % (slug.strip("_"), thread_id, int(time.time()))
+        _log("launch %s (issue analysis, provider=%s model=%s)" % (name, provider, d.get("model")))
+        path = issue_flow.snapshot_path(thread_id)
+        run_env = issue_flow.sandbox_env(env, creds)
+        container = self._client.containers.create(
+            config.AGENT_RUNNER_IMAGE, detach=True, name=name, environment=run_env, network=issue_flow.network(),
+            user="%s:%s" % (APP_UID, APP_UID), cap_drop=["ALL"], security_opt=["no-new-privileges"],
+            pids_limit=PIDS_LIMIT, mem_limit=MEM_LIMIT, labels={"aiwerkstatt.role": "issue-analysis"}, **extra)
+        try:
+            with open(path, "rb") as f:
+                container.put_archive("/", f)
+            container.put_archive("/", issue_flow.launch_archive(d.get("text", ""), APP_UID))
+            container.start()
+        except Exception:
+            try:
+                container.remove(force=True)
+            except Exception:   # noqa: BLE001
+                pass
+            raise
+        with self._lock:
+            self._running[slug] = {"container": container, "thread_id": thread_id, "task_id": d.get("id"),
+                                   "model": d.get("model") or "", "role": d.get("role") or "build",
+                                   "account": str(acct["id"]) if acct else None}
+        threading.Thread(target=self._monitor, args=(slug, container), daemon=True, name="run-%s" % slug).start()
+        return container
+
+    def _import_analysis(self, container, thread_id):
+        """Copy the finished analysis run's output into the shared events folder (only what belongs to its thread)."""
+        try:
+            stream, _stat = container.get_archive(issue_flow.OUT_DIR)
+            raw = b""
+            for chunk in stream:
+                raw += chunk
+                if len(raw) > issue_flow.OUTPUT_MAX + (1 << 20):
+                    raise ValueError("output larger than allowed")
+            res = issue_flow.import_output(raw, thread_id, EVENTS_BIND)
+            _log("analysis %s: %d events, %d files taken, %d dropped" % (thread_id, res["events"], res["files"],
+                                                                         res["dropped"]))
+        except Exception as e:   # noqa: BLE001 - the flow marks the analysis failed when no result arrives
+            _log("analysis output of %s not taken: %r" % (thread_id, e))
+            try:
+                issue_flow.sandbox_failed(thread_id, "the output of the run could not be taken: %s" % e)
+            except Exception:   # noqa: BLE001
+                pass
+
     def _monitor(self, slug, container):
         """Wait for the run to finish, then clean up. The engine ingests the
         agent's events from the shared volume (retry/limit handled there)."""
@@ -549,6 +625,11 @@ class Orchestrator:
             container.wait()
         except Exception as e:
             _log("wait(%s) error: %s" % (slug, e))
+        if slug == issue_flow.PROJECT:
+            with self._lock:
+                info = self._running.get(slug)
+            if info and info["container"].id == container.id:
+                self._import_analysis(container, info["thread_id"])
         try:
             container.remove(force=True)
         except Exception:
@@ -871,6 +952,8 @@ class Orchestrator:
         kind = d.get("kind", "new")
         thread_id = int(d["thread_id"])
         alive = self._alive(slug)
+        if slug == issue_flow.PROJECT:
+            return self._handle_analysis(d, alive, kind, thread_id, role, pool_full, settings)
         if slug == chief_runtime.PROJECT and not alive and kind in ("new", "followup") and chief_stopped():
             self._requeue(d)                  # kill switch OFF-chief: no Chief run starts; the order waits, never lost
             return "requeued_pool"
@@ -910,6 +993,36 @@ class Orchestrator:
             self._requeue(d)
             return "requeued_account"
         self._launch(d)
+        return None
+
+    def _handle_analysis(self, d, alive, kind, thread_id, role, pool_full, settings):
+        """An analysis is one run without follow-ups (its sandbox has no inbox from outside). A stop ends the
+        container; a new order waits until its snapshot is ready and the system project is free."""
+        if kind != "new":
+            if kind == "stop" and alive and alive["thread_id"] == thread_id:
+                try:
+                    alive["container"].kill()
+                except Exception as e:   # noqa: BLE001
+                    _log("stop of analysis %s: %s" % (thread_id, e))
+            return None
+        state = issue_flow.sandbox_state(thread_id)
+        if state == "gone":
+            _log("analysis order %s dropped: no analysis belongs to this thread" % thread_id)
+            return None
+        if state == "wait" or alive:
+            self._requeue(d)
+            return None
+        if update_guard.hold_new_runs() or pool_full or self._pool_full(role, settings):
+            self._requeue(d)
+            return "requeued_pool"
+        if self._account_full(d):
+            self._requeue(d)
+            return "requeued_account"
+        try:
+            self._launch(d)
+        except Exception as e:
+            issue_flow.sandbox_failed(thread_id, "the sandbox could not start: %s" % e)
+            raise
         return None
 
     def _requeue(self, d):

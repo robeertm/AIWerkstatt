@@ -324,6 +324,12 @@ export const setIssueReporter = (forge: string, userId: number, body: { trusted?
 export const setIssueStage = (id: number, stage: string) => req(`${iss}/cases/${id}/stage`, 'POST', { stage }).then(j<{ case: import('./types').IssueCase }>)
 export const fileIssueTask = (id: number, title: string, text: string) =>
   req(`${iss}/cases/${id}/task`, 'POST', { title, text }).then(j<{ duplicate?: boolean }>)
+export const analyseIssueCase = (id: number) => req(`${iss}/cases/${id}/analyse`, 'POST', {}).then(j<{ analysis: import('./types').IssueAnalysis }>)
+export const fileIssueTaskFromAnalysis = (id: number) => req(`${iss}/cases/${id}/task`, 'POST', { from_analysis: true }).then(j<{ duplicate?: boolean }>)
+export const saveIssueFix = (id: number, path: string, pattern: string) =>
+  req(`${iss}/cases/${id}/fix`, 'PUT', { path, pattern }).then(j<{ case: import('./types').IssueCase }>)
+export const checkIssueProof = (id: number, body: { version?: string; tag?: string; path?: string; pattern?: string; no_fix?: boolean; reason?: string }) =>
+  req(`${iss}/cases/${id}/proof`, 'POST', body).then(j<{ proof: import('./types').IssueProof; draft?: import('./types').IssueDraft | null; case: import('./types').IssueCase }>)
 export const createIssueDraft = (id: number, body: { stage: string; body: string; action: 'comment' | 'close' }) =>
   req(`${iss}/cases/${id}/drafts`, 'POST', body).then(j<{ draft: import('./types').IssueDraft }>)
 export const decideIssueDraft = (id: number, approve: boolean) =>

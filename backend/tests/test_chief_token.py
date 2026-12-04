@@ -23,11 +23,14 @@ EXPECTED = {
     "firm_plans_list", "firm_plan_get", "firm_plan_schedule", "firm_plan_diff",
     "firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get", "firm_proposals_list",
     "chief_status", "chief_knowledge_search", "chief_knowledge_show",
+    # issue watch flow (entry I2): the Chief reads the cases and drafts answers, a person posts them
+    "firm_issues_get", "firm_issue_case_get",
     # writes: plan drafts (validate is a check), and its own routes (proposals in observer mode)
     "firm_plans_validate", "firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose",
-    "chief_handover",
+    "chief_handover", "chief_issue_draft",
 }
-EXPECTED_WRITES = {"firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover"}
+EXPECTED_WRITES = {"firm_plan_draft", "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
+                   "chief_issue_draft"}
 # a sample of what the Chief may never reach (release, publish, plan approval, settings, users, providers, secrets,
 # update, its own mode, deciding its own proposals, the plain task routes)
 NEVER_CALLS = (

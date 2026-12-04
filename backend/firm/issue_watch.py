@@ -32,7 +32,9 @@ What this module does, in the order of a poll round:
   with code, prompt injection and an odd tone; such a case is ``human_required`` for good.
 
 Posting: the only way anything reaches the forge is ``decide_draft`` (a human approved it) or an automatic
-post that ``may_act_alone`` allowed. Posts are washed (``wash.clean``) and carry a short AI footer.
+post that ``may_act_alone`` allowed. Posts are washed (``wash.clean``) and carry exactly one AI footer, worded per
+way. Entry I2 (``issue_flow.py``) adds the order: a final reply (stage ``reply``) only with a proof that a published
+release contains the fix, closing only after the final reply.
 
 The forge token is a write-only secret (``SECRET_PREFIX`` + forge host); no function returns it, the API
 shows a fingerprint only. Standard library only; every function refuses or does nothing while the master
@@ -71,7 +73,8 @@ BODY_MAX = 20000
 DRAFT_MAX = 20000
 NOTE_MAX = 4000
 LIST_MAX = 200
-AI_FOOTER = "\n\n---\n_Prepared with AI assistance and posted by the maintainers' issue watch._"
+# the footer of a post a person approved (the preview of the view); the flow knows one wording per way (issue_flow)
+AI_FOOTER = "\n\n---\n_Prepared with AI assistance and reviewed by a maintainer before posting._"
 
 _REMOTE = forge_mod.REMOTE_RX
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$")
@@ -736,7 +739,7 @@ class IssueWatch:
     # ---- duplicate guard
     def file_task(self, cid, title, body, by):
         """Start the ONE task of this issue, or, when one is open, add ``body`` to it as a follow-up note.
-        Returns {"duplicate": bool, "task": task row}."""
+        The app's task creator files it as urgent (before normal work). Returns {"duplicate": bool, "task": row}."""
         _need()
         case = get_case(cid)
         title = str(title or "").strip()[:200] or ("%s: %s" % (case["key"], case["title"]))[:200]
@@ -823,21 +826,25 @@ class IssueWatch:
     # ---- drafts and posting
     def create_draft(self, cid, stage, body, by, action="comment", auto=False):
         """A post waiting for a click. ``auto=True`` (an automatic writer, not a human) posts at once only
-        when ``may_act_alone`` allows it for this case and stage; otherwise it stays a draft."""
+        when ``may_act_alone`` allows it for this case and stage AND the order allows it (a final reply needs the
+        proof, a close the final reply); otherwise it stays a draft."""
+        from . import issue_flow    # noqa: PLC0415 - the flow imports this module
         _need()
         case = get_case(cid)
         if stage not in POLICY_STAGES or action not in DRAFT_ACTIONS:
             raise Invalid("unknown stage or action")
-        body = wash.clean(body, limit=DRAFT_MAX).strip()
+        body = issue_flow.strip_footers(wash.clean(body, limit=DRAFT_MAX))
         if action == "comment" and not body:
             raise Invalid("the reply is empty")
+        kind = issue_flow.draft_kind(stage, action)
         now = self.clock()
         with store.tx() as c:
-            did = c.execute("INSERT INTO issue_drafts(case_id, stage, action, body, state, created_by, created) "
-                            "VALUES(?,?,?,?, 'pending', ?, ?)", (case["id"], stage, action, body, _actor(by), now)).lastrowid
-        _audit(by, "issues.draft.create", case["key"], {"draft": did, "stage": stage, "action": action})
-        if auto and may_act_alone(case, stage):
-            return self._post(did, "auto:%s" % _actor(by))
+            did = c.execute("INSERT INTO issue_drafts(case_id, stage, action, body, state, created_by, created, kind) "
+                            "VALUES(?,?,?,?, 'pending', ?, ?, ?)",
+                            (case["id"], stage, action, body, _actor(by), now, kind)).lastrowid
+        _audit(by, "issues.draft.create", case["key"], {"draft": did, "stage": stage, "action": action, "kind": kind})
+        if auto and may_act_alone(case, stage) and post_block(case, kind, body) is None:
+            return self._post(did, "auto:%s" % _actor(by), way="alone")
         return get_draft(did)
 
     def decide_draft(self, did, approve, by):
@@ -852,11 +859,21 @@ class IssueWatch:
                           (_actor(by), self.clock(), did))
             _audit(by, "issues.draft.reject", str(did))
             return get_draft(did)
-        return self._post(did, by)
+        why = post_block(get_case(d["case_id"]), _kind(d), d["body"])
+        if why:
+            raise Conflict(why)         # the draft stays as it is; the case stays open
+        return self._post(did, by, way="human")
 
-    def _post(self, did, by):
+    def _post(self, did, by, way="human"):
+        from . import issue_flow    # noqa: PLC0415
         d = get_draft(did)
         case = get_case(d["case_id"])
+        kind = _kind(d)
+        why = post_block(case, kind, d["body"])
+        if why:
+            raise Conflict(why)
+        proof = issue_flow.accepted_proof(case) if kind in ("final", "close") else None
+        text = issue_flow.with_footer(d["body"], way)
         repo = dict(store.query_one("SELECT * FROM issue_repos WHERE id=?", (case["repo_id"],)) or {})
         if not repo:
             raise Conflict("the repo of this case is no longer watched")
@@ -868,24 +885,58 @@ class IssueWatch:
             fx = self.forge_for(repo)
             cid = None
             if d["action"] == "comment":
-                cid = fx.post_comment(repo["remote"], case["number"], d["body"] + AI_FOOTER).get("id")
+                cid = fx.post_comment(repo["remote"], case["number"], text).get("id")
             else:
-                if d["body"]:
-                    cid = fx.post_comment(repo["remote"], case["number"], d["body"] + AI_FOOTER).get("id")
+                if text:
+                    cid = fx.post_comment(repo["remote"], case["number"], text).get("id")
                 fx.close_issue(repo["remote"], case["number"])
         except forge_mod.ForgeError as e:
             with store.tx() as c:
                 c.execute("UPDATE issue_drafts SET state='failed', error=? WHERE id=?", (str(e)[:300], did))
             _emit("issue.draft.failed", {"repo": case["remote"], "key": case["key"], "error": str(e)[:200]})
             return get_draft(did)
+        posted = self.clock()
+        final = kind == "final" or (kind == "close" and bool(d["body"]) and not case["final_at"])
+        stage = case["stage"]
+        if kind == "close":
+            stage = "done"
+        elif final and STAGES.index(stage) < STAGES.index("close"):
+            stage = "close"
         with store.tx() as c:
-            c.execute("UPDATE issue_drafts SET state='posted', posted=?, forge_comment_id=?, error=NULL WHERE id=?",
-                      (self.clock(), cid, did))
-            if d["action"] == "comment" and not case["answered_at"]:
-                c.execute("UPDATE issue_cases SET answered_at=? WHERE id=?", (self.clock(), case["id"]))
-        _audit(by, "issues.draft.post", case["key"], {"draft": did, "action": d["action"]})
-        _emit("issue.draft.posted", {"repo": case["remote"], "key": case["key"], "state": d["action"]})
+            c.execute("UPDATE issue_drafts SET state='posted', posted=?, forge_comment_id=?, error=NULL, way=?, "
+                      "proof_id=? WHERE id=?", (posted, cid, way, proof["id"] if proof else None, did))
+            if cid is not None and not case["answered_at"]:
+                c.execute("UPDATE issue_cases SET answered_at=? WHERE id=?", (posted, case["id"]))
+            if final:
+                c.execute("UPDATE issue_cases SET final_at=? WHERE id=? AND final_at IS NULL", (posted, case["id"]))
+            if stage != case["stage"]:
+                c.execute("UPDATE issue_cases SET stage=?, updated=? WHERE id=?", (stage, posted, case["id"]))
+        _audit(by, "issues.draft.post", case["key"], {"draft": did, "action": d["action"], "kind": kind, "way": way})
+        _emit("issue.draft.posted", {"repo": case["remote"], "key": case["key"], "state": kind})
+        if final:
+            _emit("issue.final.posted", {"repo": case["remote"], "key": case["key"], "state": way})
+        if stage != case["stage"]:
+            _emit("issue.case.stage", {"repo": case["remote"], "key": case["key"], "state": stage})
         return get_draft(did)
+
+
+def _kind(d):
+    from . import issue_flow    # noqa: PLC0415
+    return d.get("kind") or issue_flow.draft_kind(d["stage"], d["action"])
+
+
+def post_block(case, kind, body=""):
+    """Why this draft may not reach the forge yet (None = it may). A final reply needs a proof that a published
+    release contains the fix (or a person's "no fix needed"); a close needs the final reply first, unless the close
+    itself carries the final text and the proof exists. Interim replies are always allowed."""
+    from . import issue_flow    # noqa: PLC0415
+    if kind == "final" and not issue_flow.accepted_proof(case):
+        return ("a final reply needs proof that a published release contains the fix; the case stays open "
+                "(an interim reply is possible)")
+    if kind == "close" and not case.get("final_at"):
+        if not (str(body or "").strip() and issue_flow.accepted_proof(case)):
+            return "an issue is closed only after the final reply"
+    return None
 
 
 def get_draft(did):
@@ -996,8 +1047,9 @@ def thread_status(thread_id):
 
 
 def engine_task_creator(origin="issue:firm"):
-    """``create_task`` / ``add_note`` over the app's engine: a coordinator-like task (a human clicked) whose text
-    is what the human wrote, never the raw issue text."""
+    """``create_task`` / ``add_note`` over the app's engine: a coordinator-like task whose text is what a person
+    wrote (or the fixed instruction of an automatic task), never the raw issue text. Issue tasks are urgent: they
+    start before normal work (entry I2)."""
     import engine   # noqa: PLC0415
 
     def create(case, title, body):
@@ -1008,7 +1060,7 @@ def engine_task_creator(origin="issue:firm"):
             raise Conflict("the repo has no project in the app; set one first")
         text = "%s\n\nIssue: %s (%s)" % (body, case["key"], case["url"] or "no address")
         return engine.create_thread(project, title, text, "issue-watch", origin=origin,
-                                    profile=engine.COORDINATOR)["thread_id"]
+                                    profile=engine.COORDINATOR, urgent=True)["thread_id"]
 
     def note(thread_id, text):
         import db   # noqa: PLC0415
@@ -1019,3 +1071,4 @@ def engine_task_creator(origin="issue:firm"):
         engine.create_comment(project, int(thread_id), text, "issue-watch", origin=origin)
 
     return create, note
+

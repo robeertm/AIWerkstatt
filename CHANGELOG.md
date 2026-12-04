@@ -6,6 +6,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Issue watch flow: sandboxed analysis, urgent task, proven final reply, close last** (company entry I2, behind
+  `AIWERKSTATT_FIRM` and `AIWERKSTATT_FIRM_ISSUES`). The analysis runs as its own runner in the hidden system project
+  `_issues`: a read-only snapshot of the repo made outside the sandbox (root-owned files, no links, no history), the issue
+  text as fenced data, no volumes, no forge or app token, all capabilities dropped, network only towards the provider
+  (`AIWERKSTATT_ISSUE_ANALYSIS_NETWORK`) and read-only tools; adapters that cannot enforce read-only are refused. Its
+  result (classification, summary, task and reply proposal, open question, fix file and text) is only a proposal. New
+  cases of trusted reporters are analysed by themselves (`AIWERKSTATT_ISSUE_ANALYSIS=trusted|all|manual`). The task is
+  filed urgent in the repo's project (duplicate guard of I1), alone only with the reporter's switch and the stage policy.
+  The final reply is refused until a proof exists: a published release whose archive contains the fix text in the fix
+  file (checked by itself for new tags, or at once for a version), or a person's "no released change needed" with a
+  reason. Every post carries exactly one AI footer whose wording says whether a person approved it or the watch posted
+  alone; footers already in a text are removed first. The issue is closed only after the final reply (one close draft per
+  case). The Chief reads cases, is woken by `issue.*` events and drafts with `aiw issue draft` through its own route; its
+  drafts always wait for a click. The case page shows the analysis with **Analyse now** and **File as urgent task**, a
+  **Proof of the fix** card (fix file and text, check a release, failed steps in plain words, no change needed) and the
+  kind of every reply. New routes `POST /api/firm/issues/cases/<id>/analyse`, `PUT …/fix`, `POST …/proof`,
+  `POST /api/firm/chief/issues/<id>/draft`. See `docs/issue-watch.md`. Tests: `backend/tests/test_issue_watch_flow.py`.
+
 ## 0.66.0 — 2026-12-04
 
 ### Added

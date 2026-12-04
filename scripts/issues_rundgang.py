@@ -65,9 +65,19 @@ def listing(cases=CASES, repos=REPOS):
 
 
 def draft(did, cid, body, stage="build", action="comment", state="pending"):
-    return {"id": did, "case_id": cid, "stage": stage, "action": action, "body": body, "state": state, "created_by": "demo", "created": NOW - 600,
+    kind = "close" if action == "close" else ("final" if stage == "reply" else "interim")
+    return {"kind": kind, "way": "", "id": did, "case_id": cid, "stage": stage, "action": action, "body": body, "state": state, "created_by": "demo", "created": NOW - 600,
             "decided_by": None, "decided": None, "posted": None, "error": None}
 
+
+ANALYSIS = {"id": 1, "state": "done", "classification": "feature", "summary": "A dark theme is a contained change in the stylesheet and the settings page.",
+            "task_title": "Add a dark theme", "task_text": "Add a theme switch to the settings page and the dark palette.", "reply": "Thanks, we will look at it.",
+            "question": "Should the theme follow the system setting by default?", "fix_path": "src/theme.css", "fix_pattern": "prefers-color-scheme: dark",
+            "error": None, "created": NOW - 900, "finished": NOW - 600, "snapshot": True, "commit_sha": "0" * 40}
+FAILED_PROOF = {"id": 1, "kind": "release", "tag": "v1.2.0", "release_url": "https://forge.example/demo/shop/releases/tag/v1.2.0", "path": "src/theme.css",
+                "pattern": "prefers-color-scheme: dark", "ok": False, "reason": "", "created": NOW - 300,
+                "checks": [{"what": "release v1.2.0 is published", "key": "published", "ok": True, "detail": ""},
+                           {"what": "src/theme.css contains the fix text", "key": "text", "ok": False, "detail": "text not found in the file"}]}
 
 REPORTERS = [{"forge": "forge.example", "user_id": 101, "login": "reporter-a", "trusted": True, "alone": False, "note": "", "first_seen": NOW - 90 * H,
               "last_seen": NOW - H, "ledger": {"issue_opened": 3, "comment": 6, "edited": 1}},
@@ -138,7 +148,12 @@ def main():
                         c = next(x for x in CASES if x["id"] == cid)
                         rep = {"forge": "forge.example", "user_id": c["reporter_id"], "login": c["reporter_login"], "trusted": c["reporter_trusted"], "alone": False,
                                "note": "", "first_seen": NOW - 90 * H, "last_seen": NOW - H, "ledger": {"issue_opened": 1, "comment": 2}}
-                        st, data = 200, {"case": c, "reporter": rep, "tasks": [], "drafts": state["drafts"] if cid == 2 else [], "ledger": LEDGER,
+                        extra = {}
+                        if cid == 2:
+                            extra = {"analysis": ANALYSIS, "proofs": [FAILED_PROOF], "proof": None, "analysis_mode": "trusted",
+                                     "footers": {"human": FOOTER, "alone": FOOTER}}
+                            c = dict(c, fix_path="src/cart.py", fix_pattern="total = sum(items)", proof_id=None, final_at=None)
+                        st, data = 200, {"case": c, "reporter": rep, "tasks": [], "drafts": state["drafts"] if cid == 2 else [], "ledger": LEDGER, **extra,
                                          "may_act_alone": {s: False for s in ["analysis", "task", "build", "release", "reply", "close"]}}
                     elif path.startswith("/api/firm/issues/drafts/") and path.endswith("/decide") and m == "POST":
                         body = json.loads(r.request.post_data or "{}")
@@ -223,6 +238,10 @@ def main():
                 p.wait_for_selector("[data-testid=draft-preview]")
                 if "Prepared with AI assistance" not in p.inner_text("[data-testid=draft-preview]"):
                     problems.append("case %d %s: the preview lacks the footer" % (b, farbe))
+                for sel in ("[data-section=analysis] [data-action=analyse]", "[data-section=analysis] [data-action=task-from-analysis]",
+                            "[data-section=proof] [data-action=check-proof]", "[data-section=proof] [data-proof=failed]"):
+                    if p.locator(sel).count() == 0:
+                        problems.append("case %d %s: missing %s" % (b, farbe, sel))
                 shot("03-case")
                 p.locator("[data-section=editor] [data-kind=final]").click()
                 p.locator("[data-action=save]").click()

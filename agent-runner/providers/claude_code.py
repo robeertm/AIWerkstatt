@@ -198,6 +198,12 @@ def _is_api_error(o: dict) -> bool:
     return any(w in txt for w in _API_ERROR_WORDS)
 
 
+# Issue analysis (entry I2): the complete tool list of a read-only run, and what is denied by name on top.
+READ_ONLY_TOOLS = "Read,Grep,Glob"
+READ_ONLY_DENIED = ("Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task,"
+                    "TodoWrite,SlashCommand")
+
+
 class ClaudeAdapter(AgentAdapter):
     id = "claude"
 
@@ -215,6 +221,12 @@ class ClaudeAdapter(AgentAdapter):
             argv += ["--resume", ctx.resume_id]
         if (ctx.effort or "").lower() in _VALID_EFFORT:
             argv += ["--effort", ctx.effort.lower()]
+        if ctx.read_only:
+            # Issue analysis (docs/issue-watch.md): exactly the reading tools, every other tool denied by name, no
+            # subagents, and the default permission mode (a tool outside the list is refused, never auto-accepted).
+            return argv + ["--model", ctx.model or self.model, "--permission-mode", "default",
+                           "--allowedTools", READ_ONLY_TOOLS, "--disallowedTools", READ_ONLY_DENIED,
+                           "--append-system-prompt", _AGENT_RULES]
         argv += ["--model", ctx.model or self.model,
                  "--permission-mode", "acceptEdits"]
         # Parallel subagents: ensure the Agent tool is available (Claude Code spawns subagents that

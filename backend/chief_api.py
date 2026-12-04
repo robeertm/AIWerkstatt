@@ -6,7 +6,8 @@ Every route answers 404 while ``AIWERKSTATT_FIRM`` or ``AIWERKSTATT_FIRM_CHIEF``
 Two kinds of callers:
 
 * the **Chief token** (profile ``chief``, delivered as a file into the Chief's run): status, act, propose, ask, read
-  knowledge, propose decisions and requests. These routes refuse signed-in people (403): people act directly.
+  knowledge, propose decisions and requests, draft an answer on an issue case (entry I2: a draft only, a person
+  approves every post; the Chief never posts and never closes on its own). These routes refuse signed-in people (403): people act directly.
   With the kill switch ``OFF-chief`` every write answers 503.
 * **signed-in admins**: read the Chief (status, proposals, questions), switch the mode (fresh confirmation
   ``chief.mode``), decide proposals, answer questions, write a message to the Chief.
@@ -22,7 +23,8 @@ from firm import book as firm_book, chief, chief_events, switches
 
 # routes of this module the Chief token may call (the profile adds the read routes of other modules in app.py)
 CHIEF_TOKEN_READS = ("chief_status", "chief_knowledge_search", "chief_knowledge_show")
-CHIEF_TOKEN_WRITES = ("chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover")
+CHIEF_TOKEN_WRITES = ("chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
+                      "chief_issue_draft")
 CHIEF_TOKEN_ROUTES = CHIEF_TOKEN_READS + CHIEF_TOKEN_WRITES
 ADMIN_READS = ("chief_get",)
 ADMIN_WRITES = ("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message")
@@ -223,6 +225,40 @@ def install(app, admin_required, current_user, executor, alive_fn=None, model_fn
             chief.check_live()
             resp = jsonify(proposal=firm_book.propose(d["kind"], d.get("payload"), by()))
             resp.status_code = 202
+            return resp
+        return _call(go)
+
+    @app.post("/api/firm/chief/issues/<int:cid>/draft")
+    @_gate
+    @token_only
+    def chief_issue_draft(cid):
+        """``{"stage": "build", "body": "…", "action": "comment" | "close"}``: a draft on the case. It is never posted
+        from here (``auto=False``), in no mode; an admin approves it in the issue view."""
+        from firm import issue_watch as iw    # noqa: PLC0415
+        d = _body()
+        if d is None:
+            return jsonify(error="Expected a JSON object."), 400
+        if not iw.enabled():
+            return jsonify(error="The issue watch is switched off."), 404
+        if d.get("stage") not in iw.POLICY_STAGES or d.get("action", "comment") not in iw.DRAFT_ACTIONS:
+            return jsonify(error="stage must be one of %s and action comment or close." % ", ".join(iw.POLICY_STAGES)), 400
+
+        def go():
+            chief.check_live()
+            if chief.mode() == "off":
+                raise chief.Refused("the Chief is off")
+            try:
+                draft = iw.IssueWatch(iw.http_forge_for).create_draft(cid, d.get("stage"), d.get("body"), by(),
+                                                                     action=d.get("action") or "comment", auto=False)
+            except iw.Invalid as e:
+                raise chief.Invalid(str(e))
+            except iw.NotFound as e:
+                raise chief.NotFound(str(e))
+            except iw.Conflict as e:
+                raise chief.Conflict(str(e))
+            resp = jsonify(draft={k: draft[k] for k in ("id", "case_id", "stage", "action", "kind", "state")},
+                           note="a person approves the post in the issue view")
+            resp.status_code = 201
             return resp
         return _call(go)
 

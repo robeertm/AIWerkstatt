@@ -9,7 +9,10 @@ Rules (every route answers 404 while ``AIWERKSTATT_FIRM`` or ``AIWERKSTATT_FIRM_
 * every write (repos, forge token, reporters, policy, stage, task, drafts, poll now): signed-in admins only;
   approving a draft (the post) also needs a fresh confirmation (purpose ``issue.post``) while sign-in security is on.
   No token profile reaches a write, so nothing is ever posted to a forge without a human's click;
-* the forge token is write-only: ``PUT`` stores it, no route returns it, the overview shows a fingerprint.
+* the forge token is write-only: ``PUT`` stores it, no route returns it, the overview shows a fingerprint;
+* entry I2: start the sandboxed analysis, set the fix file and text, check the proof in a published release (or
+  record "no fix needed", people only). A final reply is refused (409) until the case has a proof, a close until the
+  final reply was posted. The Chief drafts through its own route in ``chief_api`` and never posts.
 """
 import time
 from functools import wraps
@@ -17,7 +20,7 @@ from functools import wraps
 from flask import jsonify, request
 
 import store as app_store
-from firm import issue_watch as iw, secret_mask
+from firm import issue_flow, issue_watch as iw, secret_mask
 
 
 def _gate(fn):
@@ -65,6 +68,16 @@ def watch():
     return _watch
 
 
+_flow = None
+
+
+def flow():
+    global _flow
+    if _flow is None:
+        _flow = issue_flow.IssueFlow(watch())
+    return _flow
+
+
 def install(app, admin_required, reader, current_user):
     def admin_session(fn):
         @wraps(fn)
@@ -105,7 +118,8 @@ def install(app, admin_required, reader, current_user):
             rep = iw.get_reporter(case["reporter_forge"], case["reporter_id"]) if case["reporter_id"] else None
             return jsonify(case=case, reporter=rep, tasks=iw.case_tasks(cid), drafts=iw.list_drafts(cid),
                            ledger=iw.ledger(repo=case["repo_id"], number=case["number"]),
-                           may_act_alone={s: iw.may_act_alone(case, s) for s in iw.POLICY_STAGES})
+                           may_act_alone={s: iw.may_act_alone(case, s) for s in iw.POLICY_STAGES},
+                           **issue_flow.case_extra(cid))
         return _call(go)
 
     @app.get("/api/firm/issues/reporters")
@@ -190,8 +204,54 @@ def install(app, admin_required, reader, current_user):
     @_gate
     @admin_session
     def firm_issue_case_task(cid):
+        """``{"title", "text"}`` from the person, or ``{"from_analysis": true}``: the analysis' proposal as the fenced
+        data block of a fixed instruction (the proposal is untrusted output). Always urgent in the queue."""
         d = _body()
-        return _call(lambda: jsonify(watch().file_task(cid, d.get("title"), d.get("text"), by())))
+
+        def go():
+            if d.get("from_analysis"):
+                a = issue_flow.latest_analysis(cid)
+                if not a or a["state"] != "done" or not a["task_text"]:
+                    raise iw.Conflict("there is no finished analysis with a task proposal")
+                case = iw.get_case(cid)
+                return jsonify(watch().file_task(cid, d.get("title") or a["task_title"] or None,
+                                                 issue_flow.automatic_task_text(case, a), by()))
+            return jsonify(watch().file_task(cid, d.get("title"), d.get("text"), by()))
+        return _call(go)
+
+    @app.post("/api/firm/issues/cases/<int:cid>/analyse")
+    @_gate
+    @admin_session
+    def firm_issue_case_analyse(cid):
+        """Start the sandboxed analysis of this case now (one at a time per case)."""
+        return _call(lambda: (jsonify(analysis=flow().start_analysis(cid, by())), 202))
+
+    @app.put("/api/firm/issues/cases/<int:cid>/fix")
+    @_gate
+    @admin_session
+    def firm_issue_case_fix(cid):
+        """``{"path": "src/x.py", "pattern": "a literal line"}``: what a release with the fix contains; empty = unset."""
+        d = _body()
+        return _call(lambda: jsonify(case=issue_flow.set_fix(cid, d.get("path"), d.get("pattern"), by())))
+
+    @app.post("/api/firm/issues/cases/<int:cid>/proof")
+    @_gate
+    @admin_session
+    def firm_issue_case_proof(cid):
+        """``{"version": "1.4.2"}`` or ``{"tag": "v1.4.2"}`` (+ optional ``path``/``pattern``): check the published
+        release. ``{"no_fix": true, "reason": "…"}``: a person states that no released change is needed. A passed
+        check prepares the final reply as a draft."""
+        d = _body()
+
+        def go():
+            if d.get("no_fix") is True:
+                p = issue_flow.record_no_fix(cid, d.get("reason"), by())
+            else:
+                p = issue_flow.check_proof(watch(), cid, by(), version=d.get("version"), tag=d.get("tag"),
+                                           path=d.get("path"), pattern=d.get("pattern"))
+            draft = flow().after_proof(cid) if p["ok"] else None
+            return jsonify(proof=p, draft=draft, case=iw.get_case(cid))
+        return _call(go)
 
     @app.post("/api/firm/issues/cases/<int:cid>/drafts")
     @_gate
@@ -208,7 +268,12 @@ def install(app, admin_required, reader, current_user):
         d = _body()
         if not isinstance(d.get("approve"), bool):
             return jsonify(error="approve must be true or false"), 400
-        return _call(lambda: jsonify(draft=watch().decide_draft(did, d["approve"], by())))
+        def go():
+            draft = watch().decide_draft(did, d["approve"], by())
+            if draft["state"] == "posted" and draft.get("kind") == "final":
+                flow().after_final(draft["case_id"])      # the close as the next draft (or at once, alone)
+            return jsonify(draft=draft)
+        return _call(go)
 
     @app.post("/api/firm/issues/repos/<rid>/poll")
     @_gate

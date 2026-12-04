@@ -19,8 +19,8 @@ export function issuesPage(sub: string[]): IssuesPage {
 
 export const STAGES: IssueStage[] = ['analysis', 'task', 'build', 'release', 'reply', 'close', 'done']
 /** Catalog key of a stage; an unknown stage (newer server) shows the first one, never a raw id. */
-// catalog groups (plain literals so the language checker sees which keys the helpers pick): issues.stage.<id>, issues.odd.<id>, issues.ledger.<id>
-const STAGE_KEYS = 'issues.stage', ODD_KEYS = 'issues.odd', LEDGER_KEYS = 'issues.ledger'
+// catalog groups (plain literals so the language checker sees which keys the helpers pick): issues.stage.<id>, issues.odd.<id>, issues.ledger.<id>, issues.class.<id>, issues.proof.step.<id>
+const STAGE_KEYS = 'issues.stage', ODD_KEYS = 'issues.odd', LEDGER_KEYS = 'issues.ledger', CLASS_KEYS = 'issues.class', STEP_KEYS = 'issues.proof.step'
 export const stageKey = (s: string): string => `${STAGE_KEYS}.${(STAGES as string[]).includes(s) ? s : 'analysis'}`
 
 /** The three answers the editor can write: an interim answer, the final answer, or closing (with an optional last word). */
@@ -83,3 +83,20 @@ export const MAX_DRAFT = 20000
 /** Remote name of a repo as typed; the id the server derives from it is the same rule (lower case, not a-z0-9_.- to a dash). */
 export const repoId = (remote: string): string => remote.toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120)
 export const validRemote = (s: string): boolean => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s.trim())
+
+/** Analysis classes (same list as CLASSES in the backend); an unknown one (newer server) is shown as "other". */
+export const ANALYSIS_CLASSES = ['bug', 'feature', 'question', 'docs', 'duplicate', 'invalid', 'support', 'other'] as const
+export const classKey = (c: string): string => `${CLASS_KEYS}.${(ANALYSIS_CLASSES as readonly string[]).includes(c) ? c : 'other'}`
+/** States of an analysis; unknown ones read as "preparing". */
+const ANALYSIS_STATE_KEYS = 'issues.analysis.state'
+export const ANALYSIS_STATES = ['preparing', 'queued', 'done', 'failed'] as const
+export const analysisStateKey = (s: string): string => `${ANALYSIS_STATE_KEYS}.${(ANALYSIS_STATES as readonly string[]).includes(s) ? s : 'preparing'}`
+export const analysisBusy = (s: string | undefined): boolean => s === 'preparing' || s === 'queued'
+/** The task proposal can be filed: analysis done with a task text, case open, no open task. */
+export const canFileProposal = (a: { state: string; task_text: string } | null | undefined, open: boolean, hasOpenTask: boolean): boolean =>
+  !!a && a.state === 'done' && !!a.task_text && open && !hasOpenTask
+/** Steps of a proof check (``key`` of each check in backend/firm/issue_flow.py); an unknown step (newer server) shows
+ * the server's English line instead. */
+export const PROOF_STEPS = ['release', 'published', 'tag', 'archive', 'file', 'text', 'no_fix'] as const
+export const proofStepKey = (k: string | undefined): string | null =>
+  k && (PROOF_STEPS as readonly string[]).includes(k) ? `${STEP_KEYS}.${k}` : null

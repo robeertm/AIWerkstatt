@@ -77,12 +77,19 @@ _issues = None
 
 def _issue_watch():
     """One round of the issue watch (docs/issue-watch.md): poll due repos (ETag), reconcile daily, deadlines,
-    close finished tasks. Tasks are filed by the web app, which owns the thread table writes."""
+    close finished tasks; then the flow of entry I2: start analyses the setting allows, fold finished ones in, look
+    for the proof in new releases, draft the final reply and the close. Like the Chief, the worker files the analysis
+    run and an automatic task through the engine; nothing reaches the forge without a click unless the reporter may
+    run alone."""
     global _issues
     if _issues is None:
-        from . import issue_watch
-        _issues = issue_watch.IssueWatch(issue_watch.http_forge_for, thread_status=issue_watch.thread_status)
-    return _issues.run_once()
+        from . import issue_flow, issue_watch
+        create, note = issue_watch.engine_task_creator()
+        watch = issue_watch.IssueWatch(issue_watch.http_forge_for, create_task=create, add_note=note,
+                                       thread_status=issue_watch.thread_status)
+        _issues = (watch, issue_flow.IssueFlow(watch))
+    watch, flow = _issues
+    return "%s; %s" % (watch.run_once(), flow.run_once())
 
 
 def _deadlines():
@@ -118,7 +125,8 @@ def default_jobs():
             _deadlines),
         Job("issue-watch", "Issue watch",
             "Reads issues and comments of watched repos (ETag, rate limit), keeps the reporter ledger, watches answer "
-            "deadlines; posts nothing without a click", 60, "issues", lambda: _issue_watch()),
+            "deadlines, sandboxed analyses and the proof in new releases; posts nothing without a click unless the "
+            "reporter may run alone", 60, "issues", lambda: _issue_watch()),
         Job("firm-plans", "Project plans",
             "Reads finished plan entries and files every ready entry of an approved plan as a task", 60, "plans", _plans),
         Job("firm-notify", "Notifier",

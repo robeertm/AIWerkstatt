@@ -18,6 +18,9 @@ class GeminiAdapter(AgentAdapter):
         self.model = "gemini-2.5-pro"
 
     def build_argv(self, ctx: RunContext) -> list[str]:
+        if ctx.read_only:
+            # entry I2: this CLI has no proven read-only mode here; an issue analysis never runs on it
+            raise RuntimeError("this provider cannot run a read-only issue analysis")
         self.model = ctx.model or self.model
         # Headless, JSON stream, auto-approved edits (YOLO). Pinned at build time.
         return ["gemini", "--model", ctx.model or self.model,

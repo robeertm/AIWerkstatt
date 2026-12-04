@@ -20,6 +20,9 @@ class CodexAdapter(AgentAdapter):
         self.model = "gpt-5.1-codex"
 
     def build_argv(self, ctx: RunContext) -> list[str]:
+        if ctx.read_only:
+            # entry I2: this CLI has no proven read-only mode here; an issue analysis never runs on it
+            raise RuntimeError("this provider cannot run a read-only issue analysis")
         self.model = ctx.model or self.model
         # Headless, JSON-streamed, auto-approved edits. Flags are pinned against
         # the installed codex version at build time.

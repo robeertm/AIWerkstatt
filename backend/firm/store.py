@@ -172,6 +172,27 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS issue_policy (
          stage TEXT PRIMARY KEY, level TEXT NOT NULL CHECK (level IN ('draft','trusted_alone')),
          updated_by TEXT NOT NULL DEFAULT '', updated REAL NOT NULL)""",
+    # issue watch flow (issue_flow.py, docs/issue-watch.md, entry I2): one sandboxed analysis run per request (at most one
+    # queued or running per case), and the proof that a published release contains the fix (or a person's "no fix needed")
+    """CREATE TABLE IF NOT EXISTS issue_analyses (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL, thread_id INTEGER,
+         state TEXT NOT NULL DEFAULT 'preparing' CHECK (state IN ('preparing','queued','done','failed')),
+         ready INTEGER NOT NULL DEFAULT 0, commit_sha TEXT, snapshot INTEGER NOT NULL DEFAULT 0, auto INTEGER NOT NULL DEFAULT 0,
+         created_by TEXT NOT NULL DEFAULT '', created REAL NOT NULL, finished REAL,
+         classification TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', task_title TEXT NOT NULL DEFAULT '',
+         task_text TEXT NOT NULL DEFAULT '', reply TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '',
+         fix_path TEXT NOT NULL DEFAULT '', fix_pattern TEXT NOT NULL DEFAULT '', error TEXT)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS issue_analyses_one_open ON issue_analyses(case_id) "
+    "WHERE state IN ('preparing','queued')",
+    "CREATE INDEX IF NOT EXISTS issue_analyses_thread ON issue_analyses(thread_id)",
+    """CREATE TABLE IF NOT EXISTS issue_proofs (
+         id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL,
+         kind TEXT NOT NULL CHECK (kind IN ('release','no_fix')), version TEXT NOT NULL DEFAULT '',
+         tag TEXT NOT NULL DEFAULT '', commit_sha TEXT NOT NULL DEFAULT '', release_url TEXT NOT NULL DEFAULT '',
+         path TEXT NOT NULL DEFAULT '', pattern TEXT NOT NULL DEFAULT '', ok INTEGER NOT NULL DEFAULT 0,
+         checks TEXT NOT NULL DEFAULT '[]', reason TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL DEFAULT '',
+         created REAL NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS issue_proofs_case ON issue_proofs(case_id, id)",
     # small key/value store of the company core (notifier settings, cursors)
     "CREATE TABLE IF NOT EXISTS firm_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
     # notifier (notify.py): one row per message; state pending (waits for delivery), sent, failed, report (never delivered:
@@ -248,6 +269,18 @@ ADDED_COLUMNS = (
     ("provider_accounts", "runtime", "TEXT NOT NULL DEFAULT 'cli'"),
     ("provider_accounts", "api_form", "TEXT NOT NULL DEFAULT 'auto'"),
     ("provider_accounts", "endpoint", "TEXT NOT NULL DEFAULT ''"),
+    # issue watch flow (entry I2): the fix file and text the proof looks for, the accepted proof, when the final reply
+    # was posted, and the last release tag the automatic proof check looked at
+    ("issue_cases", "fix_path", "TEXT NOT NULL DEFAULT ''"),
+    ("issue_cases", "fix_pattern", "TEXT NOT NULL DEFAULT ''"),
+    ("issue_cases", "proof_id", "INTEGER"),
+    ("issue_cases", "final_at", "REAL"),
+    ("issue_cases", "proof_seen_tag", "TEXT NOT NULL DEFAULT ''"),
+    ("issue_cases", "proof_checked_at", "REAL"),
+    # kind interim | final | close (derived when the draft is made), the way it reached the forge (human | alone)
+    ("issue_drafts", "kind", "TEXT NOT NULL DEFAULT ''"),
+    ("issue_drafts", "way", "TEXT NOT NULL DEFAULT ''"),
+    ("issue_drafts", "proof_id", "INTEGER"),
 )
 
 

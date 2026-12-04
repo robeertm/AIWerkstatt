@@ -37,6 +37,8 @@ class RunContext:
     effort: str = ""
     resume_id: str = ""
     allowed_tools: str = ""
+    # entry I2 (issue analysis): the run may only read. Adapters that cannot guarantee it refuse to start.
+    read_only: bool = False
 
 
 class AgentAdapter:

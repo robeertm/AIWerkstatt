@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { IssueCase, IssueCaseDetail, IssueDraft, IssueLedgerRow, IssueList, IssueReporter } from '../types'
+import type { IssueAnalysis, IssueCase, IssueCaseDetail, IssueDraft, IssueProof, IssueLedgerRow, IssueList, IssueReporter } from '../types'
 import * as api from '../api'
 import { ErrMsg } from '../ui'
 import { t, fmtAgo, fmtDateTime } from '../i18n'
@@ -7,6 +7,7 @@ import { fmtSpan } from '../project/Live'
 import {
   ISSUES_TABS, issuesHash, caseHash, issuesPage, STAGES, stageKey, DRAFT_KINDS, draftStage, draftAction, kindOfDraft, canSave,
   deadlineLight, secondsLeft, reporterState, oddKey, ledgerKey, ledgerTotal, safeHttps, previewText, MAX_DRAFT, repoId, validRemote,
+  classKey, analysisStateKey, analysisBusy, canFileProposal, proofStepKey,
   type DraftKind, type IssuesTab, type Light,
 } from '../issues'
 
@@ -120,9 +121,9 @@ function CaseList() {
 
 // ---------------------------------------------------------------- one case
 
-function DraftRow({ d, footer, onDone, setErr }: { d: IssueDraft; footer: string; onDone: () => void; setErr: (e: string | null) => void }) {
+function DraftRow({ d, footer, alone, hasProof, onDone, setErr }: { d: IssueDraft; footer: string; alone?: string; hasProof: boolean; onDone: () => void; setErr: (e: string | null) => void }) {
   const [busy, setBusy] = useState(false)
-  const kind = kindOfDraft(d)
+  const kind: DraftKind = d.kind && (DRAFT_KINDS as string[]).includes(d.kind) ? d.kind : kindOfDraft(d)
   const open = d.state === 'pending' || d.state === 'failed'
   const run = (approve: boolean) => {
     setBusy(true); setErr(null)
@@ -131,13 +132,17 @@ function DraftRow({ d, footer, onDone, setErr }: { d: IssueDraft; footer: string
   return (
     <li className="card pad isdraft" data-draft={d.id} data-state={d.state} data-kind={kind}>
       <div className="between ishead">
-        <span className="chip nowrap">{t(`issues.kind.${kind}`)}</span>
+        <span className="ischips">
+          <span className="chip nowrap">{t(`issues.kind.${kind}`)}</span>
+          {d.state === 'posted' && d.way === 'alone' && <span className="chip nowrap muted">{t('issues.drafts.alone')}</span>}
+        </span>
         <span className={`chip nowrap isdstate is-${d.state}`}>{t(`issues.draftState.${d.state}`)}</span>
       </div>
-      {d.body && <pre className="ispreview">{previewText(d.body, footer)}</pre>}
+      {d.body && <pre className="ispreview">{previewText(d.body, d.way === 'alone' && alone ? `\n\n---\n${alone}` : footer)}</pre>}
       {!d.body && <p className="muted" style={{ margin: 0 }}>{t('issues.closeNoText')}</p>}
       {d.error && <p className="slotbar-err" role="alert">{d.error}</p>}
       <p className="muted isdmeta">{t('issues.draftBy', { name: d.created_by || t('issues.unknownName'), ago: fmtAgo(Date.now() / 1000 - d.created) })}</p>
+      {kind === 'final' && d.state === 'pending' && !hasProof && <p className="muted isnote" data-hint="waits-proof">{t('issues.drafts.waitsProof')}</p>}
       {open && (
         <div className="isactions">
           <button type="button" className="btn primary" disabled={busy} onClick={() => run(true)} data-action="approve">
@@ -207,6 +212,94 @@ function TaskForm({ c, onDone }: { c: IssueCase; onDone: () => void }) {
   )
 }
 
+function AnalysisPart({ det, onDone, setErr }: { det: IssueCaseDetail; onDone: () => void; setErr: (e: string | null) => void }) {
+  const [busy, setBusy] = useState(false)
+  const c = det.case
+  const a: IssueAnalysis | null = det.analysis || null
+  const open = c.forge_state === 'open'
+  const hasOpenTask = det.tasks.some((x) => x.state === 'open')
+  const run = (p: Promise<unknown>) => { setBusy(true); setErr(null); p.then(onDone).catch((e) => setErr(errText(e))).finally(() => setBusy(false)) }
+  const mode = det.analysis_mode
+  return (
+    <>
+      <p className="isnote" data-analysis-state={a?.state || 'none'}>{a ? t(analysisStateKey(a.state)) /* i18n-ok: key from issues.ts */ : t('issues.analysis.none')}</p>
+      {a?.state === 'failed' && a.error && <p className="slotbar-err" role="alert">{a.error}</p>}
+      {a?.state === 'done' && (
+        <div className="stack" data-section="analysis-result">
+          <div className="ischips"><span className="chip nowrap" data-class={a.classification}>{t(classKey(a.classification)) /* i18n-ok: key from issues.ts */}</span></div>
+          {a.summary && <p style={{ margin: 0 }}>{a.summary}</p>}
+          {a.question && <div className="isprev"><b className="isprevlabel">{t('issues.analysis.question')}</b><p style={{ margin: 0 }} data-testid="analysis-question">{a.question}</p></div>}
+          {a.task_title && <p style={{ margin: 0 }}><b>{t('issues.analysis.proposal')}:</b> {a.task_title}</p>}
+          {a.fix_path && <p className="muted isnote" style={{ margin: 0 }}>{t('issues.analysis.fix', { path: a.fix_path })}</p>}
+        </div>
+      )}
+      <div className="isactions">
+        {open && !analysisBusy(a?.state) && <button type="button" className="btn" disabled={busy} onClick={() => run(api.analyseIssueCase(c.id))} data-action="analyse">{a ? t('issues.analysis.again') : t('issues.analysis.run')}</button>}
+        {canFileProposal(a, open, hasOpenTask) && <button type="button" className="btn primary" disabled={busy} onClick={() => run(api.fileIssueTaskFromAnalysis(c.id))} data-action="task-from-analysis">{t('issues.analysis.fileTask')}</button>}
+      </div>
+      <p className="muted isnote">{t('issues.analysis.note')}</p>
+      {mode && <p className="muted isnote">{t('issues.analysis.modeNote', { mode: t(`issues.analysis.mode.${mode}`) })}</p>}
+    </>
+  )
+}
+
+/** One step of a proof check in the reader's language (the server's English line only for an unknown step). */
+function stepText(k: { key?: string; what: string }, p: IssueProof): string {
+  const key = proofStepKey(k.key)
+  return key ? t(key, { tag: p.tag, path: p.path }) /* i18n-ok: key from issues.ts */ : k.what
+}
+
+function ProofCard({ det, onDone }: { det: IssueCaseDetail; onDone: () => void }) {
+  const c = det.case
+  const [path, setPath] = useState(c.fix_path || '')
+  const [pattern, setPattern] = useState(c.fix_pattern || '')
+  const [version, setVersion] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const run = (p: Promise<unknown>) => { setBusy(true); setErr(null); p.then(() => onDone()).catch((e) => setErr(errText(e))).finally(() => setBusy(false)) }
+  const proof: IssueProof | null = det.proof || null
+  const newest = (det.proofs || [])[0]
+  const failed = !proof && newest && !newest.ok ? newest : null
+  const link = proof?.kind === 'release' ? safeHttps(proof.release_url) : null
+  const editable = c.forge_state === 'open' && !c.final_at
+  return (
+    <section className="card pad stack" aria-labelledby="is-proof-h" data-section="proof">
+      <h3 id="is-proof-h" className="issec">{t('issues.proof.heading')}</h3>
+      <p className="muted isnote">{t('issues.proof.note')}</p>
+      {proof && (
+        <div className="stack" data-proof={proof.kind}>
+          <p style={{ margin: 0 }}>{proof.kind === 'release' ? t('issues.proof.release', { tag: proof.tag }) : t('issues.proof.noFix', { reason: proof.reason })}</p>
+          {link && <p style={{ margin: 0 }}><a className="btn linkbtn" href={link} target="_blank" rel="noopener noreferrer">{t('issues.proof.openRelease')}</a></p>}
+        </div>
+      )}
+      {!proof && !failed && <p className="muted isnote">{t('issues.proof.none')}</p>}
+      {failed && (
+        <div className="stack" data-proof="failed">
+          <p className="isodd-head">⚠️ {t('issues.proof.failed')}</p>
+          {failed.checks.map((k, i) => <p key={i} className="isnote" style={{ margin: 0 }}><span className={`chip nowrap${k.ok ? '' : ' isodd'}`}>{k.ok ? t('issues.proof.ok') : t('issues.proof.bad')}</span> {stepText(k, failed)}{k.detail ? `: ${k.detail}` : ''}</p>)}
+          {failed.reason && <p className="muted isnote" style={{ margin: 0 }}>{failed.reason}</p>}
+        </div>
+      )}
+      {editable && (
+        <div className="stack" data-section="proof-forms">
+          <input className="input" value={path} maxLength={300} onChange={(e) => setPath(e.target.value)} aria-label={t('issues.proof.fixFile')} placeholder={t('issues.proof.fixFile')} autoCapitalize="none" spellCheck={false} />
+          <input className="input" value={pattern} maxLength={200} onChange={(e) => setPattern(e.target.value)} aria-label={t('issues.proof.fixText')} placeholder={t('issues.proof.fixText')} autoCapitalize="none" spellCheck={false} />
+          <div className="isactions"><button type="button" className="btn" disabled={busy || !path.trim() || !pattern.trim()} onClick={() => run(api.saveIssueFix(c.id, path.trim(), pattern.trim()))} data-action="save-fix">{t('issues.proof.saveFix')}</button></div>
+          <input className="input" value={version} maxLength={80} onChange={(e) => setVersion(e.target.value)} aria-label={t('issues.proof.version')} placeholder={t('issues.proof.version')} autoCapitalize="none" spellCheck={false} />
+          <div className="isactions"><button type="button" className="btn primary" disabled={busy || !version.trim()} onClick={() => run(api.checkIssueProof(c.id, { version: version.trim() }))} data-action="check-proof">{t('issues.proof.check')}</button></div>
+          <details className="stack">
+            <summary className="btn ghost">{t('issues.proof.noFixOpen')}</summary>
+            <textarea className="area" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} aria-label={t('issues.proof.reason')} placeholder={t('issues.proof.reason')} />
+            <div className="isactions"><button type="button" className="btn" disabled={busy || reason.trim().length < 10} onClick={() => run(api.checkIssueProof(c.id, { no_fix: true, reason: reason.trim() }))} data-action="no-fix">{t('issues.proof.noFixSave')}</button></div>
+          </details>
+        </div>
+      )}
+      {err && <div role="alert"><ErrMsg text={err} /></div>}
+    </section>
+  )
+}
+
 function CaseDetailView({ id }: { id: number }) {
   const [det, setDet] = useState<IssueCaseDetail | null>(null)
   const [footer, setFooter] = useState('')
@@ -263,7 +356,7 @@ function CaseDetailView({ id }: { id: number }) {
         {c.odd.length > 0
           ? <div><p className="isodd-head">⚠️ {t('issues.odd.title')}</p><div className="ischips">{c.odd.map((r) => <span key={r} className="chip nowrap isodd" data-odd={r}>{t(oddKey(r)) /* i18n-ok: key from issues.ts */}</span>)}</div></div>
           : <p className="muted isnote">{t('issues.odd.none')}</p>}
-        <p className="muted isnote">{t('issues.analysis.note')}</p>
+        <AnalysisPart det={det} onDone={load} setErr={setActErr} />
       </section>
 
       <section className="card pad stack" aria-labelledby="is-task-h" data-section="task">
@@ -279,10 +372,12 @@ function CaseDetailView({ id }: { id: number }) {
         {!openTask && c.forge_state === 'open' && <TaskForm c={c} onDone={load} />}
       </section>
 
+      <ProofCard det={det} onDone={load} />
+
       <section className="stack" aria-labelledby="is-drafts-h" data-section="drafts">
         <h3 id="is-drafts-h" className="issec">{t('issues.drafts.heading')}</h3>
         {det.drafts.length === 0 && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('issues.drafts.none')}</p></div>}
-        {det.drafts.length > 0 && <ul className="isdrafts">{det.drafts.map((d) => <DraftRow key={d.id} d={d} footer={footer} onDone={load} setErr={setActErr} />)}</ul>}
+        {det.drafts.length > 0 && <ul className="isdrafts">{det.drafts.map((d) => <DraftRow key={d.id} d={d} footer={footer} alone={det.footers?.alone} hasProof={!!det.proof} onDone={load} setErr={setActErr} />)}</ul>}
       </section>
 
       {c.forge_state === 'open' && <Editor det={det} footer={footer} onDone={load} />}

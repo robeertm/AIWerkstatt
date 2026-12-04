@@ -255,12 +255,13 @@ COORDINATOR = "coordinator"
 
 
 def create_thread(project, title, body, author, model=None, effort=None, origin=None,
-                  profile=None):
+                  profile=None, urgent=False):
     """``model``/``effort`` (optional) override project settings and Auto mode for this task.
     ``origin`` ("api:<service>", set by the caller from the token only) records which service
     token created the task. With any ``profile`` other than "coordinator" it is a restricted
     task: it starts in review state ``running`` and never deploys by itself. A coordinator
-    task carries the origin but runs like a task from a signed-in user (no review)."""
+    task carries the origin but runs like a task from a signed-in user (no review). ``urgent`` puts the new task
+    before normal orders in the queue (a task from the issue watch)."""
     req_m, req_e = _clean_override(project["provider"], model, effort)
     title, body = _wash_text(title, "chat"), _wash_text(body, "chat")   # also what the agent is handed
     restricted = bool(origin) and profile != COORDINATOR
@@ -278,7 +279,7 @@ def create_thread(project, title, body, author, model=None, effort=None, origin=
     # a system project (the Chief, id "_chief") brings its own first message; the web-app preamble is for builders
     preamble = "" if str(project["id"]).startswith("_") else PREAMBLE
     _drop_descriptor(task_id, project, thread_id, "new", preamble + body.strip(),
-                     req_model=req_m, req_effort=req_e)
+                     req_model=req_m, req_effort=req_e, urgent=urgent)
     return {"thread_id": thread_id}
 
 

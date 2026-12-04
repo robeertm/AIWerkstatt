@@ -79,9 +79,23 @@ def chief_turn(content):
                 c.get("pending_proposals") or 0, note))
 
 
+def analysis_turn(content):
+    """Demo issue analysis (AIW_ISSUE_ANALYSIS=1, entry I2): no model, nothing written. It counts the files of the
+    read-only snapshot and answers in the result format, so a fresh install can watch the whole flow."""
+    root = os.environ.get("WK_WT") or "."
+    files = sum(len(f) for _, _, f in os.walk(root))
+    result = {"classification": "other",
+              "summary": "Demo analysis without an AI provider: the snapshot holds %d files. Connect a provider for a "
+                         "real analysis." % files,
+              "task": None, "reply": "", "question": "Connect an AI provider to get a real analysis of this issue.",
+              "fix": None}
+    return "```json\n%s\n```" % json.dumps(result)
+
+
 def main():
     emit({"type": "system", "subtype": "init", "session_id": SESSION})
     chief = os.environ.get("AIW_CHIEF") == "1"
+    analysis = os.environ.get("AIW_ISSUE_ANALYSIS") == "1"
     rev = 0
     for line in sys.stdin:
         line = line.strip()
@@ -98,6 +112,10 @@ def main():
         if str(content).strip() == "/compact":
             emit({"type": "result", "subtype": "success", "result": "Context compacted.",
                   "usage": {"output_tokens": 1}, "total_cost_usd": 0.0})
+            continue
+        if analysis:
+            emit({"type": "result", "subtype": "success", "result": analysis_turn(content),
+                  "usage": {"output_tokens": 20}, "total_cost_usd": 0.0, "modelUsage": {"demo": {"contextWindow": 200000}}})
             continue
         if chief:
             emit({"type": "result", "subtype": "success", "result": chief_turn(content),

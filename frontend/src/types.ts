@@ -355,6 +355,7 @@ export type IssueCase = {
   own_issue: boolean; comments: number; opened_ts: number | null; answer_due: number | null; answer_window_h: number | null
   answered_at: number | null; overdue: boolean; reporter_forge: string | null; reporter_id: number | null; reporter_login: string
   reporter_trusted?: boolean; reporter_alone?: boolean
+  fix_path?: string; fix_pattern?: string; proof_id?: number | null; final_at?: number | null
 }
 export type IssueRepo = { id: string; remote: string; forge_url: string; forge: string; project: string; enabled: boolean; paused: boolean; has_token: boolean; poll_s: number | null; token_warning?: string | null }
 export type IssueOverview = { open: number; overdue: number; human_required: number; drafts_pending: number; tasks_open: number; repos: number }
@@ -366,6 +367,7 @@ export type IssueDraft = {
   id: number; case_id: number; stage: IssueStage; action: 'comment' | 'close'; body: string
   state: 'pending' | 'approved' | 'rejected' | 'posted' | 'failed'; created_by: string; created: number
   decided_by: string | null; decided: number | null; posted: number | null; error: string | null
+  kind?: 'interim' | 'final' | 'close'; way?: 'human' | 'alone' | ''
 }
 export type IssueTask = { id: number; thread_id: number | null; state: 'open' | 'closed'; created: number; notes: number }
 export type IssueReporter = { forge: string; user_id: number; login: string; trusted: boolean; alone: boolean; note: string; first_seen: number | null; last_seen: number | null; ledger?: Record<string, number> }
@@ -373,6 +375,18 @@ export type IssueLedgerRow = { id: number; forge: string; user_id: number; repo_
 export type IssueCaseDetail = {
   case: IssueCase; reporter: IssueReporter | null; tasks: IssueTask[]; drafts: IssueDraft[]; ledger: IssueLedgerRow[]
   may_act_alone: Record<string, boolean>
+  analysis?: IssueAnalysis | null; proofs?: IssueProof[]; proof?: IssueProof | null
+  analysis_mode?: 'trusted' | 'all' | 'manual'; footers?: { human: string; alone: string }
+}
+export type IssueAnalysis = {
+  id: number; state: 'preparing' | 'queued' | 'done' | 'failed'; classification: string; summary: string; task_title: string; task_text: string
+  reply: string; question: string; fix_path: string; fix_pattern: string; error: string | null; created: number; finished: number | null
+  snapshot: boolean; commit_sha: string
+}
+export type IssueProofCheck = { what: string; key?: string; ok: boolean; detail: string }
+export type IssueProof = {
+  id: number; kind: 'release' | 'no_fix'; tag: string; release_url: string; path: string; pattern: string; ok: boolean
+  checks: IssueProofCheck[]; reason: string; created: number
 }
 
 // ---- knowledge view (docs/knowledge-view.md); shapes of backend/firm/knowledge.py

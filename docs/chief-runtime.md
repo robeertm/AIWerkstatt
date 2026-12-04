@@ -162,6 +162,7 @@ by `AIW_TOKEN_FILE` and calls `AIW_API` (default `http://web:8095`). In any run 
 | `aiw request list [--open]` / `aiw request propose "<quote>" [--project P]` | read / propose to the request book |
 | `aiw handover --state "<t>" --open "<t>" --next "<t>"` | write today's handover into knowledge |
 | `aiw lesson "<name>" --rule R --why W --how H` | propose a lesson (always a proposal, an admin takes it over) |
+| `aiw issue list [--open]` / `aiw issue show <case>` / `aiw issue draft <case> <stage> "<text>" [--close]` | read issue cases and write a reply draft (only with the issue watch on; a draft always waits for an admin's click, the Chief never posts; a final reply still needs a proof, see [issue-watch.md](issue-watch.md#flow-i2)). Not yet a tool of the native loop below. |
 
 Exit codes: **0** done, **2** wrong use (also: no token file), **3** refused or failed (the message says why), **4** the API
 is unreachable. Output is JSON; the token is never printed.

@@ -165,6 +165,12 @@ class IssueForge:
     def close_issue(self, remote, number):
         raise NotImplementedError
 
+    def get_issue(self, remote, number):                      # -> issue item (entry I2: the text for the analysis)
+        raise NotImplementedError
+
+    def issue_comments(self, remote, number):                 # -> comment items of one issue (first page)
+        raise NotImplementedError
+
 
 
 
@@ -387,6 +393,14 @@ class HttpForge(Forge, IssueForge):
 
     def close_issue(self, remote, number):
         self._call("PATCH", "/repos/%s/issues/%d" % (self._r(remote), int(number)), {"state": "closed"})
+
+    def get_issue(self, remote, number):
+        return issue_item(self._call("GET", "/repos/%s/issues/%d" % (self._r(remote), int(number))))
+
+    def issue_comments(self, remote, number):
+        url = "%s/repos/%s/issues/%d/comments?per_page=%d" % (self.api, self._r(remote), int(number), PAGE_MAX)
+        page = self._get_page(url)
+        return [comment_item(x) for x in page["items"] if isinstance(x, dict)]
 
 
 def api_for(forge_url):

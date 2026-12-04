@@ -187,7 +187,8 @@ RULES.update(_firm("issues", reads=("firm_issues_get", "firm_issue_case_get", "f
                    writes=("firm_issue_repo_save", "firm_issue_repo_delete", "firm_issue_token_put",
                            "firm_issue_token_delete", "firm_issue_reporter_set", "firm_issue_policy_set",
                            "firm_issue_case_stage", "firm_issue_case_task", "firm_issue_draft_create",
-                           "firm_issue_draft_decide", "firm_issue_repo_poll"),
+                           "firm_issue_draft_decide", "firm_issue_repo_poll", "firm_issue_case_analyse",
+                           "firm_issue_case_fix", "firm_issue_case_proof"),
                    confirm={"firm_issue_token_put": "secrets", "firm_issue_token_delete": "secrets",
                             "firm_issue_reporter_set": "settings", "firm_issue_policy_set": "settings",
                             "firm_issue_repo_save": "settings", "firm_issue_repo_delete": "settings",
@@ -204,7 +205,8 @@ RULES.update(_firm("knowledge", writes=("firm_knowledge_save", "firm_knowledge_d
 # routes (status, act, propose, ask, book, knowledge) belong to the chief token; the routes refuse signed-in people.
 RULES.update(_firm("chief", reads=("chief_get", "chief_status", "chief_knowledge_search", "chief_knowledge_show"),
                    writes=("chief_mode_set", "chief_proposal_decide", "chief_question_answer", "chief_message",
-                           "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover"),
+                           "chief_act", "chief_propose", "chief_ask", "chief_book_propose", "chief_handover",
+                           "chief_issue_draft"),
                    confirm={"chief_mode_set": "chief.mode"}))
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")

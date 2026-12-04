@@ -15,6 +15,8 @@ taken from the command line or printed. ``AIW_API`` is the address of the web ap
     aiw request list [--open] | propose "<quote>" [--project P]
     aiw handover --state "<text>" --open "<text>" --next "<text>"
     aiw lesson "<name>" --rule R --why W --how H    (always a proposal; an admin takes it over)
+    aiw issue list [--open] | show <case> | draft <case> <stage> "<text>" [--close]
+                                                     (a draft only: a person approves every post on the forge)
 
 Exit codes: 0 done, 2 wrong use, 3 refused or failed (the message says why), 4 the API is unreachable.
 """
@@ -246,9 +248,34 @@ def cmd_request(args):
         raise Fail("usage: aiw request list [--open] | propose ...", 2)
 
 
+def cmd_issue(args):
+    if args[:1] == ["list"]:
+        _, got = opts(args[1:], (), ("open",))
+        _, d = call("GET", "/api/firm/issues", query={"open": "1" if got.get("open") else None, "limit": 50})
+        out([{"case": c.get("id"), "key": c.get("key"), "title": c.get("title"), "stage": c.get("stage"),
+              "odd": c.get("odd"), "overdue": c.get("overdue")} for c in d.get("cases", [])])
+    elif len(args) == 2 and args[0] == "show":
+        _, d = call("GET", "/api/firm/issues/cases/%d" % _int(args[1], "case"))
+        a = d.get("analysis") or {}
+        out({"case": d.get("case"), "analysis": {k: a.get(k) for k in ("state", "classification", "summary",
+                                                                        "question", "reply", "task_title")},
+             "proof": d.get("proof"), "drafts": [{k: x.get(k) for k in ("id", "kind", "state", "stage")}
+                                                 for x in d.get("drafts", [])]})
+    elif args[:1] == ["draft"]:
+        pos, got = opts(args[1:], (), ("close",))
+        if len(pos) != 3:
+            raise Fail('usage: aiw issue draft <case> <stage> "<text>" [--close]', 2)
+        _, d = call("POST", "/api/firm/chief/issues/%d/draft" % _int(pos[0], "case"),
+                    {"stage": pos[1], "body": pos[2], "action": "close" if got.get("close") else "comment"})
+        out({"draft": d.get("draft"), "note": d.get("note")})
+    else:
+        raise Fail("usage: aiw issue list [--open] | show <case> | draft <case> <stage> \"<text>\" [--close]", 2)
+
+
 COMMANDS = {"status": cmd_status, "task": cmd_task, "followup": cmd_followup, "priority": cmd_priority,
             "ask": cmd_ask, "propose": cmd_propose, "knowledge": cmd_knowledge, "decision": cmd_decision,
-            "request": cmd_request, "handover": cmd_handover, "lesson": cmd_lesson}
+            "request": cmd_request, "handover": cmd_handover, "lesson": cmd_lesson,
+            "issue": cmd_issue}
 
 
 def main(argv=None):

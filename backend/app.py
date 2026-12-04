@@ -2261,7 +2261,7 @@ API_ENDPOINTS["chief"] = API_ENDPOINTS["chief"] | set(chief_api.install(
     app, admin_required, current_user, chief_api.make_executor(engine, db, queue_priority, lambda: orch),
     alive_fn=lambda: ORCH._alive(firm_chief.PROJECT) is not None))
 API_ENDPOINTS["chief"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
-                           "firm_proposals_list"}
+                           "firm_proposals_list", "firm_issues_get", "firm_issue_case_get"}
 API_WRITES["chief"] = API_WRITES["chief"] | set(chief_api.CHIEF_TOKEN_WRITES)
 
 
