@@ -392,6 +392,12 @@ class Register(FreshStore):
 
 # ---------------------------------------------------------------- worker
 
+def _kinds_without_report():
+    """Event kinds as the worker tests care about them: the night report (default 05:30 UTC) is built by the same tick
+    once its time of day has passed, so ``night_report.ready`` shows up only at some hours and is not part of these tests."""
+    return [e["kind"] for e in events.since(0) if e["kind"] != "night_report.ready"]
+
+
 class Worker(FreshStore):
     def test_off_only_heartbeat(self):
         with mock.patch.dict(os.environ, {"AIWERKSTATT_FIRM": "off"}):
@@ -423,7 +429,7 @@ class Worker(FreshStore):
         self.assertEqual(names["firm-events-retention"]["switch"], "events")
         # the Chief job creates its editable rules document once (knowledge.save); everything else is the start
         self.assertEqual([r["action"] for r in audit.recent() if r["action"] != "knowledge.save"], ["worker.start"])
-        self.assertEqual([e["kind"] for e in events.since(0)], ["firm.worker.started"])
+        self.assertEqual(_kinds_without_report(), ["firm.worker.started"])
         # next tick: the hourly job is not due yet, the heartbeat job is
         self.assertEqual(w.tick(t + 31), {"firm-worker": "ok", "firm-notify": "ok", "firm-knowledge": "ok",
                                           "chief": "ok"})   # the 15-minute job is not due either
@@ -432,7 +438,7 @@ class Worker(FreshStore):
     def test_retention_job_prunes(self):
         events.emit("old.event", now=time.time() - 40 * 86400)
         worker.Worker().tick()
-        self.assertEqual([e["kind"] for e in events.since(0)], ["firm.worker.started"])
+        self.assertEqual(_kinds_without_report(), ["firm.worker.started"])
 
     def test_kill_switch_and_area_switch(self):
         register.set_off("firm-events-retention", True)
