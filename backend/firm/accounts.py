@@ -34,6 +34,13 @@ KINDS = ("subscription", "api_key", "local")
 WINDOWS = ("day", "week", "month")
 SOURCES = ("auto", "file", "planlimit", "none")
 SECRET_REFS = ("legacy", "own")
+# How a Chief run on this account works (plan entry C2, docs/chief-runtime.md "Without an agent CLI"): the provider's
+# agent CLI (default) or the native tool loop over the provider's HTTP API. Builders always use the agent CLI.
+RUNTIMES = ("cli", "api")
+API_FORMS = ("auto", "messages", "chat", "responses", "gemini")
+API_FORM_OF_PROVIDER = {"claude": "messages", "codex": "chat", "gemini": "gemini"}
+ENDPOINT_MAX = 300
+_ENDPOINT = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~%!$&'()*+,;=:@/\-]*)?$")
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 _PROVIDER = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -80,7 +87,27 @@ def _row(r):
     return {"id": r["id"], "provider": r["provider"], "name": r["name"], "kind": r["kind"],
             "budget_tokens": r["budget_tokens"], "window": r["window"], "source": r["source"],
             "max_concurrent": r["max_concurrent"], "secret_ref": r["secret_ref"],
-            "enabled": bool(r["enabled"]), "created": r["created"], "updated": r["updated"]}
+            "enabled": bool(r["enabled"]), "created": r["created"], "updated": r["updated"],
+            "runtime": _col(r, "runtime", "cli"), "api_form": _col(r, "api_form", "auto"),
+            "endpoint": _col(r, "endpoint", "")}
+
+
+def _col(r, name, default):
+    try:
+        v = r[name]
+    except (IndexError, KeyError):
+        return default
+    return default if v is None else v
+
+
+def endpoint_ok(url):
+    """An API endpoint an admin may set: http(s), no user name or password, no query or fragment, short."""
+    if not isinstance(url, str) or len(url) > ENDPOINT_MAX:
+        return False
+    if not url:
+        return True
+    head = url.split("://", 1)[-1].split("/", 1)[0]
+    return bool(_ENDPOINT.match(url)) and "@" not in head and "?" not in url and "#" not in url
 
 
 def get(account_id):
@@ -130,6 +157,29 @@ def _clean(d, base):
         if d["secret_ref"] not in SECRET_REFS:
             raise AccountError("secret_ref must be one of: %s" % ", ".join(SECRET_REFS))
         out["secret_ref"] = d["secret_ref"]
+    if "runtime" in d:
+        if d["runtime"] not in RUNTIMES:
+            raise AccountError("runtime must be one of: %s" % ", ".join(RUNTIMES))
+        out["runtime"] = d["runtime"]
+    if "api_form" in d:
+        if d["api_form"] not in API_FORMS:
+            raise AccountError("api_form must be one of: %s" % ", ".join(API_FORMS))
+        out["api_form"] = d["api_form"]
+    if "endpoint" in d:
+        ep = d["endpoint"].strip().rstrip("/") if isinstance(d["endpoint"], str) else d["endpoint"]
+        if not endpoint_ok(ep):
+            raise AccountError("endpoint must be an http(s) address without user name, password, query or fragment "
+                               "(at most %d characters), or empty" % ENDPOINT_MAX)
+        out["endpoint"] = ep
+    out.setdefault("runtime", "cli")
+    out.setdefault("api_form", "auto")
+    out.setdefault("endpoint", "")
+    if out["runtime"] == "api":
+        if out["kind"] == "subscription":
+            raise AccountError("the API tool loop needs an API key or a local endpoint; a plan sign-in works only "
+                               "with the agent CLI (runtime cli)")
+        if out["api_form"] == "auto" and out.get("provider") not in API_FORM_OF_PROVIDER:
+            raise AccountError("choose an api_form (messages, chat, responses or gemini) for this provider")
     # a budget only makes sense for a key billed per token; a plan reports its own percent, a local model has none
     if out["kind"] != "api_key":
         out["budget_tokens"] = None
@@ -153,14 +203,16 @@ def create(provider, name, kind, actor="system", account_id=None, **fields):
     elif get(account_id):
         raise AccountError("an account with this id exists already")
     base = {"name": "", "kind": "api_key", "window": "month", "source": "auto", "budget_tokens": None,
-            "max_concurrent": None, "secret_ref": "own", "enabled": 1}
+            "max_concurrent": None, "secret_ref": "own", "enabled": 1, "provider": provider,
+            "runtime": "cli", "api_form": "auto", "endpoint": ""}
     v = _clean(dict(fields, name=name, kind=kind), base)
     now = store.iso()
     with store.tx() as c:
         c.execute("INSERT INTO provider_accounts(id,provider,name,kind,budget_tokens,window,source,max_concurrent,"
-                  "secret_ref,enabled,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "secret_ref,enabled,created,updated,runtime,api_form,endpoint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (account_id, provider, v["name"], v["kind"], v["budget_tokens"], v["window"], v["source"],
-                   v["max_concurrent"], v["secret_ref"], v["enabled"], now, now))
+                   v["max_concurrent"], v["secret_ref"], v["enabled"], now, now, v["runtime"], v["api_form"],
+                   v["endpoint"]))
     _audit(actor, "account.create", account_id, "%s %s" % (provider, v["kind"]))
     return get(account_id)
 
@@ -170,13 +222,15 @@ def update(account_id, changes, actor="system"):
     if not cur:
         raise AccountError("unknown account")
     allowed = {k: v for k, v in changes.items()
-               if k in ("name", "kind", "budget_tokens", "window", "source", "max_concurrent", "enabled", "secret_ref")}
+               if k in ("name", "kind", "budget_tokens", "window", "source", "max_concurrent", "enabled", "secret_ref",
+                        "runtime", "api_form", "endpoint")}
     v = _clean(allowed, cur)
     with store.tx() as c:
         c.execute("UPDATE provider_accounts SET name=?,kind=?,budget_tokens=?,window=?,source=?,max_concurrent=?,"
-                  "secret_ref=?,enabled=?,updated=? WHERE id=?",
+                  "secret_ref=?,enabled=?,runtime=?,api_form=?,endpoint=?,updated=? WHERE id=?",
                   (v["name"], v["kind"], v["budget_tokens"], v["window"], v["source"], v["max_concurrent"],
-                   v["secret_ref"], 1 if v["enabled"] else 0, store.iso(), account_id))
+                   v["secret_ref"], 1 if v["enabled"] else 0, v["runtime"], v["api_form"], v["endpoint"],
+                   store.iso(), account_id))
     _audit(actor, "account.update", account_id, ",".join(sorted(allowed)))
     return get(account_id)
 

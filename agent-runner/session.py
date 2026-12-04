@@ -160,7 +160,10 @@ KNOWLEDGE_DIR = os.environ.get("AIW_KNOWLEDGE_DIR") or os.environ.get("WK_VAULT"
 os.environ["AIW_KNOWLEDGE_DIR"] = KNOWLEDGE_DIR
 
 _seq = 0
-adapter = get_adapter(PROVIDER)
+# Chief without an agent CLI (plan entry C2): WK_RUNTIME=api_tools runs the native tool loop over the provider's HTTP API
+# instead of the provider CLI. The provider stays the same (usage file, account, limits); only the run adapter changes.
+RUNTIME = os.environ.get("WK_RUNTIME", "").strip()
+adapter = get_adapter("api_tools") if RUNTIME == "api_tools" else get_adapter(PROVIDER)
 MODEL = MODEL or (adapter.model if adapter else "")
 CTX_WINDOW = adapter.default_context_window(MODEL) if adapter else 200_000
 
@@ -408,8 +411,8 @@ def main():
         emit(FIRST_TASK, "failed", "Unknown provider '%s'." % PROVIDER)
         print(json.dumps({"ok": False, "error": "unknown provider", "requeue": [FIRST_TASK]}))
         return
-    log("start (provider=%s model=%s effort=%s resume=%s)"
-        % (PROVIDER, MODEL, EFFORT or "default", RESUME_SID or "no"))
+    log("start (provider=%s model=%s effort=%s resume=%s%s)"
+        % (PROVIDER, MODEL, EFFORT or "default", RESUME_SID or "no", " runtime=api_tools" if RUNTIME == "api_tools" else ""))
     carried = plan_take_over(RESUME_SID)
     if carried is not None and hasattr(adapter, "seed_plan"):
         adapter.seed_plan(carried)

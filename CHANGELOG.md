@@ -23,6 +23,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   until an admin approves, credentials are refused. New route `POST /api/firm/chief/handover` for the Chief token only
   (the positive list grows by exactly this one write). The demo provider writes a plain handover so a fresh install can
   watch the whole day. See `docs/chief-events.md`. Tests: `backend/tests/test_chief_events.py`.
+- **Chief without an agent CLI (company, behind `AIWERKSTATT_FIRM`).** A Chief account can switch to `runtime: "api"`: the
+  Chief then runs on a native tool loop in the runner (`agent-runner/providers/api_tools.py`) that talks to the provider's
+  HTTP API directly - the messages API, OpenAI-compatible chat completions or responses (also local model servers on your
+  own endpoint) or Gemini. Its only tools are the Chief API with the chief token (no shell, no file access; an unknown tool
+  runs nothing). Answers stream into the live view in the same shapes as a CLI run, every turn reports tokens to the
+  account, transient errors (broken stream, 5xx, overload, short 429) are retried in the run and then handed to the
+  existing API-error rule, a real usage limit pauses like before, the conversation is compacted on demand and resumed
+  from a stored transcript on the next wake. New account fields `runtime`, `api_form`, `endpoint` (existing accounts stay
+  on the agent CLI); builders keep their agent CLIs. Docs: `docs/chief-runtime.md` ("Without an agent CLI"),
+  `docs/providers.md` ("Own endpoint"), `docs/provider-accounts.md`. Tests: `backend/tests/test_api_tools_adapter.py`.
 
 ## 0.65.0 — 2026-12-04
 

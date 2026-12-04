@@ -19,6 +19,20 @@ of the provider page (what the app has always used), `own` = a secret kept for t
 secret store, never returned by any route, never written to the audit chain). Fields that do not apply to a kind are dropped on
 save (a plan has no token budget, a local model no source).
 
+## How a Chief run uses the account
+
+Three more fields decide how a run of the Chief works on this account (builders always use the agent CLI):
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `runtime` | `cli` (default), `api` | `cli` = the provider's agent CLI, as before; `api` = the native tool loop over the provider's HTTP API ([chief-runtime.md](chief-runtime.md#without-an-agent-cli)) |
+| `api_form` | `auto` (default), `messages`, `chat`, `responses`, `gemini` | the API shape; `auto` = the provider's own (claude: messages, codex: chat, gemini: gemini) |
+| `endpoint` | empty (default) or an `http(s)` address | your own endpoint, for example a local model server; no user name, password, query or fragment; at most 300 characters |
+
+`runtime=api` is refused for a `subscription` account (a plan sign-in works only with the agent CLI) and for a provider without
+a natural form unless `api_form` is set. The key of a `local` account is never sent to its endpoint. Existing accounts keep
+`cli` after the update.
+
 ## Migration (no change of behaviour)
 
 On the first `GET /api/firm/accounts` every connected provider becomes one account with `secret_ref=legacy` and no budget:
@@ -54,8 +68,8 @@ back to the provider-wide credential (the run never fails because of a missing o
 | Route | Purpose |
 | --- | --- |
 | `GET /api/firm/accounts` | accounts with usage of the current window, percent, state, cost (if priced), `has_secret` (yes/no), price table, project choices; migrates and counts new runs first |
-| `POST /api/firm/accounts` | create `{provider, name, kind, window?, source?, budget_tokens?, max_concurrent?}` |
-| `PATCH /api/firm/accounts/<id>` | change name, kind, budget, window, source, max_concurrent, enabled |
+| `POST /api/firm/accounts` | create `{provider, name, kind, window?, source?, budget_tokens?, max_concurrent?, runtime?, api_form?, endpoint?}` |
+| `PATCH /api/firm/accounts/<id>` | change name, kind, budget, window, source, max_concurrent, enabled, runtime, api_form, endpoint |
 | `DELETE /api/firm/accounts/<id>` | remove (its ledger rows stay) |
 | `PUT` / `DELETE /api/firm/accounts/<id>/secret` | store or remove the account's own credential (`{mode, value}`, same format check as the provider page) |
 | `PUT /api/firm/projects/<id>/account` | choose the account of a project |

@@ -102,7 +102,7 @@ The file `<data>/firm/OFF-chief` (or `python -m firm.register off chief`):
 | token | A fresh token named `chief-runtime`, profile `chief`, created by the orchestrator **on every Chief run** (the old one is replaced). |
 | delivery | Written as the file `/home/runner/.aiw/token` (directory 0700, file 0600, owned by the runner user) into the container with a Docker archive upload **before it starts**. Never in argv, never in the environment, never on a shared volume. |
 | network | The run joins the network `aiwerkstatt-chief`, which reaches the web app but **not the Docker proxy**. Without that network (source checkout) the run falls back to the default bridge and cannot call the API. |
-| tools of the run | `Bash(aiw:*)`, `Bash(aiw *)`, `Read`, `Grep`, `Glob`, `TodoWrite`, `TaskCreate`, `TaskUpdate`: the `aiw` command and reading, nothing that edits files. |
+| tools of the run (agent CLI) | `Bash(aiw:*)`, `Bash(aiw *)`, `Read`, `Grep`, `Glob`, `TodoWrite`, `TaskCreate`, `TaskUpdate`: the `aiw` command and reading, nothing that edits files. |
 | write limit | Hourly, shared with the other `chief` writes (`AIWERKSTATT_CHIEF_RATE`, default 30). |
 
 ### Positive list of routes
@@ -166,6 +166,51 @@ by `AIW_TOKEN_FILE` and calls `AIW_API` (default `http://web:8095`). In any run 
 Exit codes: **0** done, **2** wrong use (also: no token file), **3** refused or failed (the message says why), **4** the API
 is unreachable. Output is JSON; the token is never printed.
 
+## Without an agent CLI
+
+Plan entry C2 (blueprint decision AD-5). The Chief can run without any agent CLI: a **native tool loop** in the runner talks
+to the provider's HTTP API directly and gives the model the Chief API as its only tools. Builders keep their agent CLIs.
+
+**How to switch it on.** The Chief uses the account of its project (`PUT /api/firm/projects/_chief/account`, else the
+first account of its provider). Set that account to `runtime: "api"` (`PATCH /api/firm/accounts/<id>`, admins), optionally
+with `api_form` and `endpoint` (see [provider-accounts.md](provider-accounts.md#how-a-chief-run-uses-the-account)). The next
+wake runs on the loop. Back to `runtime: "cli"` and the next wake uses the CLI again; nothing else changes.
+
+| API form | Request | Key header | Default endpoint |
+| --- | --- | --- | --- |
+| `messages` | `POST <endpoint>/messages` with tool use | `x-api-key` (`ANTHROPIC_API_KEY`) | the provider's public API |
+| `chat` | `POST <endpoint>/chat/completions` with function calling (OpenAI-compatible, also local servers) | `Authorization: Bearer` (`OPENAI_API_KEY`) | the provider's public API |
+| `responses` | `POST <endpoint>/responses` with function calling, `store: false` | `Authorization: Bearer` (`OPENAI_API_KEY`) | the provider's public API |
+| `gemini` | `POST <endpoint>/models/<model>:streamGenerateContent?alt=sse` | `x-goog-api-key` (`GEMINI_API_KEY`) | the provider's public API |
+
+The key comes from the account's credential (or the provider-wide one), arrives in the run's environment from the 0600
+secret file like for every run and is sent only in the header above: never in a URL, an argument, the transcript or a log.
+A provider error text is cut to one short line and any key value in it is replaced by `[redacted]`. A plan sign-in token is
+not an API key: `runtime: "api"` is refused for subscription accounts.
+
+**What the loop does.**
+
+| Topic | Behaviour |
+| --- | --- |
+| tools | The Chief API only: `company_status`, `project_detail`, `task_detail`, `events_feed`, `plans_list`, `plan_detail`, `file_task`, `follow_up`, `change_priority`, `propose`, `ask_person`, `knowledge_search`, `knowledge_read`, `decisions_list`, `decision_propose`, `requests_list`, `request_propose`, `write_handover`, `propose_lesson`, plus `update_todo_list` for the live plan line. Each one calls the same route as the matching `aiw` command with the same chief token file, so the positive list, the modes, the daily budget and the NEVER list apply unchanged. |
+| no shell | There is no shell, no file access and no code execution. An unknown tool name (`bash`, `read_file`, ...) or arguments that are not JSON come back to the model as an error result and nothing runs. Knowledge is reachable only through the API. |
+| live view | Answers are streamed from the API; each finished text block appears in the live view, every tool call and its result as their own lines, in the same shapes the CLI produces. |
+| usage | Every turn reports input tokens (fresh plus cache writes, cache reads are not counted) and output tokens; the session's usage file names the account, so the account's budget and the quota controller see the Chief's spend. No cost is computed (no built-in prices). |
+| transient errors | A broken stream, a network error, HTTP 5xx, 408, 409 or 529 is retried inside the run (`AIW_API_TOOLS_RETRY`, default 2, 5 and 15 seconds). A half-streamed tool call never runs. When the retries are used up, the turn ends as an API error and the session driver's existing rule takes over (wait 120, 300, 900 seconds, then continue in the same session). |
+| throttle vs. usage limit | HTTP 429 with a `Retry-After` of at most 60 seconds (`AIW_API_TOOLS_SHORT_WAIT`) is a throttle: the loop waits and asks again. A 429 without a short wait, or one that names a quota, billing or exhausted resource, is a real usage limit: the run pauses like a CLI run on a limit (resume time from `Retry-After` when given). |
+| other errors | 401 and 403 are API errors (retried later by the driver). Any other refusal (400, 404, ...) ends the turn plainly; the refused message is not carried into the next wake. A "context too long" refusal compacts once and asks again. |
+| compaction | `/compact` and the driver's automatic compaction (80 % of the window) ask the model for a short summary that replaces the conversation; inside a long turn the loop compacts by itself at 85 % (`AIW_API_TOOLS_COMPACT_PCT`). If the summary fails, only the newest exchange is kept. |
+| resume | The conversation is stored after every step as `aiw-api/<session id>.json` (0600) in the thread's persistent agent home, so the next wake resumes it and the nightly compaction starts fresh, exactly like the CLI's session. A lost transcript starts a fresh session. |
+| one turn | At most `AIW_API_TOOLS_MAX_STEPS` (default 30) model requests per turn; then the turn ends with a note and the state is kept. |
+
+**Local models.** Use `api_form: "chat"` and an endpoint such as `http://host.docker.internal:11434/v1`; a Chief run on the
+loop can reach the operator's machine under `host.docker.internal` (also on Linux). Make the account `kind: "local"` and its
+key is never sent. A small model needs a small window: `AIWERKSTATT_CHIEF_API_CONTEXT` (tokens) and
+`AIWERKSTATT_CHIEF_API_MAX_STEPS` in `.env` reach the loop.
+
+Effort settings are not sent on the loop (the forms differ too much); the model is the project's model, else a default per
+form.
+
 ## The rules document
 
 `notes/chief-rules.md` in the knowledge store. It is **created with safe defaults once** (before the first wake) and **never
@@ -198,6 +243,8 @@ knowledge store, the built-in defaults are used. The defaults say, in short:
 | `AIWERKSTATT_CHIEF_NETWORK` | `aiwerkstatt-chief` | network a Chief run joins |
 | `AIWERKSTATT_CHIEF_API` | `http://web:8095` | address a Chief run calls |
 | `AIWERKSTATT_CHIEF_RATE` | `30` | hourly write limit of the chief token |
+| `AIWERKSTATT_CHIEF_API_CONTEXT` | empty (per form) | context window in tokens of a Chief run on the native tool loop |
+| `AIWERKSTATT_CHIEF_API_MAX_STEPS` | empty (30) | model requests per turn on the native tool loop |
 
 `docker-compose.yml` defines the network `chief` (name `aiwerkstatt-chief`) and attaches `web` to it; the Chief's runs
 join only this network.
@@ -240,6 +287,5 @@ open questions plus pending proposals (state `asleep`, `awake` or `off`).
 
 | Entry | What |
 | --- | --- |
-| C2 | native tool loop instead of the CLI run |
 | C3 | chat view with question and proposal cards |
 | C4 | done: more wake events, the daily handover, lesson proposals: [chief-events.md](chief-events.md) |

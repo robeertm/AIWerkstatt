@@ -2103,7 +2103,11 @@ def _account_hook(slug, provider):
                 env[spec.key_env] = key
             if oauth:
                 env["CLAUDE_CODE_OAUTH_TOKEN" if provider == "claude" else (spec.key_env or "OAUTH_TOKEN")] = oauth
-    return {"id": a["id"], "env": env}
+    out = {"id": a["id"], "env": env}
+    if a.get("runtime") == "api":   # Chief without an agent CLI (docs/chief-runtime.md); builders ignore it
+        out["runtime"] = {"api_form": a.get("api_form") or "auto", "endpoint": a.get("endpoint") or "",
+                          "send_key": a["kind"] != "local"}
+    return out
 
 
 def _acct_call(fn, *a, **k):
@@ -2131,7 +2135,8 @@ def firm_accounts_create():
     d = request.get_json(force=True, silent=True) or {}
     if not providers.get_spec(d.get("provider")):
         return jsonify(error="Unknown provider."), 400
-    fields = {k: d[k] for k in ("window", "source", "budget_tokens", "max_concurrent", "enabled") if k in d}
+    fields = {k: d[k] for k in ("window", "source", "budget_tokens", "max_concurrent", "enabled", "runtime", "api_form",
+                                "endpoint") if k in d}
     a, err = _acct_call(firm_accounts.create, d.get("provider"), d.get("name") or "", d.get("kind"),
                         current_user()["name"], **fields)
     if err:

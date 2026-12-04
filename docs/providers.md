@@ -111,6 +111,25 @@ setting.
 Not every provider exposes an effort control; when it doesn't, only the model
 choice applies.
 
+## Own endpoint (API tool loop for the Chief)
+
+The Chief of the company part can run without an agent CLI, directly on a provider's HTTP API (see
+[chief-runtime.md](chief-runtime.md#without-an-agent-cli)). That is also the way to use **your own endpoint**: a local model
+server or any service that speaks one of these shapes:
+
+| `api_form` | Speaks | Typical endpoint |
+| --- | --- | --- |
+| `messages` | the messages API with tool use | the provider's public API |
+| `chat` | OpenAI-compatible chat completions with function calling | the provider's public API, or a local server such as `http://host.docker.internal:11434/v1` |
+| `responses` | OpenAI-compatible responses API with function calling | the provider's public API |
+| `gemini` | Gemini `streamGenerateContent` with function declarations | the provider's public API |
+
+Set it on the Chief's account: `PATCH /api/firm/accounts/<id>` with `{"runtime": "api", "api_form": "chat", "endpoint":
+"http://host.docker.internal:11434/v1"}` (admins; the endpoint must be `http(s)` without user name, password, query or
+fragment). An account of kind `local` never sends a key to its endpoint; for a hosted endpoint store the key on the account
+(`PUT /api/firm/accounts/<id>/secret`). The model must support tool or function calling. Plan sign-ins work only with the
+agent CLI. Builders always run on the agent CLI of their provider.
+
 ## Adding your own provider
 
 Bringing another coding-agent CLI is a small, well-defined change — a `ProviderSpec`

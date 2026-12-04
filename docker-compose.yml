@@ -111,6 +111,9 @@ services:
       AIWERKSTATT_CHIEF_DAILY_ACTIONS: ${AIWERKSTATT_CHIEF_DAILY_ACTIONS:-20}
       AIWERKSTATT_CHIEF_NETWORK: aiwerkstatt-chief
       AIWERKSTATT_CHIEF_API: http://web:8095
+      # Chief on the native tool loop (account runtime "api", docs/chief-runtime.md): optional limits, empty = defaults
+      AIWERKSTATT_CHIEF_API_CONTEXT: ${AIWERKSTATT_CHIEF_API_CONTEXT:-}
+      AIWERKSTATT_CHIEF_API_MAX_STEPS: ${AIWERKSTATT_CHIEF_API_MAX_STEPS:-}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data

@@ -150,6 +150,24 @@ def chief_env():
             "AIW_TOKEN_FILE": CHIEF_TOKEN_FILE, "WK_ALLOWED": CHIEF_TOOLS}
 
 
+def api_runtime_env(rt):
+    """Runner environment of a Chief run on the native tool loop (plan entry C2, docs/chief-runtime.md "Without an agent
+    CLI"): which API form, which endpoint, and whether the key is sent (never to a local account's endpoint). The key
+    itself stays where it is (the account's credential environment); nothing here is a secret."""
+    env = {"WK_RUNTIME": "api_tools", "AIW_API_FORM": str(rt.get("api_form") or "auto")}
+    if rt.get("endpoint"):
+        env["AIW_API_BASE"] = str(rt["endpoint"])
+    if not rt.get("send_key", True):
+        env["AIW_API_SEND_KEY"] = "0"
+    # optional knobs of the operator (a small local model has a small context window)
+    for src, dst in (("AIWERKSTATT_CHIEF_API_CONTEXT", "AIW_API_CONTEXT_WINDOW"),
+                     ("AIWERKSTATT_CHIEF_API_MAX_STEPS", "AIW_API_TOOLS_MAX_STEPS")):
+        v = os.environ.get(src, "").strip()
+        if v.isdigit():
+            env[dst] = v
+    return env
+
+
 def chief_stopped():
     try:
         return chief_runtime.killed()
@@ -437,6 +455,9 @@ class Orchestrator:
             if acct.get("env") is not None:
                 creds = acct["env"]
         env.update(creds)
+        api_loop = slug == chief_runtime.PROJECT and bool(acct) and isinstance(acct.get("runtime"), dict)
+        if api_loop:
+            env.update(api_runtime_env(acct["runtime"]))   # Chief without an agent CLI: the native tool loop
         volumes = {
             VOL_WORKSPACES: {"bind": WORKSPACES_BIND, "mode": "rw"},
             VOL_EVENTS: {"bind": EVENTS_BIND, "mode": "rw"},
@@ -448,6 +469,9 @@ class Orchestrator:
         extra = {}
         if run_nano_cpus():
             extra["nano_cpus"] = run_nano_cpus()
+        if api_loop:
+            # a model server on the operator's own machine is reachable as host.docker.internal (also on Linux)
+            extra["extra_hosts"] = {"host.docker.internal": "host-gateway"}
         common = dict(environment=env, volumes=volumes, **extra,
                       user="%s:%s" % (APP_UID, APP_UID),
                       cap_drop=["ALL"], security_opt=["no-new-privileges"],

@@ -243,7 +243,12 @@ SCHEMA = (
 )
 
 # Columns added after the first release of a company table: (table, column, SQL type and default).
-ADDED_COLUMNS = ()
+ADDED_COLUMNS = (
+    # Chief without an agent CLI (accounts.py, docs/chief-runtime.md): how a Chief run on this account works
+    ("provider_accounts", "runtime", "TEXT NOT NULL DEFAULT 'cli'"),
+    ("provider_accounts", "api_form", "TEXT NOT NULL DEFAULT 'auto'"),
+    ("provider_accounts", "endpoint", "TEXT NOT NULL DEFAULT ''"),
+)
 
 
 def db_path():
