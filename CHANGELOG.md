@@ -24,6 +24,23 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   **Proof of the fix** card (fix file and text, check a release, failed steps in plain words, no change needed) and the
   kind of every reply. New routes `POST /api/firm/issues/cases/<id>/analyse`, `PUT …/fix`, `POST …/proof`,
   `POST /api/firm/chief/issues/<id>/draft`. See `docs/issue-watch.md`. Tests: `backend/tests/test_issue_watch_flow.py`.
+- **Chat with the Chief (`#/chat`, plan entry C3).** Every message a person writes has a state: sent, seen (the wake
+  batch that carried it was filed) and answered. Every message needs its own reply (`aiw reply <number>`; a reply
+  names one message), and a message without one is marked "Waiting for a reply" and counted, so none is left over. The
+  Chief's questions are cards with one button per option, its proposals are cards with Approve and Reject (a proposal
+  that starts agent work asks the admin for a fresh confirmation; the older decide route no longer approves those while
+  sign-in security is on). Chips show the state (thinking, quiet, asleep, off), the mode and the model with its effort
+  (admins change them, others read them), and an admin setting decides whether members may write (guests have no chat).
+  Text that looks like a key is held back ("Use the credential mask?" / "Send anyway", the washed text is what goes out).
+  Small attachments (up to 3 per message, 2 MB each; png, jpeg, gif, webp, txt, md, csv, json) are checked against their
+  type, text is washed. Unread count as a badge in the navigation, composer above the keyboard on the phone, English and
+  German. The company view's Chief card links to the chat. Part of the Chief area (`AIWERKSTATT_FIRM_CHIEF`), no new
+  switch; with the company part off nothing changes. See `docs/chief-chat.md`. Tests: `backend/tests/test_chat.py`,
+  `frontend/tests/chat.test.mjs`, walk-through `scripts/chat_rundgang.py`.
+
+### Changed
+- The Chief's rules and wake text now ask for one `aiw reply <number>` per human message (new commands `aiw reply` and
+  `aiw say`); the demo Chief answers each message that way.
 
 ## 0.66.0 — 2026-12-04
 
@@ -60,23 +77,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from a stored transcript on the next wake. New account fields `runtime`, `api_form`, `endpoint` (existing accounts stay
   on the agent CLI); builders keep their agent CLIs. Docs: `docs/chief-runtime.md` ("Without an agent CLI"),
   `docs/providers.md` ("Own endpoint"), `docs/provider-accounts.md`. Tests: `backend/tests/test_api_tools_adapter.py`.
-- **Chat with the Chief (`#/chat`, plan entry C3).** Every message a person writes has a state: sent, seen (the wake
-  batch that carried it was filed) and answered. Every message needs its own reply (`aiw reply <number>`; a reply
-  names one message), and a message without one is marked "Waiting for a reply" and counted, so none is left over. The
-  Chief's questions are cards with one button per option, its proposals are cards with Approve and Reject (a proposal
-  that starts agent work asks the admin for a fresh confirmation; the older decide route no longer approves those while
-  sign-in security is on). Chips show the state (thinking, quiet, asleep, off), the mode and the model with its effort
-  (admins change them, others read them), and an admin setting decides whether members may write (guests have no chat).
-  Text that looks like a key is held back ("Use the credential mask?" / "Send anyway", the washed text is what goes out).
-  Small attachments (up to 3 per message, 2 MB each; png, jpeg, gif, webp, txt, md, csv, json) are checked against their
-  type, text is washed. Unread count as a badge in the navigation, composer above the keyboard on the phone, English and
-  German. The company view's Chief card links to the chat. Part of the Chief area (`AIWERKSTATT_FIRM_CHIEF`), no new
-  switch; with the company part off nothing changes. See `docs/chief-chat.md`. Tests: `backend/tests/test_chat.py`,
-  `frontend/tests/chat.test.mjs`, walk-through `scripts/chat_rundgang.py`.
-
-### Changed
-- The Chief's rules and wake text now ask for one `aiw reply <number>` per human message (new commands `aiw reply` and
-  `aiw say`); the demo Chief answers each message that way.
 
 ## 0.65.0 — 2026-12-04
 
