@@ -5,7 +5,7 @@ Plan entry C3 of the company part (see [firm-blueprint.md](firm-blueprint.md), s
 is not `off` (there is no switch of its own). With the master switch off the app behaves exactly as before: every chat
 route answers 404, no table is touched, the navigation has no chat entry.
 
-The page is `#/chat`. The [company view](firm-view.md) shows an **Open chat** button on its Chief card. Phone first:
+The page is `#/chat`; it is also the home of the app (empty address) and shows under every message the tasks the Chief made of it, see [chief-central.md](chief-central.md). The [company view](firm-view.md) shows an **Open chat** button on its Chief card. Phone first:
 the entry field sits at the bottom above the bottom bar, and above the on-screen keyboard (the page watches the
 `visualViewport`).
 

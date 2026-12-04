@@ -10,12 +10,16 @@ never covers the last entry.
 Exit 1 on a failed assertion, raw text or open layout findings.
 Run (after `cd frontend && npm run build`):
   python3 scripts/chief_home_rundgang.py --out OUT [--breiten 375,390,1512] [--farben hell,dunkel] [--engine webkit|chromium]
+On the review runner (no node, no built UI): pack the build next to the script and pass it as a supplement,
+  tar -C frontend/dist -czf /tmp/dist.tgz . && nas_rundgang.py . --skript scripts/chief_home_rundgang.py --bei /tmp/dist.tgz …
 """
 import argparse
 import json
 import os
 import re
 import sys
+import tarfile
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -70,6 +74,24 @@ def chat_view(setup=True, role="admin", mode="observer"):
     return v
 
 
+def packed_dist():
+    """A build packed as ``dist.tgz`` next to this script (supplement of the review runner): unpacked into a temporary
+    directory, only plain files and directories, nothing outside it."""
+    tgz = os.path.join(HERE, "dist.tgz")
+    if not os.path.isfile(tgz):
+        return ""
+    out = tempfile.mkdtemp(prefix="aiw-dist-")
+    with tarfile.open(tgz) as t:
+        for m in t.getmembers():
+            if not (m.isfile() or m.isdir()) or m.name.startswith("/") or ".." in m.name.split("/"):
+                continue
+            if hasattr(tarfile, "data_filter"):
+                t.extract(m, out, filter="data")
+            else:
+                t.extract(m, out)
+    return out if os.path.isfile(os.path.join(out, "index.html")) else ""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.environ.get("RUNDGANG_OUT"), required=not os.environ.get("RUNDGANG_OUT"))
@@ -80,7 +102,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     from playwright.sync_api import sync_playwright
-    srv = upd.serve(cr.find_dist(a.dist))
+    srv = upd.serve(cr.find_dist(a.dist or packed_dist()))
     root = "http://127.0.0.1:%d" % srv.server_address[1]
     problems, findings, browsers = [], [], set()
     widths = [int(x) for x in a.breiten.split(",")]
@@ -117,6 +139,8 @@ def main():
                             return js(200, work_view())
                         if path == "/api/firm/chat/read":
                             return js(200, {"upto": 0, "unread": 0})
+                        if path.startswith("/api/firm/chat/attachments/"):
+                            return r.fulfill(status=200, content_type="image/png", body=__import__("base64").b64decode(cr.PNG))
                         if path.startswith("/api/firm/chief/") or path.startswith("/api/firm/chat/"):
                             sent.append((path, r.request.method, json.loads(r.request.post_data or "{}")))
                             return js(200, {"ok": True})
@@ -129,7 +153,13 @@ def main():
                     p.wait_for_timeout(700)
                     p.evaluate("document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getTiming().iterations !== Infinity) a.finish() } catch (e) {} })")
                     p.wait_for_timeout(100)
-                    p.screenshot(path=os.path.join(a.out, "%s-%d-%s.png" % (name, b, farbe)), full_page=True)
+                    # viewport photos (a full-page photo draws the fixed header and composer in the middle of the page)
+                    p.evaluate("window.scrollTo(0, 0)")
+                    p.wait_for_timeout(150)
+                    p.screenshot(path=os.path.join(a.out, "%s-top-%d-%s.png" % (name, b, farbe)))
+                    p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                    p.wait_for_timeout(250)
+                    p.screenshot(path=os.path.join(a.out, "%s-%d-%s.png" % (name, b, farbe)))
                     txt = p.inner_text("body")
                     for bad in ("Failed to fetch", "HTTP ", "undefined", "NaN", "[object", '{"', "thread_id", RAW_MODEL, "claude-opus"):
                         if bad in txt:
@@ -207,8 +237,9 @@ def main():
                     p.select_option("select.langsel", "de")
                 p.wait_for_selector("text=Dein Chef")
                 german = p.inner_text("body")
+                ui = " ".join(p.locator(".worklist, .workpanel, [data-card=setup], .chathdr").all_inner_texts())   # not the chat texts
                 for en in ("At work now", "Accepted", "Waiting for a slot", "Let the Chief lead", "Your Chief", "slot 1"):
-                    if en in german:
+                    if en in ui:
                         problems.append("german %d %s: English text %r" % (b, farbe, en))
                 for need in ("Gerade in Arbeit", "Abgenommen", "Wartet auf einen Platz", "Soll der Chef führen?", "Platz 1"):
                     if need not in german:

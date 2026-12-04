@@ -1137,11 +1137,15 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .setupcard { width: 100%; }
 .setuplist { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .25rem; font-size: .84rem; }
 .setupbudget { flex-wrap: wrap; font-size: .84rem; }
+@media (max-width: 560px) { .chatstack { max-width: 94%; } .worklist { width: 100%; } }
+.workpanel .slotrow:has(.workstate) { flex-wrap: wrap; row-gap: .25rem; }
+.workpanel .slotrow .workstate { margin-left: auto; }
 @media (min-width: 1100px) {
   .chatpage { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; grid-template-areas: "head side" "main side"; grid-template-rows: auto 1fr; column-gap: 1rem; align-items: start; }
   .chatpage > .chathdr { grid-area: head; }
   .chatpage > .chatmain { grid-area: main; }
-  .chatpage > .workpanel { grid-area: side; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  .chatpage > .workpanel { grid-area: side; position: sticky; top: 4.4rem; max-height: calc(100vh - 5.4rem); overflow-y: auto; }
+  .workpanel .slotrow:has(.workstate) .workmain { flex-basis: 100%; }
   .workpanel .workbody { display: flex; }
   .worksum { cursor: default; pointer-events: none; }
   .workcaret { display: none; }

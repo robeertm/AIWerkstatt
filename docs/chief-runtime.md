@@ -292,3 +292,4 @@ open questions plus pending proposals (state `asleep`, `awake` or `off`).
 | --- | --- |
 | C3 | chat view with question and proposal cards: built, see [chief-chat.md](chief-chat.md) |
 | C4 | done: more wake events, the daily handover, lesson proposals: [chief-events.md](chief-events.md) |
+| Central | done: the Chief as the one entry point (home, tasks per message, slots panel, stop/show/accept/tiers, tier class, setup card): [chief-central.md](chief-central.md) |

@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **The Chief as the one entry point** (behind `AIWERKSTATT_FIRM` and `AIWERKSTATT_FIRM_CHIEF`, docs/chief-central.md).
+  The empty address opens the Chief: the chat, a panel *At work now* with the busy slots, waiting orders, lately
+  distributed tasks and what waits for a person, and for admins a setup card that proposes leading mode with a daily
+  budget (one confirmed request). Every message of a person shows the tasks the Chief made of it with number, project,
+  slot, tier, model, effort, live state and the acceptance. The Chief is the first navigation entry. The Chief gains
+  `aiw stop`, `aiw show`, `aiw accept` and `aiw tiers`, a tier class instead of a model (`--class hard`), `--for` to
+  name the message, and the API loop gets the same tools. While the quota controller brakes an account, leading mode
+  files work on it as a proposal. Without the company switch, with the Chief area off or for guests nothing changes.
+
 ### Fixed
 - Release gate went red on 0.68.0: the Copilot settings route (`PUT /api/providers/copilot/settings`) had no access line,
   so it would have been refused for everyone. It now needs an admin with a fresh "settings" confirmation like the other
