@@ -574,9 +574,11 @@ class Ctx:
         opener = None
         if ov.get("opener"):
             loc = p.locator(ov["opener"]).first
-            loc.focus()
-            loc.evaluate("e => { window.__opener = e }")
+            # focus without scrolling: Playwright's focus()/click() scroll a sticky header "into view" first, the page
+            # then jumps before the overlay opens and the restore check compares with a position nobody saw
+            loc.evaluate("e => { e.focus({ preventScroll: true }); window.__opener = e }")
             opener = ov["opener"]
+        pre["y"] = p.evaluate("window.scrollY")
         ov["open"](p)
         p.wait_for_selector(OVERLAY_SEL, state="attached", timeout=8000)
         if ov.get("after"):
@@ -624,6 +626,13 @@ class Ctx:
             p.wait_for_timeout(500)
         if ov.get("no_restore"):
             return
+        # a nested overlay (file preview over the file browser): the page stays locked until the last one closes
+        for _ in range(3):
+            left = p.evaluate(OVERLAY_JS, OVERLAY_SEL)
+            if not left or not left.get("count"):
+                break
+            p.keyboard.press("Escape")
+            p.wait_for_timeout(400)
         y = p.evaluate("window.scrollY")
         if abs(y - pre["y"]) > 2:
             self.add("scroll_not_restored", name, "the page was at %d px before, it is at %d px after closing" % (pre["y"], y))
@@ -715,11 +724,11 @@ def via_header(c, label, after=None):
     """Open a header action: phone = menu button, then the entry; wide = the button in the row."""
     def open_(p):
         if c.phone:
-            p.locator("[data-hdr=menu]").click()
+            p.locator("[data-hdr=menu]").dispatch_event("click")
             p.wait_for_selector(".hdrsheet [role=dialog]")
             p.locator(".hdrsheet .menuitem").filter(has_text=label).first.click()
         else:
-            p.locator(".hdrwide button").filter(has_text=label).first.click()
+            p.locator(".hdrwide button").filter(has_text=label).first.dispatch_event("click")
     return open_
 
 
@@ -731,24 +740,26 @@ def overlays(c):
     def hdr(label):
         return {"hash": "#/gallery", "ready": ".card", "opener": menu or wide(label), "open": via_header(c, label), "after": dialog}
 
+    UPDATE_OPENER = ".banner button.btn.primary:visible"
+
     def click(sel, text=None):
         def open_(p):
             loc = p.locator(sel)
             if text:
                 loc = loc.filter(has_text=text)
-            loc.first.click()
+            loc.first.dispatch_event("click")
         return open_
 
     def help_(p):
-        p.locator(".hdrphone button[aria-label=Help]" if c.phone else ".hdrwide button[aria-label=Help]").first.click()
+        p.locator(".hdrphone button[aria-label=Help]" if c.phone else ".hdrwide button[aria-label=Help]").first.dispatch_event("click")
 
     def account(p):
         if c.phone:
-            p.locator("[data-hdr=menu]").click()
+            p.locator("[data-hdr=menu]").dispatch_event("click")
             p.wait_for_selector(".hdrsheet [role=dialog]")
             p.locator(".hdrsheet .menuitem").filter(has_text="demo").first.click()
         else:
-            p.locator(".hdrwide button[title='Account']").first.click()
+            p.locator(".hdrwide button[title='Account']").first.dispatch_event("click")
 
     def security(p):
         account(p)
@@ -757,7 +768,7 @@ def overlays(c):
         p.wait_for_selector(".scrim .sec")
 
     def files(p):
-        p.locator("button.chip").filter(has_text="Files").first.click()
+        p.locator("button.chip").filter(has_text="Files").first.dispatch_event("click")
         p.wait_for_selector(".filerow")
 
     def preview(p):
@@ -767,11 +778,11 @@ def overlays(c):
 
     def confirm(p):
         p.locator("textarea.area").fill("A follow up")
-        p.locator("button.btn.primary").filter(has_text="Send").first.click()
+        p.locator("button.btn.primary").filter(has_text="Send").first.dispatch_event("click")
         p.wait_for_selector("[aria-label='Confirm this action'], .scrim .sec", timeout=8000)
 
     def live(p):
-        p.locator("button.chip[aria-label='Full screen']").first.click()
+        p.locator("button.chip[aria-label='Full screen']").first.dispatch_event("click")
 
     def forced(p):
         pass
@@ -790,8 +801,9 @@ def overlays(c):
              open=help_, after=dialog),
         dict(name="overlay-forced-pin", hash="#/gallery", ready=".scrim", st={"must_change": True}, open=forced, no_restore=True,
              exempt_escape="the forced PIN change cannot be dismissed (the person has to choose a PIN)"),
-        dict(name="overlay-update", hash="#/gallery", ready=".card", opener="button:has-text('What’s new & update')",
-             open=click("button", "What’s new & update"), after=dialog),
+        # the update banner: the short text is the button on a phone, "What's new & update" on a wide screen
+        dict(name="overlay-update", hash="#/gallery", ready=".card", opener=UPDATE_OPENER,
+             open=click(UPDATE_OPENER), after=dialog),
         dict(name="overlay-files", hash="#/project/demo-app", ready=".card", opener="button.chip:has-text('Files')", open=files, after=".filerow"),
         dict(name="overlay-file-preview", hash="#/project/demo-app", ready=".card", opener="button.chip:has-text('Files')",
              open=preview, after="pre.code", restore_sel=".scrim"),

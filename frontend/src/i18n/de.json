@@ -865,6 +865,7 @@
   "time.spanSec": "{n} s",
   "update.afterTasks": "Update nach den laufenden Aufträgen",
   "update.available": "AIWerkstatt {latest} ist verfügbar (installiert ist {current}).",
+  "update.availableShort": "Version {latest} ist da ›",
   "update.busyInterrupt": {
     "one": "Ein Update jetzt würde ihn unterbrechen. Mit „{action}“ warten neue Aufträge, der laufende wird fertig, danach startet das Update von selbst. Bis dahin lässt es sich abbrechen.",
     "other": "Ein Update jetzt würde sie unterbrechen. Mit „{action}“ warten neue Aufträge, die laufenden werden fertig, danach startet das Update von selbst. Bis dahin lässt es sich abbrechen."

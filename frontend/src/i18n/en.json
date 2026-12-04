@@ -865,6 +865,7 @@
   "time.spanSec": "{n} s",
   "update.afterTasks": "Update after current tasks",
   "update.available": "AIWerkstatt {latest} is available (you have {current}).",
+  "update.availableShort": "Version {latest} is ready ›",
   "update.busyInterrupt": {
     "one": "Updating now would interrupt it. With “{action}”, new tasks wait, the running ones finish, then the update starts by itself. You can cancel it until then.",
     "other": "Updating now would interrupt them. With “{action}”, new tasks wait, the running ones finish, then the update starts by itself. You can cancel it until then."

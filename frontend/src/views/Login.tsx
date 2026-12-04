@@ -49,7 +49,7 @@ export function Login({ users, onDone, version }: { users: { name: string; emoji
   const canCode = !second?.methods || second.methods.includes('totp')
   return (
     <div className="center">
-      <div className="card pad stack fadein sec" style={{ width: 340, maxWidth: '100%' }}>
+      <div className="card pad stack fadein sec" style={{ width: 'min(340px, 100%)' }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '2.2rem' }}>🛠️</div>
           <div className="brand" style={{ fontSize: '1.3rem' }}>AIWerkstatt{version ? <small style={{ fontWeight: 500, color: 'var(--muted)' }}> v{version}</small> : null}</div>

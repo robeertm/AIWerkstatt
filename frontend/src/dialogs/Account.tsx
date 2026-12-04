@@ -74,7 +74,7 @@ export function AdminUsersModal({ meName, security, onClose }: { meName: string;
         <div className="stack" style={{ gap: '.25rem' }}>
           {users.map((u) => (
             <div key={u.name} className="between filerow secrow" style={{ flexWrap: 'wrap' }}>
-              <span className="row"><span>{u.emoji}</span><b>{u.name}</b>
+              <span className="row" style={{ flexWrap: 'wrap', minWidth: 0 }}><span>{u.emoji}</span><b>{u.name}</b>
                 {(!security || u.name.toLowerCase() === meName.toLowerCase()) && <span className="chip muted">{roleLabel(u.role)}</span>}
                 {!!u.must_change && <span className="chip" style={{ color: 'var(--warn)' }}>{t('account.defaultPin')}</span>}</span>
               {u.name.toLowerCase() !== meName.toLowerCase()

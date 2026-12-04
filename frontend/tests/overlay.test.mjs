@@ -84,8 +84,8 @@ test('first overlay locks the page at its scroll position, the last one gives it
   const a = mountOverlay(doc)
   const closeA = openOverlay(a.scrim, { close: () => {} })
   assert.equal(doc.body.style.position, 'fixed', 'body is fixed: the page cannot scroll behind (iOS too)')
-  assert.equal(doc.body.style.overflow, 'hidden')
-  assert.equal(doc.body.scrollTop, 420, 'the picture behind stays where it was')
+  assert.equal(doc.body.style.top, '-420px', 'the picture behind stays where it was')
+  assert.equal(doc.body.style.overflow, undefined, 'body has no scroll range of its own (it would cut the position off)')
   assert.equal(doc.documentElement.style.overflow, 'hidden')
   assert.ok(doc.documentElement.hasAttribute('data-scroll-locked'))
   const b = mountOverlay(doc)
@@ -134,6 +134,33 @@ test('focus moves into the panel and back to the opener', () => {
   assert.equal(doc.activeElement, a.panel, 'the panel itself (no keyboard pops up on a phone)')
   assert.equal(a.panel.getAttribute('tabindex'), '-1')
   close(); a.scrim.remove()
+  assert.equal(doc.activeElement, opener)
+})
+
+test('an autofocus field keeps the focus, and the opener taken before rendering gets it back', () => {
+  const { doc, opener } = makeDom()
+  opener.focus()
+  const taken = doc.activeElement                     // Overlay.tsx takes it while rendering
+  const a = mountOverlay(doc)
+  const field = new El(doc, 'INPUT'); a.panel.append(field)
+  field.focus()                                       // React autoFocus runs before the overlay registers
+  const close = openOverlay(a.scrim, { opener: taken })
+  assert.equal(doc.activeElement, field, 'focus stays in the field')
+  close(); a.scrim.remove()
+  assert.equal(doc.activeElement, opener, 'back to the opener, not lost on <body>')
+})
+
+test('a dialog opened from a menu sheet gives the focus back to the menu button', () => {
+  const { doc, opener } = makeDom()
+  opener.focus()
+  const menu = mountOverlay(doc)
+  const closeMenu = openOverlay(menu.scrim, { close: () => {} })
+  const item = menu.panel.kids[1]; item.focus()
+  const taken = doc.activeElement                     // the dialog renders while the menu item has the focus
+  closeMenu(); menu.scrim.remove()                    // same commit: the menu closes first ...
+  const dlg = mountOverlay(doc)
+  const closeDlg = openOverlay(dlg.scrim, { opener: taken })   // ... then the dialog registers
+  closeDlg(); dlg.scrim.remove()
   assert.equal(doc.activeElement, opener)
 })
 

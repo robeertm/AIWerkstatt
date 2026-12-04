@@ -88,3 +88,21 @@
   .fadein { animation: none; }
   .scrim > .modal, .scrim > .sheet { transition: none !important; }
 }
+
+/* ---------- one element per width (wide text vs. short phone text) ---------- */
+.phone-only { display: none; }
+@media (max-width: 720px) {
+  .phone-only { display: revert; }
+  span.phone-only { display: inline; }
+  .wide-only { display: none !important; }
+  /* the space under the header belongs below the banners, not between header and banner */
+  .hdr { margin-bottom: 0; }
+  .hdr ~ .shell, .hdr ~ .wrap { padding-top: .75rem; }
+  /* update banner: one row, the short text is the button, dismiss is an icon */
+  .banner:has(.bannermain) { flex-wrap: nowrap; padding-top: .3rem; padding-bottom: .3rem; }
+  .banner .bannermain { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: .35rem .75rem; font-size: .85rem; text-align: left; }
+  .banner .bannerx { flex: none; min-width: 44px; min-height: 44px; justify-content: center; }
+  .banner:has(.bannermain) .spacer { display: none; }
+}
+/* login: the card never gets wider than the screen */
+.center { grid-template-columns: minmax(0, 1fr); }

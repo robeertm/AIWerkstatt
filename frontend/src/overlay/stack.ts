@@ -2,9 +2,9 @@
  * One stack for every overlay (dialog, sheet, menu, full-screen log). Kept free of React so `node --test` can pin it.
  *
  * While at least one overlay is open:
- *  - the page behind does not scroll (iOS too): <body> becomes `position: fixed` and keeps the old scroll position as its
- *    own scrollTop, so the picture behind does not jump and sticky bars stay where they were; closing the last overlay
- *    gives the window its scroll position back;
+ *  - the page behind does not scroll (iOS too): <html> gets `overflow: hidden`, <body> becomes `position: fixed` with
+ *    `top: -<scroll position>`, so the picture behind does not jump and sticky bars stay where they were; closing the
+ *    last overlay gives the window its scroll position back;
  *  - everything behind the top overlay is `inert` (no taps, no focus, hidden from screen readers);
  *  - focus moves into the top overlay, Tab stays inside it, Escape closes it (when it may be closed), and closing
  *    gives the focus back to the element that opened it.
@@ -17,15 +17,36 @@ export type OverlayOptions = {
   close?: () => void
   /** Element to focus first; default: an element with [data-autofocus], else the panel itself. */
   initialFocus?: HTMLElement | null
+  /** The element that opened the overlay, taken before the overlay rendered (an autofocus field would hide it). */
+  opener?: Element | null
 }
 
 type Entry = { el: HTMLElement; close?: () => void; opener: Element | null }
 
 const stack: Entry[] = []
 const inerted = new Set<Element>()
-const BODY_PROPS = ['position', 'top', 'left', 'right', 'bottom', 'width', 'overflow', 'padding-right'] as const
+const BODY_PROPS = ['position', 'top', 'left', 'right', 'width', 'padding-right'] as const
 let saved: { y: number; x: number; body: Record<string, [string, string]>; html: [string, string] } | null = null
 let listening = false
+// the last element that had the focus outside every overlay (WebKit does not focus a tapped button, so the opener is
+// often not the active element; the field or button the person used last is the best place to come back to)
+let lastOutside: Element | null = null
+let tracking = false
+
+/** Start remembering the last focused element outside overlays (idempotent; called by the first openOverlay). */
+export function trackFocus(doc: Document): void {
+  if (tracking) return
+  tracking = true
+  doc.addEventListener('focusin', (e) => {
+    const t = e.target as Element | null
+    if (t && t !== doc.body && typeof t.closest === 'function' && !t.closest('[data-overlay]')) lastOutside = t
+  }, true)
+  doc.addEventListener('pointerdown', (e) => {
+    const t = e.target as Element | null
+    const btn = t && typeof t.closest === 'function' ? t.closest('button,a[href],[role=button],input,select,textarea') : null
+    if (btn && !btn.closest('[data-overlay]')) lastOutside = btn
+  }, true)
+}
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[contenteditable="true"]'
 
@@ -71,13 +92,13 @@ export function lockScroll(win: Window): void {
   saved = { y, x, body: Object.fromEntries(BODY_PROPS.map((k) => [k, keep(body.style, k)])), html: keep(html.style, 'overflow') }
   html.style.overflow = 'hidden'
   const s = body.style
+  // body itself does not scroll (its own scroll range would cut the position off); the viewport stays the scroll
+  // port of sticky bars, so a sticky header stays where it is
   s.position = 'fixed'
-  s.top = '0'; s.left = '0'; s.right = '0'; s.bottom = '0'
+  s.top = `${-y}px`; s.left = `${-x}px`; s.right = '0'
   s.width = '100%'
-  s.overflow = 'hidden'
   if (bar > 0) s.paddingRight = `${bar}px`
   html.setAttribute('data-scroll-locked', '')
-  body.scrollTop = y
 }
 
 /** Undo `lockScroll` and give the window its scroll position back (in the same task: no visible jump). */
@@ -90,7 +111,6 @@ export function unlockScroll(win: Window): void {
     if (typeof st.setProperty !== 'function') { (st as unknown as Record<string, string>)[k] = v; return }
     if (v) st.setProperty(k, v, prio); else st.removeProperty(k)
   }
-  doc.body.scrollTop = 0                      // the offset moves back to the window, never twice
   for (const k of BODY_PROPS) put(doc.body.style, k, body[k])
   put(doc.documentElement.style, 'overflow', html)
   if (!doc.body.getAttribute('style')) doc.body.removeAttribute('style')
@@ -120,6 +140,8 @@ function focusables(el: HTMLElement): HTMLElement[] {
 }
 
 function focusInto(entry: Entry, initial?: HTMLElement | null): void {
+  const doc = entry.el.ownerDocument
+  if (!initial && doc.activeElement && doc.activeElement !== entry.el && entry.el.contains(doc.activeElement)) return   // autofocus field: keep it
   const panel = panelOf(entry.el)
   const target = initial || entry.el.querySelector<HTMLElement>('[data-autofocus]') || panel
   if (target === panel && !panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1')
@@ -153,7 +175,12 @@ function onKey(e: KeyboardEvent): void {
 export function openOverlay(el: HTMLElement, opts: OverlayOptions = {}): () => void {
   const doc = el.ownerDocument
   const win = doc.defaultView as Window
-  const entry: Entry = { el, close: opts.close, opener: doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null }
+  // the opener taken while rendering; gone already (a menu item of a sheet that just closed): the element that has
+  // the focus now (the closed sheet gave it back to its own opener, e.g. the menu button)
+  const usable = (n: Element | null | undefined): n is Element => !!n && n !== doc.body && n.isConnected !== false && !el.contains(n)
+  const opener = [opts.opener, doc.activeElement, lastOutside].find(usable) || null
+  const entry: Entry = { el, close: opts.close, opener }
+  trackFocus(doc)
   if (!stack.length) lockScroll(win)
   stack.push(entry)
   applyInert(doc)

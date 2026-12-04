@@ -147,12 +147,13 @@ export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; 
     return (
       <>
         <div className="banner info" data-layout-ok="dismiss sits at the right edge of the banner on purpose (flex spacer)">
-          <span>🎉 {t('update.available', { latest: u.latest, current: u.current })}</span>
-          <button className="btn primary" style={{ padding: '.3rem .8rem' }} onClick={() => setDialog(true)}>{t('update.whatsNew')}</button>
+          <span className="wide-only">🎉 {t('update.available', { latest: u.latest, current: u.current })}</span>
+          <button className="btn primary wide-only" style={{ padding: '.3rem .8rem' }} onClick={() => setDialog(true)}>{t('update.whatsNew')}</button>
+          <button className="btn primary phone-only bannermain" onClick={() => setDialog(true)}>🎉 {t('update.availableShort', { latest: u.latest })}</button>
           {state === 'error' && <span style={{ color: 'var(--bad)' }}>{t('update.errTimeout')}</span>}
           {failNote}
           <span className="spacer" />
-          <button className="chip" onClick={() => setHidden(true)}>{t('update.dismiss')}</button>
+          <button className="chip bannerx" aria-label={t('update.dismiss')} onClick={() => setHidden(true)}><span className="wide-only">{t('update.dismiss')}</span><span className="phone-only" aria-hidden>✕</span></button>
         </div>
         {dialog && <UpdateDialog u={u} onClose={() => setDialog(false)}
           onStarted={() => startWatching(u.latest)}

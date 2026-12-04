@@ -32,6 +32,8 @@ const SWIPE_CLOSE_PX = 90
  */
 export function Overlay({ children, onClose, className = '', scrim = true, dismissable = true, swipe = true, style, label, data }: Props) {
   const root = useRef<HTMLDivElement>(null)
+  // taken while rendering, before an autofocus field inside the overlay takes the focus
+  const opener = useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const canClose = dismissable && !!onClose
@@ -41,7 +43,7 @@ export function Overlay({ children, onClose, className = '', scrim = true, dismi
     const el = root.current
     if (!el) return
     nameDialog(panelOf(el))
-    return openOverlay(el, { close: canClose ? close : undefined })
+    return openOverlay(el, { close: canClose ? close : undefined, opener: opener.current })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { if (root.current) setOverlayClose(root.current, canClose ? close : undefined) })
