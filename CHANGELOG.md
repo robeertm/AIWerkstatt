@@ -6,6 +6,29 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **GitHub Copilot as a provider** (for Copilot Business, Enterprise or a personal plan, also company accounts with single
+  sign-on). Runs drive the official Copilot CLI (pinned in the agent-runner image) in its documented programmatic mode:
+  one prompt per message with a stable session id, the token only in the CLI's documented variable (never in argv or a
+  log, hidden from the agent's shell commands), the CLI's built-in GitHub MCP server off unless
+  `AIWERKSTATT_COPILOT_GITHUB_MCP=1`. **Sign in with GitHub** in ⚙️ Providers runs the unmodified CLI's device-code sign-in
+  in a helper container: the one-time code appears large with *Copy* and *Open GitHub*, the company's single sign-on runs
+  on GitHub's own page, success is noticed by itself and a short check then tells apart works, single sign-on not
+  authorized, organization policy, no seat, allowance used up and network or certificate problems in plain words. A
+  fine-grained token with *Copilot Requests* is the alternative; classic tokens are refused with that reason. Models:
+  *Copilot Auto* plus the ids the organization allows (admin setting) and the models runs really used. **Monthly
+  allowance:** *left this month* only from the numbers the CLI reports (GitHub's budget for the person, or an own monthly
+  budget `budget_credits` per account against the person's consumption); in company mode the account's controller runs
+  its curve over the calendar month, stops new runs at 100 % unless paid additional usage is allowed, and every run gets
+  an AI-credit cap of what is left (`AIWERKSTATT_COPILOT_MAX_CREDITS_PER_RUN` optional). GitHub Enterprise Cloud with
+  data residency (`https://<name>.ghe.com`) is supported. New route `PUT /api/providers/copilot/settings`. See
+  `docs/providers-copilot.md`. Tests: `backend/tests/test_copilot_provider.py` (stand-in CLI, no network),
+  `frontend/tests/copilot.test.mjs`.
+- **Company proxy and root certificate for every agent run.** `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` and
+  `AIWERKSTATT_EXTRA_CA_FILE` (a PEM file mounted into the web container) are handed to every runner and sign-in helper;
+  the certificate is added to the provider CLIs' system roots (`NODE_EXTRA_CA_CERTS`). `docker-compose.yml` keeps the
+  Docker proxy direct. See `docs/providers-copilot.md#behind-a-company-proxy`.
+
 ## 0.67.0 — 2026-12-04
 
 ### Added

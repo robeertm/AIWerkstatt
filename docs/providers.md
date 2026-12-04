@@ -94,6 +94,18 @@ on. If you're writing a new provider, read it first.
 - **Get a key:** [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
 - **Models:** Gemini 2.5 Pro (most capable), Gemini 2.5 Flash (fast & cheap).
 
+### GitHub Copilot
+
+- **CLI:** `copilot` (GitHub Copilot CLI, pinned).
+- **Auth:** **Sign in with GitHub** — a one-time code shown large, confirmed on GitHub's own page, so company single
+  sign-on works as usual — **or** a fine-grained personal access token with the *Copilot Requests* permission
+  (`COPILOT_GITHUB_TOKEN`). Classic tokens do not work with the CLI.
+- **Models:** *Copilot Auto* (GitHub picks) plus the model ids your organization allows (set by an admin) and the
+  models runs really used.
+- **Allowance:** the plan's monthly AI credits (or premium requests), shown as *left this month* and braked by the quota
+  controller over the calendar month. Works behind a company proxy with its own root certificate.
+- Details, admin checklist and sources: [providers-copilot.md](providers-copilot.md).
+
 > The Claude adapter is validated end to end. The **Codex** and **Gemini** adapters
 > are **validated on first connect** — when you connect one, AIWerkstatt exercises
 > the CLI so you find out immediately if the tool or auth needs attention.

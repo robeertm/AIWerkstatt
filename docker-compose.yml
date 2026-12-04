@@ -77,6 +77,18 @@ services:
       AIWERKSTATT_REVIEWER_MODEL: ${AIWERKSTATT_REVIEWER_MODEL:-}
       AIWERKSTATT_REVIEWER_EFFORT: ${AIWERKSTATT_REVIEWER_EFFORT:-}
       AIWERKSTATT_REVIEW_NOTIFY: ${AIWERKSTATT_REVIEW_NOTIFY:-}
+      # Company network (docs/providers-copilot.md#behind-a-company-proxy): proxy for the provider CLIs in every agent
+      # run and sign-in helper; dockerproxy must stay direct. AIWERKSTATT_EXTRA_CA_FILE = path INSIDE this container of
+      # a PEM file with the company root certificate(s) (mount it read-only under `volumes:` below), added to the
+      # system roots of the CLIs.
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      NO_PROXY: dockerproxy,localhost,127.0.0.1,${NO_PROXY:-}
+      AIWERKSTATT_EXTRA_CA_FILE: ${AIWERKSTATT_EXTRA_CA_FILE:-}
+      # GitHub Copilot (docs/providers-copilot.md): AI-credit cap per run (empty = only the monthly budget caps it; the
+      # CLI's smallest cap is 30) and the CLI's built-in GitHub MCP server (off; 1 = on, acts on GitHub as you).
+      AIWERKSTATT_COPILOT_MAX_CREDITS_PER_RUN: ${AIWERKSTATT_COPILOT_MAX_CREDITS_PER_RUN:-}
+      AIWERKSTATT_COPILOT_GITHUB_MCP: ${AIWERKSTATT_COPILOT_GITHUB_MCP:-}
       # Company core (docs/firm-core.md): master switch off | on (default off) and area switches (default on).
       AIWERKSTATT_FIRM: ${AIWERKSTATT_FIRM:-off}
       AIWERKSTATT_FIRM_EVENTS: ${AIWERKSTATT_FIRM_EVENTS:-on}
@@ -129,6 +141,9 @@ services:
       # AIWERKSTATT_KNOWLEDGE_DIR / AIWERKSTATT_MEMORY_DIR at the paths on the right.
       # - ./my-knowledge:/knowledge:ro
       # - ./my-memory:/memory:ro
+      # Optional, behind a company proxy that re-signs HTTPS: the company root certificate(s), then set
+      # AIWERKSTATT_EXTRA_CA_FILE=/certs/company-ca.pem (docs/providers-copilot.md#behind-a-company-proxy).
+      # - ./company-ca.pem:/certs/company-ca.pem:ro
     depends_on:
       - dockerproxy
     networks:

@@ -9,7 +9,7 @@ One `docker compose up`. Any AI provider. Runs on your machine — Windows, macO
 
 [![License: Source-available](https://img.shields.io/badge/license-source--available-blue.svg)](LICENSE)
 [![Runs on Docker](https://img.shields.io/badge/runs%20on-Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-[![Providers](https://img.shields.io/badge/providers-Claude%20·%20OpenAI%20·%20Gemini-6E56CF)](#-connect-your-ai-provider)
+[![Providers](https://img.shields.io/badge/providers-Claude%20·%20OpenAI%20·%20Gemini%20·%20Copilot-6E56CF)](#-connect-your-ai-provider)
 [![Free to self-host](https://img.shields.io/badge/free%20to-self--host-brightgreen.svg)](#-quickstart-1-minute)
 
 </div>
@@ -139,7 +139,7 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 ## ✨ Why AIWerkstatt
 
 - **🖱️ One-click install.** Download the release zip, unzip, and **double-click the launcher for your OS** — it builds everything, starts it, and opens your browser. No command line. (Prefer the terminal? `docker compose up -d --build` still works.) Windows, macOS, Linux.
-- **🔌 Bring any AI provider.** Anthropic Claude, OpenAI, and Google Gemini out of the box — pick per project. Adding another is a small plug-in.
+- **🔌 Bring any AI provider.** Anthropic Claude, OpenAI, Google Gemini and GitHub Copilot out of the box — pick per project. Adding another is a small plug-in.
 - **🤖 Auto mode — let it pick the model.** Set a project to **Auto** and the AI chooses the model and reasoning effort for every task: cheap models for tiny tweaks, the strongest for hard work. See exactly what it picked, why, and its plan — right in the live view. Admins can also pick a model for a single task when writing it, which beats both the project setting and Auto.
 - **📚 It remembers your project.** Each project has a persistent knowledge base the agent reads at the start of every run and appends to as it learns — so the next run knows the architecture, decisions and gotchas instead of starting cold.
 - **💬 Chat, don’t prompt-engineer.** Describe what you want like you’d tell a person. Follow up mid-run — the agent folds your note into what it’s already doing.
@@ -221,6 +221,7 @@ the end date and reminds you two weeks before. Details: [docs/providers.md](docs
 | **Anthropic Claude** | Claude subscription with the guided sign-in *or* an API key | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | **OpenAI** | API key *or* ChatGPT sign-in | [platform.openai.com](https://platform.openai.com/api-keys) |
 | **Google Gemini** | API key *or* Google sign-in | [aistudio.google.com](https://aistudio.google.com/apikey) |
+| **GitHub Copilot** | *Sign in with GitHub* (one-time code, works with company single sign-on) *or* a fine-grained token; uses the plan's monthly allowance | [docs/providers-copilot.md](docs/providers-copilot.md) |
 
 > Don’t have a key yet? Each connect screen links straight to the page where you create one,
 > with a short step-by-step. It takes about a minute.

@@ -740,6 +740,9 @@ class Api(Base):
         self.assertEqual(wk._helper_env("copilot")["WK_COPILOT_HOST"], "https://acme.ghe.com")
         self.assertEqual(wk._provider_env("copilot", None)["COPILOT_GH_HOST"], "https://acme.ghe.com")
         self.assertEqual(wk._provider_env("claude", None), {})
+        self.assertNotIn("AIWERKSTATT_COPILOT_GITHUB_MCP", wk._provider_env("copilot", None))
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_COPILOT_GITHUB_MCP": "1"}):
+            self.assertEqual(wk._provider_env("copilot", None)["AIWERKSTATT_COPILOT_GITHUB_MCP"], "1")
         self.admin.put(url, json={"host": "", "models": []})
 
     def test_sign_in_and_test_call_end_to_end(self):

@@ -628,6 +628,8 @@ def _provider_env(provider, acct):
     host = _copilot_settings()["host"]
     if host:
         env["COPILOT_GH_HOST"] = host
+    if os.environ.get("AIWERKSTATT_COPILOT_GITHUB_MCP") == "1":
+        env["AIWERKSTATT_COPILOT_GITHUB_MCP"] = "1"   # opt-in: the CLI's built-in GitHub MCP server (acts on GitHub as you)
     caps = []
     try:
         per_run = int(os.environ.get("AIWERKSTATT_COPILOT_MAX_CREDITS_PER_RUN", "0") or 0)

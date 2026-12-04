@@ -27,6 +27,7 @@ the data folder switches every controller off at once.
 | Kind | Measurement | Curve |
 | --- | --- | --- |
 | `subscription` | the account's usage source (percent of the plan week and its reset), same adapters as the single controller | the plan week up to the reset reported by the source; 90 % twelve hours before it |
+| `subscription` that counts per month (GitHub Copilot) | percent of the monthly budget as the CLI reported it: GitHub's budget for the person, or the account's `budget_credits` against the person's monthly consumption ([providers-copilot.md](providers-copilot.md#monthly-allowance)) | the calendar month (UTC) up to the reported reset, else the 1st of the next month; the goal lead scales like an API budget window |
 | `api_key` | tokens of the current budget window from the usage ledger, in percent of the token budget (may pass 100) | the budget window (day, week or month, UTC); the goal lead scales with the window (12 h of a week = about 7 % of any window) |
 | `local` | nothing | none; only its fixed `max_concurrent` applies |
 
@@ -44,7 +45,9 @@ while every slot of the account is busy get one extra slot - never while the acc
 that frees up goes to them.
 
 **Emergency brake and budget.** At 95 % the cap drops to the minimum. An API key at 100 % of its budget gets cap 0
-(`budget_spent`): nothing new starts on that key, not even reserve work, until the next window begins.
+(`budget_spent`): nothing new starts on that key, not even reserve work, until the next window begins. The same holds for a
+monthly plan (Copilot) at 100 % of its budget, unless GitHub reports that paid additional usage is allowed (then the curve
+still brakes, but the account is not stopped). Its card shows *left this month* in the plan's unit (`credits` in the view).
 
 **Hand limit.** `PUT /api/firm/quota/<id>` with `hand_cap` sets an upper limit for the account's build slots. It stays until
 the mode is set again (or `hand_cap: null`). The controller never regulates against the operator.

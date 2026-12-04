@@ -10,7 +10,7 @@ Every credential source is one **account** (`provider_accounts`):
 
 | Kind | Meaning | Consumption comes from | Budget |
 | --- | --- | --- | --- |
-| `subscription` | a plan (sign-in token) | the existing usage sources of the quota controller (`planlimit`, `file`; field `source`) | the plan's own percent and reset |
+| `subscription` | a plan (sign-in token) | the existing usage sources of the quota controller (`planlimit`, `file`; field `source`) | the plan's own percent and reset; GitHub Copilot counts per calendar month (`plan_window: month`) and may get an own monthly budget `budget_credits` |
 | `api_key` | a key billed per token | the runners' usage files, counted here | optional token budget per `day`, `week` or `month` |
 | `local` | a model on your own machine | nothing is counted against a budget | none, only `max_concurrent` (optional) |
 
@@ -18,6 +18,11 @@ An account stores **where** its credential sits (`secret_ref`), never the creden
 of the provider page (what the app has always used), `own` = a secret kept for this account (`account:<id>:key|oauth` in the
 secret store, never returned by any route, never written to the audit chain). Fields that do not apply to a kind are dropped on
 save (a plan has no token budget, a local model no source).
+
+`budget_credits` (whole number, 1 to 10^9, or empty) is the monthly budget of a plan that counts per month (GitHub
+Copilot), in the plan's own unit (AI credits, or premium requests on the legacy billing). Use it when the company shares
+one pool and GitHub reports no personal budget: *left this month* is then this budget minus the person's monthly
+consumption the CLI reports. It is dropped for every other kind and provider ([providers-copilot.md](providers-copilot.md)).
 
 ## How a Chief run uses the account
 
@@ -68,8 +73,8 @@ back to the provider-wide credential (the run never fails because of a missing o
 | Route | Purpose |
 | --- | --- |
 | `GET /api/firm/accounts` | accounts with usage of the current window, percent, state, cost (if priced), `has_secret` (yes/no), price table, project choices; migrates and counts new runs first |
-| `POST /api/firm/accounts` | create `{provider, name, kind, window?, source?, budget_tokens?, max_concurrent?, runtime?, api_form?, endpoint?}` |
-| `PATCH /api/firm/accounts/<id>` | change name, kind, budget, window, source, max_concurrent, enabled, runtime, api_form, endpoint |
+| `POST /api/firm/accounts` | create `{provider, name, kind, window?, source?, budget_tokens?, budget_credits?, max_concurrent?, runtime?, api_form?, endpoint?}` |
+| `PATCH /api/firm/accounts/<id>` | change name, kind, budget, budget_credits, window, source, max_concurrent, enabled, runtime, api_form, endpoint |
 | `DELETE /api/firm/accounts/<id>` | remove (its ledger rows stay) |
 | `PUT` / `DELETE /api/firm/accounts/<id>/secret` | store or remove the account's own credential (`{mode, value}`, same format check as the provider page) |
 | `PUT /api/firm/projects/<id>/account` | choose the account of a project |
