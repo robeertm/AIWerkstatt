@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.67.0 — 2026-12-04
+
 ### Added
 - **Issue watch flow: sandboxed analysis, urgent task, proven final reply, close last** (company entry I2, behind
   `AIWERKSTATT_FIRM` and `AIWERKSTATT_FIRM_ISSUES`). The analysis runs as its own runner in the hidden system project
