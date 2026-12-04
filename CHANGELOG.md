@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.69.0 — 2026-12-04
+
 ### Added
 - **The Chief as the one entry point** (behind `AIWERKSTATT_FIRM` and `AIWERKSTATT_FIRM_CHIEF`, docs/chief-central.md).
   The empty address opens the Chief: the chat, a panel *At work now* with the busy slots, waiting orders, lately
