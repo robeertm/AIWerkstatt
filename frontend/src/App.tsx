@@ -88,6 +88,8 @@ export default function App() {
   const knowledgeOn = firm && route.page === 'firm' && route.area === 'knowledge'
   // chat with the Chief: the Chief area switch and the role decide inside the view (404 = off, 403 = guest)
   const chatOn = firm && route.page === 'firm' && route.area === 'chat'
+  // the Chief's page is a chat: an opaque header (nothing blurs through it) and no idle update line above the head
+  const chiefPage = chatOn && chiefHome
   const sec = me.security?.on ? me.security : undefined
   const deadline = sec ? deadlineMs(sec.enroll_deadline) : null
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
@@ -115,7 +117,7 @@ export default function App() {
   )
   return (
     <GuestContext.Provider value={guest}>
-      <div className="hdr">
+      <div className={chiefPage ? 'hdr solid' : 'hdr'}>
         <span className="emoji" style={{ fontSize: '1.4rem', cursor: 'pointer' }} onClick={toHome}>🛠️</span>
         <div className="brand" style={{ cursor: 'pointer' }} onClick={toHome}>AIWerkstatt<small>{t('app.tagline')}</small></div>
         <div className="spacer" />
@@ -134,7 +136,7 @@ export default function App() {
           onProviders={() => setShowProviders(true)} onUsage={() => setShowUsage(true)} onUsers={() => setShowUsers(true)}
           onAccount={() => setShowAccount(true)} onHelp={() => setShowHelp(true)} onSignOut={() => api.logout().then(refreshMe)} />
       </div>
-      {isAdmin && <UpdateBanner firm={firm} />}
+      {isAdmin && <UpdateBanner firm={firm} quiet={chiefPage} />}
       {isAdmin && <RenewBanner key={providersSeen} onRenew={(id) => { setRenewProvider(id); setShowProviders(true) }} />}
       {sec && enrollDue(sec) && (
         <div className="banner warn" role="alert">

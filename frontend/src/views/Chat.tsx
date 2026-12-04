@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import * as api from '../api'
 import { ErrMsg } from '../ui'
 import { fmtDateTime, t } from '../i18n'
 import { useGuest } from '../security/role'
 import { refreshChatUnread } from '../chatUnread'
-import type { WorkView } from '../chiefWork'
+import { SETUP_LATER_KEY, setupLaterActive, type WorkView } from '../chiefWork'
 import { SetupCard, WorkList, WorkPanel } from './ChiefWork'
 import {
   ATTACH_MAX, actionId, canWrite, checkAttachment, fmtBytes, groupStarts, guessMime, isCritical, keyboardInset, lastId,
-  modeId, msgStateId, proposalStateId, stateId, type ChatMessage, type ChatView, type ProposalCard, type QuestionCard,
+  modeId, msgStateId, previewable, proposalStateId, stateId, type ChatAttachment, type ChatMessage, type ChatView, type ProposalCard, type QuestionCard,
 } from '../chat'
 
 const POLL_MS = 4000
 type Pending = { name: string; mime: string; data: string; size: number }
+
+/** "Later" on the setup card: remembered in this browser for a week (docs/chief-central.md). */
+const setupHidden = (now: number): boolean => { try { return setupLaterActive(localStorage.getItem(SETUP_LATER_KEY), now) } catch { return false } }
+const hideSetup = (now: number) => { try { localStorage.setItem(SETUP_LATER_KEY, String(now)) } catch { /* private mode: hidden for this visit only */ } }
 
 const clock = (iso: string) => fmtDateTime(iso, { hour: '2-digit', minute: '2-digit' })
 const dayTime = (iso: string) => fmtDateTime(iso, { dateStyle: 'medium', timeStyle: 'short' })
@@ -26,14 +31,72 @@ function fileData(f: File): Promise<string> {
   })
 }
 
+/** An image preview; a tiny or broken image falls back to a clean file tile with the name (never an empty box). */
+function ImageAttachment({ a }: { a: ChatAttachment }) {
+  const [plain, setPlain] = useState(false)
+  if (plain) return <a className="chatfile" href={a.url} target="_blank" rel="noopener noreferrer" data-image="plain"><span aria-hidden>🖼️</span><span className="chatfname">{a.name}</span><span className="muted tnum">{fmtBytes(a.size)}</span></a>
+  return (
+    <a className="chatimg" href={a.url} target="_blank" rel="noopener noreferrer" aria-label={a.name} title={a.name}>
+      <img src={a.url} alt={a.name} loading="lazy" onError={() => setPlain(true)}
+        onLoad={(e) => { if (!previewable(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)) setPlain(true) }} />
+    </a>
+  )
+}
+
 function Attachments({ m }: { m: ChatMessage }) {
   if (!m.attachments.length) return null
   return (
     <div className="chatatts">
       {m.attachments.map((a) => a.image
-        ? <a key={a.id} className="chatimg" href={a.url} target="_blank" rel="noopener noreferrer" aria-label={a.name}><img src={a.url} alt={a.name} loading="lazy" /></a>
+        ? <ImageAttachment key={a.id} a={a} />
         : <a key={a.id} className="chatfile" href={a.url} target="_blank" rel="noopener noreferrer"><span aria-hidden>📄</span><span className="chatfname">{a.name}</span><span className="muted tnum">{fmtBytes(a.size)}</span></a>)}
     </div>
+  )
+}
+
+/** The Chief's settings (admins): mode, model, effort and whether members may write, in a sheet behind the gear. */
+function ChiefSettings({ view, onClose, onMode, onModel, onMemberWrite }: {
+  view: ChatView; onClose: () => void; onMode: (m: string) => void; onModel: (model: string, effort: string) => void; onMemberWrite: (on: boolean) => void
+}) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', esc)
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'          // nothing scrolls behind the sheet
+    return () => { window.removeEventListener('keydown', esc); document.body.style.overflow = before }
+  }, [onClose])
+  // a portal: an ancestor of the chat (animation, containment) must not turn the fixed scrim into a page-long box
+  return createPortal(
+    <div className="scrim chiefscrim" onClick={onClose}>
+      <section className="card modal stack chiefsheet" role="dialog" aria-modal="true" aria-label={t('chief.home.settings')} data-sheet="chief"
+        onClick={(e) => e.stopPropagation()}>
+        <div className="between">
+          <b>⚙️ {t('chief.home.settings')}</b>
+          <button type="button" className="chip chatgearclose" onClick={onClose}>✕ {t('company.sheet.close')}</button>
+        </div>
+        <label className="chatchip"><span className="muted">{t('chat.mode.label')}</span>
+          <select className="input sel-auto" value={view.mode} onChange={(e) => onMode(e.target.value)} aria-label={t('chat.mode.label')}>
+            {view.modes.map((m) => <option key={m} value={m}>{t(`chat.mode.${modeId(m)}`)}</option>)}
+          </select></label>
+        <p className="muted chathint">{t(`chat.mode.${modeId(view.mode)}.hint`)}</p>
+        <label className="chatchip"><span className="muted">{t('chat.model.label')}</span>
+          <select className="input sel-auto" value={view.chief.model} onChange={(e) => onModel(e.target.value, view.chief.effort)} aria-label={t('chat.model.label')}>
+            {!view.chief.models.some((m) => m.id === view.chief.model) && <option value={view.chief.model}>{view.chief.model}</option>}
+            {view.chief.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select></label>
+        {view.chief.efforts.length > 0 && (
+          <label className="chatchip"><span className="muted">{t('chat.effort.label')}</span>
+            <select className="input sel-auto" value={view.chief.effort} onChange={(e) => onModel(view.chief.model, e.target.value)} aria-label={t('chat.effort.label')}>
+              <option value="">{t('chat.effort.default')}</option>
+              {view.chief.efforts.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select></label>
+        )}
+        <label className="chatchip chatcheck">
+          <input type="checkbox" checked={view.member_write} onChange={(e) => onMemberWrite(e.target.checked)} />
+          <span>{t('chat.member.setting')}</span></label>
+      </section>
+    </div>,
+    document.body,
   )
 }
 
@@ -147,9 +210,13 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
   const [note, setNote] = useState('')
   const [kb, setKb] = useState(0)
   const [composerH, setComposerH] = useState(120)
+  const [settings, setSettings] = useState(false)
+  const [setupLater, setSetupLater] = useState(() => setupHidden(Date.now()))
   const listEnd = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLFormElement>(null)
   const stick = useRef(true)
+  const pageH = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const load = useCallback(() => {
@@ -185,11 +252,27 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
     return () => ro.disconnect()
   }, [view === null])
   useEffect(() => {
-    const onScroll = () => { stick.current = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160 }
+    // a scroll that comes with a grown page (anchoring, clamping) is not the person scrolling away: the observer below
+    // brings the view back to the end; only a scroll at an unchanged height decides whether the view sticks to the end
+    const onScroll = () => {
+      const h = document.documentElement.scrollHeight
+      if (h !== pageH.current) { pageH.current = h; return }
+      stick.current = window.innerHeight + window.scrollY >= h - 160
+    }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
-  useEffect(() => { if (stick.current) listEnd.current?.scrollIntoView({ block: 'end' }) }, [view?.messages.length, composerH])
+  // stay at the newest message while the page grows (the work panel, images and task rows arrive after the messages);
+  // the page padding keeps the last entry above the composer, so the end of the document is the right place
+  const toEnd = () => { pageH.current = document.documentElement.scrollHeight; window.scrollTo(0, pageH.current) }
+  useEffect(() => { if (stick.current) toEnd() }, [view?.messages.length, composerH])
+  useLayoutEffect(() => {
+    const el = page.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { if (stick.current) toEnd() })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [view === null])
 
   if (!view) return <div className="wrap chatpage">{err ? <p className="chaterr" role="alert"><ErrMsg text={err} /></p> : <p className="muted">{t('app.loading')}</p>}</div>
 
@@ -228,49 +311,32 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
   const st = stateId(view.state)
 
   return (
-    <div className="wrap chatpage" data-chat-state={st} style={{ ['--kb' as string]: `${kb}px`, ['--composer-h' as string]: `${composerH}px` }}>
+    <div ref={page} className="wrap chatpage" data-chat-state={st} style={{ ['--kb' as string]: `${kb}px`, ['--composer-h' as string]: `${composerH}px` }}>
       <header className="chathdr">
-        <div className="between">
-          <h2 className="firmtitle"><span aria-hidden>🧑‍✈️</span> {t('chief.home.title')}</h2>
-          <span className="chip nowrap chatstate" data-state={st} role="status" aria-label={t('chat.state.label')}>
-            <span aria-hidden>●</span> {t(`chat.state.${st}`)}
-          </span>
-        </div>
-        <div className="chatchips">
+        <div className="chathdrrow" data-layout-ok="the title stands left, state and settings right on purpose (flex spacer)">
+          <div className="chathdrtitle">
+            <h2 className="firmtitle"><span aria-hidden>🧑‍✈️</span> {t('chief.home.title')}</h2>
+            <span className="nowrap chatstate" data-state={st} role="status" aria-label={t('chat.state.label')}>
+              <span aria-hidden>●</span> {t(`chat.state.${st}`)}
+            </span>
+          </div>
+          <span className="spacer" />
+          {view.open > 0 && <span className="chip nowrap chatopencount" role="status" title={t('chat.open.title')}>{t('chat.open.count', { n: view.open })}</span>}
           {isAdmin ? (
-            <>
-              <label className="chatchip"><span className="muted">{t('chat.mode.label')}</span>
-                <select className="input sel-auto" value={view.mode} onChange={(e) => changeMode(e.target.value)} aria-label={t('chat.mode.label')}>
-                  {view.modes.map((m) => <option key={m} value={m}>{t(`chat.mode.${modeId(m)}`)}</option>)}
-                </select></label>
-              <label className="chatchip"><span className="muted">{t('chat.model.label')}</span>
-                <select className="input sel-auto" value={view.chief.model} onChange={(e) => changeModel(e.target.value, view.chief.effort)} aria-label={t('chat.model.label')}>
-                  {!view.chief.models.some((m) => m.id === view.chief.model) && <option value={view.chief.model}>{view.chief.model}</option>}
-                  {view.chief.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                </select></label>
-              {view.chief.efforts.length > 0 && (
-                <label className="chatchip"><span className="muted">{t('chat.effort.label')}</span>
-                  <select className="input sel-auto" value={view.chief.effort} onChange={(e) => changeModel(view.chief.model, e.target.value)} aria-label={t('chat.effort.label')}>
-                    <option value="">{t('chat.effort.default')}</option>
-                    {view.chief.efforts.map((x) => <option key={x} value={x}>{x}</option>)}
-                  </select></label>
-              )}
-              <label className="chatchip chatcheck">
-                <input type="checkbox" checked={view.member_write} onChange={(e) => api.setChatMemberWrite(e.target.checked).then(load).catch((er) => setErr((er as Error).message))} />
-                <span>{t('chat.member.setting')}</span></label>
-            </>
+            <button type="button" className="btn ghost chatgear chatmode" data-chip="mode" data-mode={modeId(view.mode)} title={t(`chat.mode.${modeId(view.mode)}.hint`)}
+              aria-label={`${t('chief.home.settings')}: ${t(`chat.mode.${modeId(view.mode)}`)}`} aria-haspopup="dialog" aria-expanded={settings}
+              onClick={() => setSettings(true)}><span aria-hidden>⚙️</span><span className="gearlabel">{t(`chat.mode.${modeId(view.mode)}`)}</span></button>
           ) : (
-            <>
-              <span className="chip" data-chip="mode" title={t(`chat.mode.${modeId(view.mode)}.hint`)}>{t('chat.mode.label')}: {t(`chat.mode.${modeId(view.mode)}`)}</span>
-              <span className="chip" data-chip="model">{t('chat.model.label')}: {view.chief.models.find((m) => m.id === view.chief.model)?.label || view.chief.model}</span>
-            </>
+            <span className="chip nowrap chatmode" data-chip="mode" data-mode={modeId(view.mode)} title={t(`chat.mode.${modeId(view.mode)}.hint`)}>{t(`chat.mode.${modeId(view.mode)}`)}</span>
           )}
         </div>
-        <p className="muted chathint">{t('chief.home.lead')}</p>
-        {isAdmin && <p className="muted chathint">{t(`chat.mode.${modeId(view.mode)}.hint`)}</p>}
-        {view.open > 0 && <p className="chatopencount" role="status">{t('chat.open.count', { n: view.open })}</p>}
-        {isAdmin && view.setup?.needed && <SetupCard setup={view.setup} onDone={load} />}
+        {msgs.length === 0 && <p className="muted chathint">{t('chief.home.lead')}</p>}
+        {isAdmin && view.setup?.needed && !setupLater && <SetupCard setup={view.setup} onDone={load} onLater={() => { hideSetup(Date.now()); setSetupLater(true) }} />}
       </header>
+      {settings && isAdmin && (
+        <ChiefSettings view={view} onClose={() => setSettings(false)} onMode={changeMode} onModel={changeModel}
+          onMemberWrite={(on) => api.setChatMemberWrite(on).then(load).catch((er) => setErr((er as Error).message))} />
+      )}
 
       <WorkPanel work={work} now={Date.now()} />
 

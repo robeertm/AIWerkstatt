@@ -77,7 +77,8 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
   )
 }
 
-export function UpdateBanner({ firm = false }: { firm?: boolean }) {
+/** `quiet`: no idle "check for updates" line (the Chief's page); a found, scheduled, running or failed update still shows. */
+export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; quiet?: boolean }) {
   const [u, setU] = useState<UpdateInfo | null>(null)
   const [hidden, setHidden] = useState(false)
   const [state, setState] = useState<'idle' | 'checking' | 'updating' | 'error'>('idle')
@@ -155,6 +156,7 @@ export function UpdateBanner({ firm = false }: { firm?: boolean }) {
     )
   // No update pending (fresh, dismissed, or not yet checked): always offer an active,
   // live check — a plain reload uses the 1-hour cache, this asks GitHub right now.
+  if (quiet && !failed && state !== 'error') return null
   return (
     <div className={`updcheck${firm ? ' withnav' : ''}`}>
       <button className="chip" onClick={check} disabled={state === 'checking'} title={t('update.checkTitle')}>

@@ -64,3 +64,12 @@ export function defaultBudget(s: Pick<ChiefSetup, 'daily_actions' | 'choices'>):
   if (s.choices.includes(s.daily_actions)) return s.daily_actions
   return s.choices.includes(20) ? 20 : (s.choices[0] ?? 20)
 }
+
+/** "Later" on the setup card hides it in this browser for a week; a broken or future value never hides it. */
+export const SETUP_LATER_KEY = 'aiw_chief_setup_later'
+export const SETUP_LATER_MS = 7 * 24 * 3600 * 1000
+export function setupLaterActive(stored: string | null | undefined, now: number): boolean {
+  const at = Number(stored)
+  if (!stored || !Number.isFinite(at) || at <= 0 || at > now + 60_000) return false
+  return now - at < SETUP_LATER_MS
+}

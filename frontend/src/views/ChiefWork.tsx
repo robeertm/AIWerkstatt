@@ -117,9 +117,13 @@ export function WorkPanel({ work, now }: { work: WorkView | null; now: number })
   )
 }
 
-/** Admins, until the choice is made: "let the Chief lead" with a daily budget (recommended), or keep observing. */
-export function SetupCard({ setup, onDone }: { setup: ChiefSetup; onDone: () => void }) {
+/**
+ * Admins, until the choice is made: one sentence and two buttons, "let the Chief lead" (recommended) or keep proposals;
+ * "Rules and budget" opens the details with the daily budget, "Later" hides the card in this browser for a week.
+ */
+export function SetupCard({ setup, onDone, onLater }: { setup: ChiefSetup; onDone: () => void; onLater: () => void }) {
   const [budget, setBudget] = useState(() => defaultBudget(setup))
+  const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const choose = async (mode: 'leading' | 'observer') => {
@@ -127,21 +131,29 @@ export function SetupCard({ setup, onDone }: { setup: ChiefSetup; onDone: () => 
     try { await api.setupChief(mode, budget); onDone() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <section className="chatcard setupcard" data-card="setup" aria-label={t('chief.setup.title')}>
-      <div className="chatcardhead"><span aria-hidden>🧭</span><b>{t('chief.setup.title')}</b></div>
-      <p className="chatreason">{t('chief.setup.text')}</p>
-      <ul className="setuplist">
-        <li>{t('chief.setup.point.budget')}</li>
-        <li>{t('chief.setup.point.never')}</li>
-        <li>{t('chief.setup.point.confirm')}</li>
-      </ul>
-      <label className="chatchip setupbudget"><span>{t('chief.setup.budget')}</span>
-        <select className="input sel-auto" value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label={t('chief.setup.budget')}>
-          {setup.choices.map((c) => <option key={c} value={c}>{t('chief.setup.perDay', { n: c })}</option>)}
-        </select></label>
-      <div className="chatopts">
+    <section className="chatcard setupcard" data-card="setup" data-open={more ? 'true' : 'false'} aria-label={t('chief.setup.title')}>
+      <p className="setupline"><span aria-hidden>🧭</span> <b>{t('chief.setup.title')}</b> {t('chief.setup.short', { n: budget })}</p>
+      {more && (
+        <div className="setupmore">
+          <p className="chatreason">{t('chief.setup.text')}</p>
+          <ul className="setuplist">
+            <li>{t('chief.setup.point.budget')}</li>
+            <li>{t('chief.setup.point.never')}</li>
+            <li>{t('chief.setup.point.confirm')}</li>
+          </ul>
+          <label className="chatchip setupbudget"><span>{t('chief.setup.budget')}</span>
+            <select className="input sel-auto" value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label={t('chief.setup.budget')}>
+              {setup.choices.map((c) => <option key={c} value={c}>{t('chief.setup.perDay', { n: c })}</option>)}
+            </select></label>
+        </div>
+      )}
+      <div className="chatopts setupopts">
         <button type="button" className="btn primary" disabled={busy} onClick={() => choose('leading')}>{t('chief.setup.lead')}</button>
         <button type="button" className="btn ghost" disabled={busy} onClick={() => choose('observer')}>{t('chief.setup.observe')}</button>
+      </div>
+      <div className="setuplinks">
+        <button type="button" className="linkbtn" aria-expanded={more} onClick={() => setMore((v) => !v)}>{more ? t('chief.setup.less') : t('chief.setup.more')}</button>
+        <button type="button" className="linkbtn" disabled={busy} onClick={onLater}>{t('chief.setup.later')}</button>
       </div>
       {err && <p className="chaterr" role="alert"><ErrMsg text={err} /></p>}
     </section>

@@ -116,7 +116,8 @@
   "chat.effort.label": "Aufwand",
   "chat.effort.default": "Standard",
   "chat.member.setting": "Mitglieder dürfen schreiben",
-  "chat.open.count": "Wartet auf Antwort: {n}",
+  "chat.open.count": "{n} offen",
+  "chat.open.title": "Nachrichten von Menschen, die noch auf die Antwort des Chefs warten",
   "chat.empty": "Noch keine Nachrichten. Schreib unten, was du brauchst; der Chef macht daraus Aufgaben für die Plätze.",
   "chat.you": "Du",
   "chat.chief": "Chef",
@@ -1817,6 +1818,7 @@
   "confirm.purpose.knowledge.restore": "Eine frühere Fassung eines Dokuments wiederherzustellen braucht eine frische Bestätigung.",
   "chief.home.title": "Dein Chef",
   "chief.home.lead": "Eine Stelle für jede Bitte: schreib, was du brauchst. Der Chef zerlegt es in Aufgaben, wählt Modell und Aufwand je Aufgabe, gibt sie an die Plätze, nimmt die Ergebnisse ab und antwortet dir hier.",
+  "chief.home.settings": "Einstellungen des Chefs",
   "chief.work.made": {
     "one": "Der Chef hat daraus {n} Aufgabe gemacht",
     "other": "Der Chef hat daraus {n} Aufgaben gemacht"
@@ -1857,6 +1859,7 @@
   "chief.panel.projects": "Projekte",
   "chief.panel.budget": "Direkte Aktionen heute übrig: {left} von {daily}",
   "chief.setup.title": "Soll der Chef führen?",
+  "chief.setup.short": "Empfohlen: Deine Bitten gehen direkt an die Plätze, höchstens {n} Aktionen am Tag.",
   "chief.setup.text": "Führen heißt: Deine Bitte wird sofort Arbeit auf den Plätzen, ohne Klick je Aufgabe. Der Chef bleibt in seinen Grenzen:",
   "chief.setup.point.budget": "Ein Tagesbudget an direkten Aktionen; darüber hinaus wartet jede Aktion auf deine Freigabe.",
   "chief.setup.point.never": "Nie, in keinem Modus: Releases, Veröffentlichen, Pläne freigeben, Einstellungen, Nutzer, Anbieter, Geheimnisse, Updates.",
@@ -1866,6 +1869,9 @@
     "one": "{n} Aktion pro Tag",
     "other": "{n} Aktionen pro Tag"
   },
-  "chief.setup.lead": "Chef führen lassen (empfohlen)",
-  "chief.setup.observe": "Nur Vorschläge"
+  "chief.setup.lead": "Führen lassen",
+  "chief.setup.observe": "Nur Vorschläge",
+  "chief.setup.more": "Regeln und Budget",
+  "chief.setup.less": "Regeln ausblenden",
+  "chief.setup.later": "Später"
 }

@@ -1,7 +1,8 @@
 // The Chief as the one entry point (docs/chief-central.md): node --test frontend/tests/
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allAccepted, defaultBudget, forYou, minutesSince, tierId, tierLine, workStateId, workTone } from '../src/chiefWork.ts'
+import { SETUP_LATER_MS, allAccepted, defaultBudget, forYou, minutesSince, setupLaterActive, tierId, tierLine, workStateId, workTone } from '../src/chiefWork.ts'
+import { previewable } from '../src/chat.ts'
 
 test('task states are known ids; anything else is unknown, never a raw value', () => {
   for (const s of ['queued', 'working', 'review', 'waiting', 'retrying', 'done', 'failed', 'stopped']) assert.equal(workStateId(s), s)
@@ -51,4 +52,20 @@ test('setup card proposes the current budget or 20', () => {
   assert.equal(defaultBudget({ daily_actions: 50, choices: [5, 10, 20, 50, 100] }), 50)
   assert.equal(defaultBudget({ daily_actions: 7, choices: [5, 10, 20, 50, 100] }), 20)
   assert.equal(defaultBudget({ daily_actions: 7, choices: [5, 10] }), 5)
+})
+
+test('"Later" hides the setup card for a week; a broken, empty or future value never hides it', () => {
+  const now = 1_800_000_000_000
+  assert.equal(setupLaterActive(String(now - 1000), now), true)
+  assert.equal(setupLaterActive(String(now - SETUP_LATER_MS + 1000), now), true)
+  assert.equal(setupLaterActive(String(now - SETUP_LATER_MS - 1), now), false, 'after a week the card comes back')
+  for (const bad of [null, undefined, '', 'x', '0', '-5', String(now + 3_600_000)]) assert.equal(setupLaterActive(bad, now), false, String(bad))
+})
+
+test('an image is previewed only with a visible size; a pixel-sized one becomes a file tile', () => {
+  assert.equal(previewable(320, 200), true)
+  assert.equal(previewable(16, 16), true)
+  assert.equal(previewable(1, 1), false)
+  assert.equal(previewable(400, 3), false)
+  assert.equal(previewable(0, 0), false, 'a broken image reports 0×0')
 })

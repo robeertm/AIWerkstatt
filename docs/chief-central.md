@@ -16,9 +16,20 @@ shows what became of it. Everything else (projects, knowledge, plans, releases, 
 * **At work now**: the busy slots (number, project, task, build or review, model, minutes), the orders that wait, the
   tasks the Chief distributed lately, and how many questions and proposals wait for a person. Folded on a phone (one
   line, tap to open), open from 1100 px.
-* **Setup card** (admins, once): *Let the Chief lead (recommended)* with a daily budget of direct actions (5, 10, 20,
-  50 or 100), or *Keep proposals only*. The choice is one request (`PUT /api/firm/chief/mode` with `mode`,
-  `daily_actions`, `setup: true`) behind the same fresh confirmation as every mode switch.
+* **The head is one line**: the title with the Chief's state below it (thinking, quiet, asleep), on wide screens the
+  number of messages that still wait for a reply, and for admins a button with the mode (gear and *Observer* or
+  *Leading*) that opens the **settings sheet** (mode with its explanation, model, effort, members may write). Members
+  see the mode as a small plaque. The explanation of the page shows only while the chat is empty. The idle *check for
+  updates* line is not drawn on the Chief's page (a found, scheduled, running or failed update still shows), and the
+  top bar is opaque there, so the conversation never blurs through it. On a phone (375×667, 320×568) the first screen
+  is head, chat and composer: the view opens at the newest message and stays there while the panel, images and task
+  lines load; nothing scrolls behind the settings sheet.
+* **Setup card** (admins, until the choice is made): one sentence and two buttons, *Let it lead* (recommended, with
+  the daily budget in the sentence) or *Proposals only*. *Rules and budget* opens the rules and the budget choice (5,
+  10, 20, 50 or 100 direct actions a day); *Later* hides the card in this browser for a week. The choice is one request
+  (`PUT /api/firm/chief/mode` with `mode`, `daily_actions`, `setup: true`) behind the same fresh confirmation as every
+  mode switch.
+* **Pictures** in a message show as a preview; a broken or pixel-sized image becomes a file tile with its name.
 
 Direct task forms per project stay for admins; they are not the main way any more.
 
@@ -67,4 +78,8 @@ the never list, the quota brake, the fresh confirmation for every mode switch an
 work, and the kill switch `OFF-chief`.
 
 Walk-through: `python3 scripts/chief_home_rundgang.py --out OUT` (after `cd frontend && npm run build`); on a runner
-without node, pack the build next to the script (`tar -C frontend/dist -czf dist.tgz .`).
+without node, pack the build next to the script (`tar -C frontend/dist -czf dist.tgz .`) and hand over the helper
+modules it imports (`chat_rundgang.py`, `errors_rundgang.py`, `update_rundgang.py`, `layout_check.py`). Widths 320,
+375 (WebKit, 568 and 667 px high), 390 and 1512 (Chromium), light and dark; it measures that the newest message is on
+the first screen above the composer, the head height, the compact setup card, the settings sheet on the screen with
+nothing scrolling behind it, the opaque top bar, the image preview and its file-tile fallback.

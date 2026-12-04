@@ -116,7 +116,8 @@
   "chat.effort.label": "Effort",
   "chat.effort.default": "Default",
   "chat.member.setting": "Members may write",
-  "chat.open.count": "Waiting for a reply: {n}",
+  "chat.open.count": "{n} open",
+  "chat.open.title": "Messages of people that still wait for the Chief's reply",
   "chat.empty": "No messages yet. Tell the Chief below what you need; it turns it into tasks for the slots.",
   "chat.you": "You",
   "chat.chief": "Chief",
@@ -1817,6 +1818,7 @@
   "confirm.purpose.knowledge.restore": "Restoring an earlier version of a document needs a fresh confirmation.",
   "chief.home.title": "Your Chief",
   "chief.home.lead": "One place for every request: write what you need. The Chief splits it into tasks, picks model and effort per task, hands them to the slots, accepts the results and answers you here.",
+  "chief.home.settings": "Chief settings",
   "chief.work.made": {
     "one": "The Chief made {n} task of this",
     "other": "The Chief made {n} tasks of this"
@@ -1857,6 +1859,7 @@
   "chief.panel.projects": "Projects",
   "chief.panel.budget": "Direct actions left today: {left} of {daily}",
   "chief.setup.title": "Let the Chief lead?",
+  "chief.setup.short": "Recommended: your requests go straight to the slots, at most {n} actions a day.",
   "chief.setup.text": "Leading means: your request becomes work on the slots at once, without a click per task. The Chief stays in its lane:",
   "chief.setup.point.budget": "A daily budget of direct actions; beyond it every action waits for your approval.",
   "chief.setup.point.never": "Never, in any mode: releases, publishing, plan approval, settings, users, providers, secrets, updates.",
@@ -1866,6 +1869,9 @@
     "one": "{n} action per day",
     "other": "{n} actions per day"
   },
-  "chief.setup.lead": "Let the Chief lead (recommended)",
-  "chief.setup.observe": "Keep proposals only"
+  "chief.setup.lead": "Let it lead",
+  "chief.setup.observe": "Proposals only",
+  "chief.setup.more": "Rules and budget",
+  "chief.setup.less": "Hide the rules",
+  "chief.setup.later": "Later"
 }

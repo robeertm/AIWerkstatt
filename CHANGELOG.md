@@ -14,7 +14,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   slot, tier, model, effort, live state and the acceptance. The Chief is the first navigation entry. The Chief gains
   `aiw stop`, `aiw show`, `aiw accept` and `aiw tiers`, a tier class instead of a model (`--class hard`), `--for` to
   name the message, and the API loop gets the same tools. While the quota controller brakes an account, leading mode
-  files work on it as a proposal. Without the company switch, with the Chief area off or for guests nothing changes.
+  files work on it as a proposal. On a phone the first screen is head, chat and composer: a one-line head (title,
+  state, a mode button that opens the settings sheet), a compact setup card with *Later*, the view opens at the newest
+  message, a task's state sits below its title, pictures show as previews; the Chief's page draws no idle update line
+  and an opaque top bar. Without the company switch, with the Chief area off or for guests nothing changes.
 
 ### Fixed
 - Release gate went red on 0.68.0: the Copilot settings route (`PUT /api/providers/copilot/settings`) had no access line,

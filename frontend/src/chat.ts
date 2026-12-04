@@ -41,6 +41,9 @@ export const msgStateId = (s: string | null): MessageState => pickId(s, ['sent',
 export const proposalStateId = (s: string): ProposalCard['state'] => pickId(s, ['pending', 'done', 'failed', 'rejected'], 'pending') as ProposalCard['state']
 export const actionId = (a: string): 'task' | 'followup' | 'priority' | 'stop' => pickId(a, ['task', 'followup', 'priority', 'stop'], 'task') as 'task' | 'followup' | 'priority' | 'stop'
 
+/** An image is shown as a preview only when it has a visible size; a pixel-sized one becomes a file tile with its name. */
+export const previewable = (w: number, h: number): boolean => w >= 16 && h >= 16
+
 /** Which type an attachment has, or null when it is not on the positive list (the server checks again). */
 export function attachmentType(name: string, mime: string): string | null {
   const m = (mime || '').toLowerCase()
