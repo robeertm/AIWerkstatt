@@ -78,7 +78,7 @@ class Core(Base):
         note = chat.say("a note of the Chief")["id"]
         for bad in ([999999], [note], ["x"], list(range(1, 20)), [0]):
             with self.assertRaises(chief.Invalid, msg=bad):
-                chief.act("task", dict(self.TASK, **{"for": bad}), "chief:x")
+                chief.act("task", dict(self.TASK, **{"for": bad}), "chief:x", now=T0 + 30)
 
     def test_follow_up_and_priority_on_the_same_task_fold_into_one_row(self):
         chief.set_mode("leading", "admin")
@@ -95,10 +95,10 @@ class Core(Base):
 
     def test_observer_proposal_carries_the_message_and_links_once_approved(self):
         mid = self.message("Build an export")
-        p = chief.act("task", self.TASK, "chief:x", reason="new feature")["proposal"]
+        p = chief.act("task", self.TASK, "chief:x", reason="new feature", now=T0 + 5)["proposal"]
         self.assertEqual(p["payload"]["for"], [mid])
         self.assertEqual(chief_work.links_for([mid]), {}, "nothing is linked before a person approves")
-        chief.decide(p["id"], True, "alice")
+        chief.decide(p["id"], True, "alice", now=T0 + 6)
         link = chief_work.links_for([mid])[mid][0]
         self.assertEqual((link["proposal_id"], link["reason"], link["action"]), (p["id"], "new feature", "task"))
 
@@ -107,9 +107,9 @@ class Core(Base):
         self.assertNotIn("stop", chief.NEVER)
         chief.set_mode("leading", "admin")
         with self.assertRaises(chief.Invalid):
-            chief.act("stop", {"thread": 5}, "chief:x")
+            chief.act("stop", {"thread": 5}, "chief:x", now=T0)
         with self.assertRaises(chief.Invalid):
-            chief.act("stop", {"thread": 5, "reason": "no"}, "chief:x")
+            chief.act("stop", {"thread": 5, "reason": "no"}, "chief:x", now=T0)
         r = chief.act("stop", {"thread": 5, "reason": "superseded by #6"}, "chief:x", now=T0)
         self.assertIn("done", r)
         self.assertEqual(self.done[-1][:2], ("stop", {"thread": 5, "reason": "superseded by #6"}))
@@ -118,7 +118,7 @@ class Core(Base):
     def test_tier_class_is_checked_and_the_same_list_as_the_policy(self):
         self.assertEqual(chief.TIER_CLASSES, tiers.CLASSES)
         with self.assertRaises(chief.Invalid):
-            chief.act("task", dict(self.TASK, **{"class": "huge"}), "chief:x")
+            chief.act("task", dict(self.TASK, **{"class": "huge"}), "chief:x", now=T0)
 
     def test_quota_brake_turns_direct_work_into_a_proposal(self):
         chief.set_mode("leading", "admin")
