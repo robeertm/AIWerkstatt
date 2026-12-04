@@ -6,6 +6,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Smooth on small phones (375 and 320 px wide)**: every dialog, sheet and menu now goes through one overlay stack. While
+  one is open the page behind no longer scrolls (also on iOS), is inert (no taps, no focus), focus moves into the overlay
+  and back to the button that opened it, Tab stays inside, Escape closes the top one, and closing gives the exact scroll
+  position back. On a phone overlays are bottom sheets that fill the visible part above the on-screen keyboard, with their
+  own scroll area, a head that stays at the top, an action row that stays at the bottom and a short drag down to close.
+  The full-screen live log no longer opens above the screen. Text fields never make the browser zoom in, the notch and the
+  home indicator are kept clear, the header is one compact line, the update banner is one row, the sign-in card and the
+  user list fit 320 px, the smallest text is larger. Details: [docs/phone-layout.md](docs/phone-layout.md).
+- **Phone walk-through** `scripts/phone_rundgang.py`: photographs and measures every view and every overlay at 375 x 812
+  and 320 x 568 and probes for every overlay that the background does not scroll while it is open (plus inert background,
+  focus, Escape, restored scroll position). The layout check measures 375 by default and knows the real phone heights.
+
 ## 0.69.1 — 2026-12-05
 
 ### Fixed

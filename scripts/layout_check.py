@@ -5,12 +5,12 @@ Edges that do not line up, holes in a grid, clipped text, raw identifiers, dupli
 Standard library only; Playwright is an OPTIONAL dependency (`pip install playwright && playwright install chromium`).
 
   python3 scripts/layout_check.py --url http://localhost:8095 [--url ...] | --file page.html
-        [--widths 390,1512] [--browsers chromium,webkit] [--schemes light,dark]
+        [--widths 375,1512] [--browsers chromium,webkit] [--schemes light,dark]
         [--click SELECTOR ...] [--exceptions exceptions.json] [--tap-min 44] [--max-per-kind 12]
         [--row-tolerance 1.5] [--wait 1.5] --out DIR
 
 Result: DIR/layout_findings.json (format layout-findings/1) and one line for the review finding:
-  LAYOUT: checked 390/1512 light/dark, findings n (kind count, ...)
+  LAYOUT: checked 375/1512 light/dark, findings n (kind count, ...)
 Exit 0 = no open findings, 1 = open findings, 2 = error (also: Playwright or browser missing).
 
 Kinds (severity):
@@ -44,7 +44,8 @@ import time
 FORMAT = "layout-findings/1"
 GROUND_MIN_DOC = 10
 GROUND_MIN_FILE = 15
-HEIGHTS = {390: 844, 1440: 900, 1512: 982, 1280: 800}
+# real phone screens: 320x568 (smallest still common), 375x812 (small current phone), 390x844, 430x932
+HEIGHTS = {320: 568, 375: 812, 390: 844, 430: 932, 1440: 900, 1512: 982, 1280: 800}
 
 SEVERITY = {
     "uneven_bottoms": "high", "edges_misaligned": "medium", "half_row": "medium", "hole_in_grid": "medium",
@@ -460,7 +461,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Layout check: edges, holes, clipped text, raw text, tap targets")
     ap.add_argument("--url", action="append", default=[], help="address (repeatable)")
     ap.add_argument("--file", action="append", default=[], help="local HTML file (repeatable)")
-    ap.add_argument("--widths", default="390,1512")
+    ap.add_argument("--widths", default="375,1512", help="375 = small phone (the review measures it, not only 390); add 320 for the smallest")
     ap.add_argument("--browsers", default="chromium,webkit")
     ap.add_argument("--schemes", default="light,dark", help="light | dark | light,dark (prefers-color-scheme)")
     ap.add_argument("--click", action="append", default=[], help="Playwright selector clicked before measuring")

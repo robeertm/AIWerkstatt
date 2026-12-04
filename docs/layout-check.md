@@ -4,7 +4,7 @@
 `pip install playwright && playwright install chromium webkit`) and measures a page the way a person sees it.
 
 ```
-python3 scripts/layout_check.py --url http://localhost:8095 --widths 390,1512 --schemes light,dark --out shots/
+python3 scripts/layout_check.py --url http://localhost:8095 --widths 375,1512 --schemes light,dark --out shots/
 python3 scripts/layout_check.py --file page.html --browsers chromium --out shots/
 ```
 
@@ -39,6 +39,6 @@ A missing or short reason is an error.
 ## Layout duty in review
 
 Every change with visible effect is checked against: bottoms and edges aligned, no holes or lonely half rows, nothing cut off,
-no raw identifiers or duplicates, tap targets of 44 px at phone width, widths 390 and about 1500, light and dark, photos looked at.
-The reviewer pastes the printed `LAYOUT: checked 390/1512 light/dark, findings n (...)` line into the finding's `layout` field;
+no raw identifiers or duplicates, tap targets of 44 px at phone width, widths 375 (small phone; 320 for the smallest, see [phone-layout.md](phone-layout.md)) and about 1500, light and dark, photos looked at.
+The reviewer pastes the printed `LAYOUT: checked 375/1512 light/dark, findings n (...)` line into the finding's `layout` field;
 a green decision with `n > 0` needs `override_reason` (see [review-runner.md](review-runner.md)).

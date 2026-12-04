@@ -41,6 +41,11 @@ class Pure(unittest.TestCase):
         self.assertEqual(lc.line([390, 1512], ["light", "dark"], o, 1, 1),
                          "LAYOUT: checked 390/1512 light/dark, findings 1 (duplicate 1), justified exceptions 1, hints 1 (look at the photo)")
 
+    def test_small_phone_screens_are_known(self):
+        # the review measures the small phone (375 x 812) and the smallest one (320 x 568) with their real height
+        self.assertEqual(lc.HEIGHTS[375], 812)
+        self.assertEqual(lc.HEIGHTS[320], 568)
+
     def test_missing_playwright_message(self):
         if _browser_ok():
             self.skipTest("playwright present")
