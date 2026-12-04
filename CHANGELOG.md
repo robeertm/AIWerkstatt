@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.66.0 — 2026-12-04
+
 ### Added
 - **Events to the Chief, a daily handover and lesson proposals** (company entry C4, behind `AIWERKSTATT_FIRM` and
   `AIWERKSTATT_FIRM_CHIEF`; with the switch off nothing is reported, written or woken). One function,
