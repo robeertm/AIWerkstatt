@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.65.0 — 2026-12-04
+
 ### Security
 - **Sign-in session key and authenticator-app secrets are encrypted at rest too.** The key that signs the sign-in
   cookies (formerly plaintext `meta.secret_key`) and the TOTP secret of every user (`user_auth.totp_secret`, plus the
