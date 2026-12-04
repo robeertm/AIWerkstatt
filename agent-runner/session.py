@@ -596,6 +596,10 @@ def main():
                 if not valid:
                     log("reading proof: still no valid READ line after %d follow-up(s) (task %s) - the reply goes out anyway"
                         % (n_r, tid))
+                    emit(tid, "progress", "\U0001F4DA Reading proof: still missing after %d follow-up(s). The reply goes out "
+                         "anyway; nothing was aborted." % n_r)
+                else:
+                    emit(tid, "progress", "\U0001F4DA Reading proof: ok - read %s" % ", ".join(entries)[:400])
             LIVE["waiting"] = None
             answered.add(tid)
             emit(tid, "reply", text[:6000])

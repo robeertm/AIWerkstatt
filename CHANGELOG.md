@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Context pack 2.0 from the knowledge store, reading proof as a project setting** (company mode, knowledge area on).
+  A new run's first message now takes from the store: an excerpt of `INDEX.md`, the project document (head, newest dated
+  sections, pitfalls) and up to three matching `memory/` and `lessons/` documents chosen by key words of the order
+  (rarity-weighted). Same 12 KB cap, paths and lines cited, secret-looking sections left out with a note. The reading
+  list names the same places. Per project, the reading proof can be set to on, off or "installation default" (new select
+  in the project settings, `reading_proof` in `POST /api/projects/<id>/settings`); the result shows a progress line
+  ("Reading proof: ok - read ..." or "still missing"). With the area off everything behaves as before. Docs:
+  `docs/context-pack.md`. Tests: `backend/tests/test_context_pack_store.py`.
+
 ### Security
 - **Sign-in session key and authenticator-app secrets are encrypted at rest too.** The key that signs the sign-in
   cookies (formerly plaintext `meta.secret_key`) and the TOTP secret of every user (`user_auth.totp_secret`, plus the
