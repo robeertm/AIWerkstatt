@@ -42,6 +42,7 @@ ROOT = next((r for r in (os.environ.get("REPO"), os.getcwd(), os.path.dirname(HE
 sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
 import book_rundgang as bk  # noqa: E402
 import chat_rundgang as ch  # noqa: E402
+import chief_home_rundgang as chh  # noqa: E402  (the Chief home: chat with work per message, panel)
 import company_rundgang as co  # noqa: E402
 import errors_rundgang as base  # noqa: E402
 import flow_rundgang as fl  # noqa: E402
@@ -211,7 +212,9 @@ def answer(st, method, path, query, body, headers):
         return 404, {"error": "nope"}
     # ---- chat
     if path == "/api/firm/chat":
-        return 200, ch.view(ch.messages())
+        return 200, chh.chat_view(setup=False)
+    if path == "/api/firm/chat/work":
+        return 200, chh.work_view()
     if path == "/api/firm/chat/read":
         return 200, {"upto": 0, "unread": 0}
     if path.startswith("/api/firm/chat/attachments/"):
