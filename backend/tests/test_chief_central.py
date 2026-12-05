@@ -41,6 +41,7 @@ class Core(Base):
             if action == "task" and payload.get("class"):
                 res.update(model="m-%s" % payload["class"], effort="high", tier=payload["class"])
             return res
+        self.addCleanup(chief.set_executor, chief._executor)   # give back the web app's executor (shared process)
         chief.set_executor(ex)
         self.addCleanup(chief.set_brake_check, None)
 

@@ -384,8 +384,8 @@ class Lessons(KnowledgeBase):
     def setUp(self):
         super().setUp()
         self.saved = []
+        self.addCleanup(chief.set_executor, chief._executor)   # before the swap: give back the one that was there
         chief.set_executor(lambda action, payload, by: ce.save_lesson(payload, by) if action == "lesson" else {"ok": action})
-        self.addCleanup(chief.set_executor, chief._executor)
 
     def test_a_lesson_is_only_a_proposal_in_every_mode(self):
         for m in ("observer", "leading"):

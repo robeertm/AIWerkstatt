@@ -11,6 +11,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (range 8100-8199) because several test setups created a project per test and never deleted it, so the first project
   created late in the run failed with "No free ports left". Those tests now delete their projects again; the full suite
   keeps about ten ports in use instead of a hundred.
+- The second red of that gate run (`test_chief_central`: `KeyError: 'thread'` in the real-executor test): test setups that
+  swap in a stand-in Chief executor restored it with `addCleanup(set_executor, chief._executor)` *after* the swap, so they
+  gave the stand-in back to itself instead of the web app's executor. Whichever module ran next (`test_chat` before
+  `test_chief_central`) then filed a task into the stand-in. The previous executor is now remembered before the swap, in the
+  shared base class and in the two other places that swap it.
 
 ## 0.69.0 — 2026-12-04
 

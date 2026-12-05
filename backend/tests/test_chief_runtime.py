@@ -83,8 +83,10 @@ class Base(FreshStore):
         p.start()
         self.addCleanup(p.stop)
         self.done = []
+        # give back the web app's executor (shared process): remember it BEFORE the fake goes in, otherwise the cleanup
+        # restores the fake itself and the next module's real-executor test files its task into a stand-in
+        self.addCleanup(chief.set_executor, chief._executor)
         chief.set_executor(lambda action, payload, by: self.done.append((action, payload, by)) or {"ok": action})
-        self.addCleanup(chief.set_executor, chief._executor)   # give back the web app's executor (shared process)
 
     def tick(self, t):
         return chief.run_once(now=t, eng=self.eng)
