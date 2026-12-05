@@ -84,6 +84,7 @@ class ServiceToken(unittest.TestCase):
         self.assertEqual(self.c.get("/api/threads/%d" % tid, headers=self.h()).status_code, 403)
 
     def test_create_project(self):
+        self.addCleanup(engine.delete_project, "from-token")      # gives its port back to the shared range
         r = self.c.post("/api/projects", headers=self.h(), json={"name": "From Token"})
         self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
 

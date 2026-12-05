@@ -40,6 +40,8 @@ class PeerNote(unittest.TestCase):
         p = engine.create_project("Peer %s" % self.id().rsplit(".", 1)[-1][:16], "x", "d",
                                   "admin", provider="demo")
         self.pid = p["id"]
+        # a project holds a port of the shared range (8100-8199) for the whole combined run: give it back
+        self.addCleanup(engine.delete_project, self.pid)
         self.a = self.task()
         self.b = self.task()
 

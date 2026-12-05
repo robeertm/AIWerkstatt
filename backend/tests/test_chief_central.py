@@ -285,6 +285,7 @@ class Api(SecurityCase):
                     os.remove(os.path.join(engine.TASK_QUEUE, n))
                 except OSError:
                     pass
+        engine.delete_project(pid)      # gives its port back to the shared range (8100-8199)
 
 
 class Cli(unittest.TestCase):

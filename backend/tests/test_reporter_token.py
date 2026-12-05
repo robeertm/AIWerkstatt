@@ -39,6 +39,9 @@ class ReporterToken(unittest.TestCase):
         name = "Intake %s" % self.id().rsplit(".", 1)[-1][:16]
         self.pid = engine.create_project(name, "x", "d", "admin", provider="demo")["id"]
         self.other = engine.create_project("Other " + name, "x", "d", "admin", provider="demo")["id"]
+        # a project holds a port of the shared range (8100-8199) for the whole combined run: give it back
+        self.addCleanup(engine.delete_project, self.pid)
+        self.addCleanup(engine.delete_project, self.other)
         os.environ["AIWERKSTATT_REPORTER_PROJECT"] = self.pid
 
     def tearDown(self):

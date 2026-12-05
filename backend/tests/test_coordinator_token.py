@@ -46,6 +46,8 @@ class CoordinatorToken(unittest.TestCase):
         self.pid = p["id"]
         wk.API_BLOCKLIST.add(self.pid)          # every test project is blocklisted
         self.addCleanup(wk.API_BLOCKLIST.discard, self.pid)
+        # a project holds a port of the shared range (8100-8199) for the whole combined run: give it back
+        self.addCleanup(engine.delete_project, self.pid)
 
     def tearDown(self):
         # leave no open task behind: other test modules share this data directory and the

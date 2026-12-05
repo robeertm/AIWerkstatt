@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Release gate went red on 0.69.0 (and the backend CI job with it): the combined backend test run ran out of host ports
+  (range 8100-8199) because several test setups created a project per test and never deleted it, so the first project
+  created late in the run failed with "No free ports left". Those tests now delete their projects again; the full suite
+  keeps about ten ports in use instead of a hundred.
+
 ## 0.69.0 — 2026-12-04
 
 ### Added
