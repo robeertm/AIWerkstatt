@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- A wrong PIN or a wrong second-factor code no longer says "You are signed out": the sign-in answers carry their own
+  reason, so the message now says the name, PIN or code is not right (English and German). "Signed out" stays for a
+  really lapsed session (the server's sign-in-needed flag).
+- Closed pages share one shape: a guest on the chat page now sees the title, a card and a way back (instead of a bare red
+  sentence), and the knowledge, issues, releases and company pages use the same card with a back link.
+- The side navigation now starts at the same height on every page (the idle "check for updates" line keeps its space,
+  hidden, on the Chief's page instead of moving the bar up by one line).
+- Knowledge history on a phone: the frame of the chosen revision no longer sticks out past the card padding.
+
 ## 0.69.1 — 2026-12-05
 
 ### Fixed

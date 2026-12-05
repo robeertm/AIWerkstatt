@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { RelRepo, RelTrain, Releases } from '../types'
 import * as api from '../api'
-import { ErrMsg, relTime } from '../ui'
+import { NoAccessCard, ErrMsg, relTime } from '../ui'
 import { t } from '../i18n'
 import { fmtSpan } from '../project/Live'
 import { hoursToSeconds } from '../flow'
@@ -171,7 +171,7 @@ export function ReleasesView({ isAdmin }: { isAdmin: boolean }) {
       <div className="stack orgpage">
         <h2 className="firmtitle"><span aria-hidden>🚀</span> {t('rel.title')}</h2>
         <p className="muted orgnote">{t('rel.intro')}</p>
-        {!isAdmin && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('company.noAccess')}</p></div>}
+        {!isAdmin && <NoAccessCard text={t('company.noAccess')} />}
         {isAdmin && err && <div role="alert"><ErrMsg text={err} /></div>}
         {isAdmin && !d && !err && <p className="muted">{t('app.loading')}</p>}
         {isAdmin && d?.paused && <div className="card pad"><p className="flowreason" role="status" style={{ margin: 0 }}>{t('rel.paused')}</p></div>}

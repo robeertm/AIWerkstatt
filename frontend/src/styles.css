@@ -410,6 +410,7 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
   .shell.withnav .wrap { margin-left: 0; }
 }
 /* "check for updates" row: same column as the page content (wrap = 940 px; with the side bar 220 px + 940 px) */
+.updcheck.hush { visibility: hidden; }
 .updcheck { max-width: 940px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .45rem 1rem .5rem; font-size: .85rem; }
 @media (min-width: 900px) { .updcheck.withnav { max-width: 1160px; padding-left: calc(220px + 1rem); } }
 .firmtitle { margin: 0; font-size: 1.3rem; }
@@ -1018,8 +1019,11 @@ a.plcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .kn-previewbox { min-height: 18rem; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); overflow-wrap: anywhere; }
 .kn-target { overflow-wrap: anywhere; }
 .kn-ok { align-self: flex-start; border-color: color-mix(in srgb, var(--good) 60%, transparent); color: var(--ink-good); cursor: default; }
-.kn-revs { list-style: none; margin: 0; padding: .3rem; display: flex; flex-direction: column; gap: .2rem; }
-.kn-rev { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; min-height: 44px; padding: .4rem .7rem; background: transparent; border: 1px solid transparent; border-radius: 10px; color: var(--text); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+.kn-revs { list-style: none; margin: 0; padding: .3rem; display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+/* a flex item never shrinks below its content by default: the chosen row's frame then stuck out past the card padding on a phone */
+.kn-revs > li { min-width: 0; max-width: 100%; }
+.kn-rev > * { min-width: 0; overflow-wrap: anywhere; }
+.kn-rev { width: 100%; max-width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; min-height: 44px; padding: .4rem .7rem; background: transparent; border: 1px solid transparent; border-radius: 10px; color: var(--text); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
 .kn-rev:hover { background: var(--surface-2); }
 .kn-rev.on { border-color: var(--accent); background: var(--surface-2); }
 .kn-rev:disabled { opacity: .55; cursor: default; }

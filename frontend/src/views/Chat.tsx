@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as api from '../api'
-import { ErrMsg } from '../ui'
+import { ErrMsg, NoAccessPage } from '../ui'
 import { fmtDateTime, t } from '../i18n'
 import { useGuest } from '../security/role'
 import { refreshChatUnread } from '../chatUnread'
@@ -203,6 +203,7 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
   const [view, setView] = useState<ChatView | null>(null)
   const [work, setWork] = useState<WorkView | null>(null)
   const [err, setErr] = useState('')
+  const [denied, setDenied] = useState(false)
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Pending[]>([])
   const [busy, setBusy] = useState(false)
@@ -221,7 +222,7 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
 
   const load = useCallback(() => {
     api.getChiefWork().then(setWork).catch(() => { /* the side panel waits for the next poll */ })
-    return api.getChat(0, 100).then((v) => { setView(v); setErr('') }).catch((e) => setErr((e as Error).message))
+    return api.getChat(0, 100).then((v) => { setView(v); setErr('') }).catch((e) => { setErr((e as Error).message); setDenied((e as { status?: number }).status === 403) })
   }, [])
   useEffect(() => { load(); const iv = setInterval(load, POLL_MS); return () => clearInterval(iv) }, [load])
 
@@ -274,6 +275,8 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
     return () => ro.disconnect()
   }, [view === null])
 
+  // a guest (or a refused request) gets the same page shape as every other closed page: title, card, way back
+  if (!view && (guest || denied)) return <NoAccessPage icon="🧑‍✈️" title={t('chat.title')} text={t('chat.noAccess')} />
   if (!view) return <div className="wrap chatpage">{err ? <p className="chaterr" role="alert"><ErrMsg text={err} /></p> : <p className="muted">{t('app.loading')}</p>}</div>
 
   const role = guest ? 'guest' : isAdmin ? 'admin' : 'member'

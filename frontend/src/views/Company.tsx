@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FirmDepartment, FirmService, FirmTile, FirmView, RelatedItem, RelatedView } from '../types'
 import * as api from '../api'
-import { ErrMsg, relTime } from '../ui'
+import { NoAccessCard, ErrMsg, relTime } from '../ui'
 import { t } from '../i18n'
 import { svcText, svcLine } from '../firmText'
 import { AgentLive, MODEL_LABEL, fmtSpan } from '../project/Live'
@@ -278,7 +278,7 @@ export function Company({ book = false, flow = false }: { book?: boolean; flow?:
         </div>
         {err && <div role="alert"><ErrMsg text={err} /></div>}
         {!v && !err && <p className="muted">{t('app.loading')}</p>}
-        {v && !v.content && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('company.noAccess')}</p></div>}
+        {v && !v.content && <NoAccessCard text={t('company.noAccess')} />}
         {v && v.content && (
           <div className="orgtree" data-org="tree">
             <ChiefCard v={v} />
