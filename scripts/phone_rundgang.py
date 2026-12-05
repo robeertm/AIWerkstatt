@@ -43,6 +43,7 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
 import book_rundgang as bk  # noqa: E402
 import chat_rundgang as ch  # noqa: E402
 import chief_home_rundgang as chh  # noqa: E402  (the Chief home: chat with work per message, panel)
+import updates_rundgang as uw  # noqa: E402  (the updates view: watched containers, runs)
 import company_rundgang as co  # noqa: E402
 import errors_rundgang as base  # noqa: E402
 import flow_rundgang as fl  # noqa: E402
@@ -210,6 +211,11 @@ def answer(st, method, path, query, body, headers):
         return 200, qt.tiers()
     if path in ("/api/firm/register",):
         return 404, {"error": "nope"}
+    # ---- updates view
+    if path == "/api/firm/update-watch":
+        return 200, uw.watch()
+    if path.startswith("/api/firm/update-watch/runs/"):
+        return 200, uw.protocol(seg[-1])
     # ---- chat
     if path == "/api/firm/chat":
         return 200, chh.chat_view(setup=False)
@@ -828,6 +834,10 @@ def overlays(c):
              opener="[data-dept=build] [data-action=off]", open=click("[data-dept=build] [data-action=off]"), after="form[role=dialog]"),
         dict(name="overlay-plans-ask", firm="on", hash="#/plans/settings-rework", ready="[data-action=approve]",
              opener="[data-action=approve]", open=click("[data-action=approve]"), after="form[role=dialog]"),
+        dict(name="overlay-updates-apply", firm="on", hash="#/updates/i-ready", ready="[data-action=apply-now]",
+             opener="[data-action=apply-now]", open=click("[data-action=apply-now]"), after="[data-confirm=apply]"),
+        dict(name="overlay-updates-kill", firm="on", hash="#/updates", ready="[data-action=kill]",
+             opener="[data-action=kill]", open=click("[data-action=kill]"), after="[role=dialog] input[type=password]"),
         dict(name="overlay-chief-settings", firm="on", hash="#/chat", ready=".chatgear", opener=".chatgear",
              open=click(".chatgear"), after="[data-sheet=chief] select"),
     ]
@@ -883,7 +893,7 @@ def tour(c):
             p.locator("[data-repo=shop] [data-act=approve]").click()
             p.wait_for_selector("[data-act=approve-panel]")
         c.scene("releases-approve", "#/releases", "[data-repo=shop] [data-act=approve]", prep=approve)
-        c.scene("updates", "#/updates", ".firmsoon, .wrap")
+        c.scene("updates", "#/updates", "[data-action=kill], .firmsoon")
         c.scene("reports", "#/reports", "[data-testid=report-list]")
         c.scene("reports-detail", "#/reports/2026-12-02", "[data-testid=report-detail] [data-section]")
         c.scene("reports-notifier", "#/reports/notifier", "[data-testid=notifier]")

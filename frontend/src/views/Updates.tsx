@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { UpdateInfo, UpdateWatchView, WatchItem, WatchProtocol, WatchSample } from '../types'
 import * as api from '../api'
 import { ErrMsg } from '../ui'
+import { Overlay } from '../overlay/Overlay'
 import { t, fmtNum, fmtDateTime, fmtAgo } from '../i18n'
 import {
   FILTERS, HOLD_CHOICES, OPEN_UPDATER_EVENT, applyFilter, canApplyNow, canHold, canSkip, canSwitchMode, compareRows, countOf, hasWorse, healthKey,
@@ -52,21 +53,21 @@ function KillAsk({ off, onDone, onClose }: { off: boolean; onDone: () => void; o
     finally { setBusy(false) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
+    <Overlay onClose={onClose}>
       <form className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('company.kill.title')} style={{ maxWidth: 380 }}
-            onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (pin && !busy) submit() }}>
+            onSubmit={(e) => { e.preventDefault(); if (pin && !busy) submit() }}>
         <b>{off ? t('updates.kill.askOff') : t('updates.kill.askOn')}</b>
         <span className="muted orgnote">{t('company.kill.pinHint')}</span>
         <input className="input" type="password" inputMode="numeric" autoComplete="current-password" autoFocus
                placeholder={t('company.kill.pin')} aria-label={t('company.kill.pin')}
                value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))} />
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="row modalactions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('updates.ask.cancel')}</button>
           <button type="submit" className={`btn ${off ? 'danger' : 'primary'}`} disabled={busy || !pin} data-confirm="kill">{off ? t('updates.kill.stop') : t('updates.kill.resume')}</button>
         </div>
       </form>
-    </div>
+    </Overlay>
   )
 }
 
@@ -259,17 +260,17 @@ function ApplyAsk({ i, onDone, onClose }: { i: WatchItem; onDone: (it: WatchItem
     catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
   return (
-    <div className="scrim" onClick={onClose}>
-      <div className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('updates.ask.apply.title')} style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+    <Overlay onClose={onClose}>
+      <div className="card modal pad stack fadein" role="dialog" aria-modal="true" aria-label={t('updates.ask.apply.title')} style={{ maxWidth: 420 }}>
         <b>{t('updates.ask.apply.title')}</b>
         <span className="muted orgnote">{t('updates.ask.apply.text', { name: i.name, min: 10 })}</span>
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
-        <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="row modalactions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('updates.ask.cancel')}</button>
           <button type="button" className="btn primary" disabled={busy} data-confirm="apply" onClick={go}>{busy ? t('updates.ask.working') : t('updates.ask.apply.go')}</button>
         </div>
       </div>
-    </div>
+    </Overlay>
   )
 }
 
