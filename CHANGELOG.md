@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Interim acceptance of milestone 1** (`scripts/acceptance_rundgang.py`, `docs/acceptance-m1.md`): one walk-through on
+  fresh real instances (demo provider, company part on, sign-in security on) that clicks through sign-in with a second
+  factor, every tab and the links of the company page, the chat (question by button, proposal with the confirmation,
+  message), knowledge (new, search, edit, history, restore), capacity and quota, both languages and the role matrix
+  admin/member/guest; with the switch off it checks that nothing of the company part is drawn or asked for and compares the
+  gallery and project page pixel by pixel with the old UI. `backend/tests/test_acceptance_rundgang.py` pins the role table
+  against the routes and the router's navigation list.
+
 ## 0.69.1 — 2026-12-05
 
 ### Fixed
