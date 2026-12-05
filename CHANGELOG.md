@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.70.0 — 2026-12-05
+
 ### Added
 - **Smooth on small phones (375 and 320 px wide)**: every dialog, sheet and menu now goes through one overlay stack. While
   one is open the page behind no longer scrolls (also on iOS), is inert (no taps, no focus), focus moves into the overlay
