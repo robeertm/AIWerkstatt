@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { KnowledgeDoc, KnowledgeDocRow, KnowledgeIndex, KnowledgeList, KnowledgeRevision } from '../types'
 import * as api from '../api'
-import { ErrMsg, relTime } from '../ui'
+import { NoAccessCard, ErrMsg, relTime } from '../ui'
 import { t, fmtDateTime } from '../i18n'
 import { Markdown } from './KnowledgeMarkdown'
 import {
@@ -447,7 +447,7 @@ export function Knowledge({ role, sub }: { role: string; sub: string[] }) {
             </div>
           )}
         </div>
-        {!canRead(role) && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('knowledge.noAccess')}</p></div>}
+        {!canRead(role) && <NoAccessCard text={t('knowledge.noAccess')} />}
         {canRead(role) && off && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('knowledge.off')}</p></div>}
         {canRead(role) && !off && (
           <>

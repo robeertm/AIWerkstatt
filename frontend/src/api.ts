@@ -26,8 +26,9 @@ const fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
 async function j<T>(r: Response): Promise<T> {
   if (!r.ok) {
     let raw = ''
-    try { raw = String((await r.json()).error || '') } catch { /* not JSON (proxy page): the status decides */ }
-    const e = new Error(explain({ status: r.status, raw })) as Error & { status?: number }
+    let needLogin = false
+    try { const b = await r.json(); raw = String(b.error || ''); needLogin = !!b.need_login } catch { /* not JSON (proxy page): the status decides */ }
+    const e = new Error(explain({ status: r.status, raw, needLogin })) as Error & { status?: number }
     e.status = r.status
     throw e
   }

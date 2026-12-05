@@ -79,7 +79,7 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
   )
 }
 
-/** `quiet`: no idle "check for updates" line (the Chief's page); a found, scheduled, running or failed update still shows. */
+/** `quiet`: the idle "check for updates" line is kept but hidden (the Chief's page); a found, scheduled, running or failed update still shows. */
 export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; quiet?: boolean }) {
   const [u, setU] = useState<UpdateInfo | null>(null)
   const [hidden, setHidden] = useState(false)
@@ -165,9 +165,10 @@ export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; 
     )
   // No update pending (fresh, dismissed, or not yet checked): always offer an active,
   // live check — a plain reload uses the 1-hour cache, this asks GitHub right now.
-  if (quiet && !failed && state !== 'error') return null
+  // On the Chief's page the idle line stays in the layout but invisible: the side bar then starts at the same height on every page.
+  const hush = quiet && !failed && state !== 'error'
   return (
-    <div className={`updcheck${firm ? ' withnav' : ''}`}>
+    <div className={`updcheck${firm ? ' withnav' : ''}${hush ? ' hush' : ''}`} aria-hidden={hush || undefined}>
       <button className="chip" onClick={check} disabled={state === 'checking'} title={t('update.checkTitle')}>
         {state === 'checking' ? t('update.checking') : `⟳ ${t('update.check')}`}
       </button>

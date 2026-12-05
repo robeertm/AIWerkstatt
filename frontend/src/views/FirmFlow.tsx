@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FirmFlow, FirmFlowItem } from '../types'
 import * as api from '../api'
-import { ErrMsg, relTime } from '../ui'
+import { NoAccessCard, ErrMsg, relTime } from '../ui'
 import { t } from '../i18n'
 import { fmtSpan } from '../project/Live'
 import { applyFilter, FILTERS, hoursToSeconds, reasonKey, stationKey, STATION_COLOR, whereLine, whoKey, type FlowFilter } from '../flow'
@@ -89,7 +89,7 @@ export function FirmFlowView() {
         <p className="muted orgnote">{t('reqflow.intro')}</p>
         {err && <div role="alert"><ErrMsg text={err} /></div>}
         {!d && !err && <p className="muted">{t('app.loading')}</p>}
-        {d && !d.content && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('company.noAccess')}</p></div>}
+        {d && !d.content && <NoAccessCard text={t('company.noAccess')} />}
         {d && d.content && (
           <>
             <div className="flowfilters" role="group" aria-label={t('reqflow.filter')}>

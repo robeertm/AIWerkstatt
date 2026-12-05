@@ -9,6 +9,28 @@ export function ErrMsg({ text }: { text: string }) {
   return <span className="errmsg">{now ? <b>{what}</b> : what}{now && <span className="errnow">{now}</span>}</span>
 }
 
+/** One shape for every page the signed-in person may not open: the same card as the others, one sentence, a way back. */
+export function NoAccessCard({ text }: { text: string }) {
+  return (
+    <div className="card pad stack" role="status" data-noaccess>
+      <p className="muted" style={{ margin: 0 }}>{text}</p>
+      <div><a className="btn linkbtn" href="#/gallery">{t('access.back')}</a></div>
+    </div>
+  )
+}
+
+/** A whole page (title + no-access card) for views that did not get as far as drawing their own head. */
+export function NoAccessPage({ icon, title, text }: { icon: string; title: string; text: string }) {
+  return (
+    <div className="wrap fadein">
+      <div className="stack orgpage">
+        <div className="between orgtop"><h2 className="firmtitle"><span aria-hidden>{icon}</span> {title}</h2></div>
+        <NoAccessCard text={text} />
+      </div>
+    </div>
+  )
+}
+
 // Shown on every page while the server doesn't answer; leaves by itself with the next answer.
 export function OfflineBanner() {
   const off = useSyncExternalStore(api.subscribeOffline, api.isOffline)

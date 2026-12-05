@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { IssueAnalysis, IssueCase, IssueCaseDetail, IssueDraft, IssueProof, IssueLedgerRow, IssueList, IssueReporter } from '../types'
 import * as api from '../api'
-import { ErrMsg } from '../ui'
+import { NoAccessCard, ErrMsg } from '../ui'
 import { t, fmtAgo, fmtDateTime } from '../i18n'
 import { fmtSpan } from '../project/Live'
 import {
@@ -530,7 +530,7 @@ export function Issues({ isAdmin, sub }: { isAdmin: boolean; sub: string[] }) {
           <h2 className="firmtitle"><span aria-hidden>🐞</span> {t('issues.title')}</h2>
           {isAdmin && !off && <Tabs active={page.page === 'tab' ? page.tab : null} />}
         </div>
-        {!isAdmin && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('issues.adminOnly')}</p></div>}
+        {!isAdmin && <NoAccessCard text={t('issues.adminOnly')} />}
         {isAdmin && off && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('issues.off')}</p></div>}
         {isAdmin && !off && page.page === 'case' && <CaseDetailView id={page.id} />}
         {isAdmin && !off && page.page === 'tab' && page.tab === 'cases' && <><p className="muted orgnote">{t('issues.intro')}</p><CaseList /></>}

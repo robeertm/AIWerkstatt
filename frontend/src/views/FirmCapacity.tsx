@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CapacityAccount, CapacityDept, CapacityRun, FirmCapacity, PoolSnapshot } from '../types'
 import * as api from '../api'
-import { ErrMsg } from '../ui'
+import { NoAccessCard, ErrMsg } from '../ui'
 import { t } from '../i18n'
 import { runTime, QueueList } from '../pool/Pool'
 import { MODEL_LABEL } from '../project/Live'
@@ -181,7 +181,7 @@ export function FirmCapacityView() {
           <p className="muted orgnote">{t('capacity.intro')}</p>
           {err && <div role="alert"><ErrMsg text={err} /></div>}
           {!d && !err && <p className="muted">{t('app.loading')}</p>}
-          {d && !d.content && <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('company.noAccess')}</p></div>}
+          {d && !d.content && <NoAccessCard text={t('company.noAccess')} />}
           {d && d.content && (
             <>
               <div className="orgrow capdepts">{d.departments.map((x) => <Dept key={x.id} d={x} canControl={d.can_control} onSwitch={setSw} />)}</div>

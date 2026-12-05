@@ -7,7 +7,7 @@
  * Format of a message: "<what happened>\n<what now>" (ErrMsg in App.tsx renders the two lines).
  */
 
-export type ErrInfo = { status?: number; raw?: string; network?: boolean; cancelled?: boolean }
+export type ErrInfo = { status?: number; raw?: string; needLogin?: boolean; network?: boolean; cancelled?: boolean }
 
 import { t } from './i18n/core.ts'
 
@@ -56,7 +56,8 @@ export function explain(info: ErrInfo): string {
     return msg('err.probeMode')
   if (/too many requests/i.test(raw) || s === 429)
     return msg('err.tooMany')
-  if (s === 401) return msg('err.signedOut')
+  // 401 with a reason from the sign-in routes (wrong name/PIN, wrong second code) is not a lapsed session; only need_login is.
+  if (s === 401) return !info.needLogin && raw && !/^please sign in\.?$/i.test(raw.trim()) ? msg('err.wrongCode') : msg('err.signedOut')
   if (s === 403) return msg('err.forbidden')
   if (s === 404) return msg('err.notFound')
   if (s === 409 && raw && !looksRaw(raw)) return msgRaw(raw.replace(/[.\s]+$/, '') + '.', 'err.serverSentence.now')

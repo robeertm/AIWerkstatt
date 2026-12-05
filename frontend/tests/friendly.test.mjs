@@ -57,6 +57,17 @@ test('failed task keeps a plain sentence but adds What now', () => {
   assert.match(m, /package\.json/); assert.match(m, /What now\?/)
 })
 
+test('a wrong PIN or code is not "signed out"; only need_login is', () => {
+  setLang('en')
+  const wrong = explain({ status: 401, raw: 'The code does not match.' })
+  assert.match(wrong, /not right/); assert.doesNotMatch(wrong, /signed out/i)
+  assert.match(explain({ status: 401, raw: 'Wrong name or PIN.' }), /not right/)
+  assert.match(explain({ status: 401, raw: 'Sign in again.', needLogin: true }), /signed out/i)
+  assert.match(explain({ status: 401, raw: 'Please sign in.' }), /signed out/i)
+  setLang('de')
+  try { assert.match(explain({ status: 401, raw: 'Wrong PIN.' }), /stimmt nicht/) } finally { setLang('en') }
+})
+
 test('the same failure speaks German after the language switch, with the same two-line shape', () => {
   setLang('de')
   try {
