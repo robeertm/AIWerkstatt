@@ -83,6 +83,13 @@ def work_view(mode="leading"):
         "waiting": {"questions": 1, "proposals": 0, "messages": 1}, "mode": mode, "budget": {"daily": 20, "left": 17}}
 
 
+# the page lock of the shared overlay stack (frontend/src/overlay/stack.ts, docs/phone-layout.md): <html> overflow hidden,
+# <body> position fixed with top = -scroll position, html[data-scroll-locked]; "any" = a trace of it is left
+LOCKED_JS = """(() => { const h = document.documentElement, s = document.body.style;
+  const flag = h.hasAttribute('data-scroll-locked'), ov = h.style.overflow === 'hidden', fx = s.position === 'fixed';
+  return {locked: flag && ov && fx, any: flag || ov || fx || s.overflow === 'hidden', top: s.top} })()"""
+
+
 SETUP = {"needed": True, "recommended": "leading", "daily_actions": 20, "actions_left": 20, "choices": [5, 10, 20, 50, 100],
          "never": ["release", "publish"], "done": None}
 
@@ -124,7 +131,7 @@ def main():
     from playwright.sync_api import sync_playwright
     srv = upd.serve(cr.find_dist(a.dist or packed_dist()))
     root = "http://127.0.0.1:%d" % srv.server_address[1]
-    problems, findings, browsers = [], [], set()
+    problems, findings, browsers, notes = [], [], set(), []
     widths = [int(x) for x in a.breiten.split(",")]
     schemes = a.farben.split(",")
     with sync_playwright() as pw:
@@ -132,16 +139,22 @@ def main():
             for b in widths:
                 eng_name = a.engine or ("webkit" if b <= 500 else "chromium")
                 browsers.add(eng_name)
-                br = getattr(pw, eng_name).launch()
+                B = {"br": getattr(pw, eng_name).launch()}     # replaced after a browser crash (see home())
                 opts = dict(viewport={"width": b, "height": PHONE_H.get(b, 844) if b <= 500 else 900},
                             color_scheme="dark" if farbe == "dunkel" else "light", reduced_motion="reduce")
                 if b <= 500:
                     opts.update(is_mobile=True, has_touch=True, device_scale_factor=2)
-                cx = br.new_context(**opts)
-                cx.add_init_script("localStorage.setItem('aiw_onboarded','1')")
+                # one fresh context per page: WebKit on the review runner crashes now and then (also on main, without any
+                # overlay) when a page of a context is closed and the next one opens in the same context
+                ctxs = []
                 sent = []
 
                 def page(view, role="admin", picture=SKETCH):
+                    while ctxs:
+                        ctxs.pop().close()
+                    cx = B["br"].new_context(**opts)
+                    cx.add_init_script("localStorage.setItem('aiw_onboarded','1')")
+                    ctxs.append(cx)
                     p = cx.new_page()
                     p.set_default_navigation_timeout(90000)    # a busy runner: a cold page may take longer than 30 s
                     get = base.answers([base.PROJ])
@@ -169,6 +182,36 @@ def main():
                         r.fulfill(status=st, content_type="application/json", body=json.dumps(data))
                     p.route("**/api/**", route)
                     return p
+
+                def home(view, role="admin", picture=SKETCH, ready=".chatlist [data-id]"):
+                    """The Chief home, ready. WebKit on the review runner crashes now and then while a page opens (measured:
+                    main without this change too, 5 of 10 runs); then once more in a fresh browser, noted, not a finding."""
+                    for attempt in range(3):
+                        p = page(view, role=role, picture=picture)
+                        try:
+                            p.goto(root + "/", wait_until="domcontentloaded")
+                            p.wait_for_selector(ready)
+                            return p
+                        except Exception as e:  # noqa: BLE001
+                            msg = (str(e).splitlines() or ["error"])[0]
+                            if attempt == 2:
+                                raise
+                            notes.append("%d %s: page opened again after %r" % (b, farbe, msg[:80]))
+                            try:
+                                p.close()
+                            except Exception:  # noqa: BLE001
+                                pass
+                            if "crash" in msg.lower():
+                                while ctxs:
+                                    try:
+                                        ctxs.pop().close()
+                                    except Exception:  # noqa: BLE001
+                                        pass
+                                try:
+                                    B["br"].close()
+                                except Exception:  # noqa: BLE001
+                                    pass
+                                B["br"] = getattr(pw, eng_name).launch()
 
                 def shot(p, name):
                     p.wait_for_timeout(700)
@@ -199,9 +242,7 @@ def main():
                     return p.evaluate("(s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom} }", selector)
 
                 # 1. the empty hash is the Chief: conversation with the work of every message, panel, setup card
-                p = page(chat_view())
-                p.goto(root + "/", wait_until="domcontentloaded")
-                p.wait_for_selector(".chatlist [data-id]")
+                p = home(chat_view())
                 p.wait_for_selector(".workpanel .worksum")
                 if not p.locator(".chatpage").count():
                     problems.append("home %d %s: the empty hash did not open the Chief" % (b, farbe))
@@ -211,11 +252,17 @@ def main():
                     problems.append("home %d %s: acceptance not shown under message 1" % (b, farbe))
                 if not p.locator("[data-card=setup]").count():
                     problems.append("home %d %s: setup card missing for the admin" % (b, farbe))
-                p.wait_for_timeout(500)
-                # the first screen as it opens, before anybody scrolls: the last message above the composer
-                lastb, comp = box(p, ".chatlist > li:last-child"), box(p, ".chatcomposer")
-                hdr = box(p, ".hdr")
-                if not (lastb and comp and hdr and lastb["bottom"] <= comp["top"] + 1 and lastb["top"] >= hdr["bottom"] - 1):
+                # the first screen as it opens, before anybody scrolls: the last message above the composer. The view
+                # follows the page while the work panel and pictures arrive; a slow runner needs more than half a second
+                # for the last step (measured at 320: 98 px short after 0.5 s, at the end after 3 s), so wait up to 3 s
+                for _ in range(12):
+                    p.wait_for_timeout(250)
+                    lastb, comp = box(p, ".chatlist > li:last-child"), box(p, ".chatcomposer")
+                    hdr = box(p, ".hdr")
+                    seen = lastb and comp and hdr and lastb["bottom"] <= comp["top"] + 1 and lastb["top"] >= hdr["bottom"] - 1
+                    if seen:
+                        break
+                if not seen:
                     problems.append("home %d %s: the last message is not visible on the first screen (%r, composer %r, header %r)"
                                     % (b, farbe, lastb, comp, hdr))
                 if p.locator(".updcheck").count():
@@ -288,7 +335,16 @@ def main():
                 p.evaluate("localStorage.removeItem('aiw_chief_setup_later')")
 
                 # 2b. the gear opens the settings sheet; nothing scrolls behind it; Escape closes it
-                p.locator(".chatgear").click()
+                # dispatch, not click(): the test tool's own scroll-into-view would move the page before the sheet opens
+                # the view still follows the page to its end on a slow runner: measure from a resting position
+                y_pre = p.evaluate("window.scrollY")
+                for _ in range(12):
+                    p.wait_for_timeout(250)
+                    y_now = p.evaluate("window.scrollY")
+                    if abs(y_now - y_pre) <= 1:
+                        break
+                    y_pre = y_now
+                p.locator(".chatgear").dispatch_event("click")
                 p.wait_for_selector("[data-sheet=chief] select")
                 if p.locator("[data-sheet=chief] select").count() < 2 or not p.locator("[data-sheet=chief] input[type=checkbox]").count():
                     problems.append("settings %d %s: mode, model or member switch missing in the sheet" % (b, farbe))
@@ -302,8 +358,9 @@ def main():
                 except Exception:   # noqa: BLE001  (no wheel in mobile WebKit: a touch swipe is not scripted, the style decides)
                     pass
                 p.wait_for_timeout(250)
-                if p.evaluate("document.body.style.overflow") != "hidden" or abs(p.evaluate("window.scrollY") - y0) > 1:
-                    problems.append("settings %d %s: the page scrolls behind the sheet" % (b, farbe))
+                lk = p.evaluate(LOCKED_JS)
+                if not lk["locked"] or abs(p.evaluate("window.scrollY") - y0) > 1:
+                    problems.append("settings %d %s: the page scrolls behind the sheet (%r)" % (b, farbe, lk))
                 if b <= 500:
                     bad = small(p, "[data-sheet=chief] select, [data-sheet=chief] .chip, [data-sheet=chief] .chatcheck")
                     if bad:
@@ -315,22 +372,21 @@ def main():
                     findings.append(f)
                 p.keyboard.press("Escape")
                 p.wait_for_timeout(200)
-                if p.locator("[data-sheet=chief]").count() or p.evaluate("document.body.style.overflow") == "hidden":
-                    problems.append("settings %d %s: Escape did not close the sheet cleanly" % (b, farbe))
+                lk = p.evaluate(LOCKED_JS)
+                if p.locator("[data-sheet=chief]").count() or lk["any"] or abs(p.evaluate("window.scrollY") - y_pre) > 1:
+                    problems.append("settings %d %s: Escape did not close the sheet cleanly (%r, y %s -> %s, end %s)"
+                                    % (b, farbe, lk, y_pre, p.evaluate("window.scrollY"),
+                                       p.evaluate("document.documentElement.scrollHeight - innerHeight")))
                 p.close()
 
                 # 2c. a pixel-sized image becomes a clean file tile with its name, never an empty box
-                p = page(chat_view(), picture=__import__("base64").b64decode(cr.PNG))
-                p.goto(root + "/", wait_until="domcontentloaded")
-                p.wait_for_selector("[data-image=plain]")
+                p = home(chat_view(), picture=__import__("base64").b64decode(cr.PNG), ready="[data-image=plain]")
                 if "cart-sketch.png" not in p.inner_text("[data-id='4']"):
                     problems.append("image %d %s: the file tile does not name the image" % (b, farbe))
                 p.close()
 
                 # 3. German
-                p = page(chat_view())
-                p.goto(root + "/", wait_until="domcontentloaded")
-                p.wait_for_selector(".chatlist [data-id]")
+                p = home(chat_view())
                 if b <= 500:
                     p.locator("[data-hdr=menu]").click()
                     p.select_option(".hdrsheet select.langsel", "de")
@@ -351,23 +407,23 @@ def main():
                 p.close()
 
                 # 4. a member: the same home, no setup card, no admin chips
-                p = page(chat_view(role="member"), role="member")
-                p.goto(root + "/", wait_until="domcontentloaded")
-                p.wait_for_selector(".chatlist [data-id]")
+                p = home(chat_view(role="member"), role="member")
                 if p.locator("[data-card=setup]").count() or p.locator(".chatgear").count():
                     problems.append("member %d %s: setup card or settings gear shown" % (b, farbe))
                 if not p.locator(".chathdr [data-chip=mode]").count():
                     problems.append("member %d %s: the mode plaque is missing" % (b, farbe))
                 shot(p, "04-member")
                 p.close()
-                cx.close()
-                br.close()
+                while ctxs:
+                    ctxs.pop().close()
+                B["br"].close()
     srv.shutdown()
     data = layout_check.report(findings, [], widths, ["light" if s == "hell" else "dark" for s in schemes],
                                sorted(browsers), "Chief home (fixture)")
     layout_check.write(data, a.out)
     print(data["line"])
     print("PROBLEMS:", problems or "none")
+    print("NOTES:", notes or "none")
     return 1 if problems or data["open"] else 0
 
 
