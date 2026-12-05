@@ -825,6 +825,8 @@ def overlays(c):
              opener="[data-dept=build] [data-action=off]", open=click("[data-dept=build] [data-action=off]"), after="form[role=dialog]"),
         dict(name="overlay-plans-ask", firm="on", hash="#/plans/settings-rework", ready="[data-action=approve]",
              opener="[data-action=approve]", open=click("[data-action=approve]"), after="form[role=dialog]"),
+        dict(name="overlay-chief-settings", firm="on", hash="#/chat", ready=".chatgear", opener=".chatgear",
+             open=click(".chatgear"), after="[data-sheet=chief] select"),
     ]
     return out
 

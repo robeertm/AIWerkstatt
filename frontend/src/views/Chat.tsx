@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import * as api from '../api'
 import { ErrMsg } from '../ui'
+import { Overlay } from '../overlay/Overlay'
 import { fmtDateTime, t } from '../i18n'
 import { useGuest } from '../security/role'
 import { refreshChatUnread } from '../chatUnread'
@@ -58,18 +58,10 @@ function Attachments({ m }: { m: ChatMessage }) {
 function ChiefSettings({ view, onClose, onMode, onModel, onMemberWrite }: {
   view: ChatView; onClose: () => void; onMode: (m: string) => void; onModel: (model: string, effort: string) => void; onMemberWrite: (on: boolean) => void
 }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', esc)
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'          // nothing scrolls behind the sheet
-    return () => { window.removeEventListener('keydown', esc); document.body.style.overflow = before }
-  }, [onClose])
-  // a portal: an ancestor of the chat (animation, containment) must not turn the fixed scrim into a page-long box
-  return createPortal(
-    <div className="scrim chiefscrim" onClick={onClose}>
-      <section className="card modal stack chiefsheet" role="dialog" aria-modal="true" aria-label={t('chief.home.settings')} data-sheet="chief"
-        onClick={(e) => e.stopPropagation()}>
+  // the shared overlay stack (overlay/Overlay.tsx): portal, page lock, inert background, focus, Escape, swipe down
+  return (
+    <Overlay className="chiefscrim" onClose={onClose}>
+      <section className="card modal stack chiefsheet" role="dialog" aria-modal="true" aria-label={t('chief.home.settings')} data-sheet="chief">
         <div className="between">
           <b>⚙️ {t('chief.home.settings')}</b>
           <button type="button" className="chip chatgearclose" onClick={onClose}>✕ {t('company.sheet.close')}</button>
@@ -95,8 +87,7 @@ function ChiefSettings({ view, onClose, onMode, onModel, onMemberWrite }: {
           <input type="checkbox" checked={view.member_write} onChange={(e) => onMemberWrite(e.target.checked)} />
           <span>{t('chat.member.setting')}</span></label>
       </section>
-    </div>,
-    document.body,
+    </Overlay>
   )
 }
 

@@ -1184,7 +1184,7 @@ span.chatmode { cursor: default; }
   .chatpage { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; grid-template-areas: "head side" "main side"; grid-template-rows: auto 1fr; column-gap: 1rem; align-items: start; }
   .chatpage > .chathdr { grid-area: head; }
   .chatpage > .chatmain { grid-area: main; }
-  .chatpage > .workpanel { grid-area: side; position: sticky; top: 4.4rem; max-height: calc(100vh - 5.4rem); overflow-y: auto; }
+  .chatpage > .workpanel { grid-area: side; position: sticky; top: 4.4rem; max-height: calc(100dvh - 5.4rem); overflow-y: auto; }
   .workpanel .slotrow:has(.workstate) .workmain { flex-basis: 100%; }
   .workpanel .workbody { display: flex; }
   .worksum { cursor: default; pointer-events: none; }
