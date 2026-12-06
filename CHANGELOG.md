@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.70.1 — 2026-12-06
+
 ### Fixed
 - A wrong PIN or a wrong second-factor code no longer says "You are signed out": the sign-in answers carry their own
   reason, so the message now says the name, PIN or code is not right (English and German). "Signed out" stays for a
