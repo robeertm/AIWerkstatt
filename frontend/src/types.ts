@@ -49,9 +49,30 @@ export type FirmCapacity = {
   accounts: CapacityAccount[] | null
 }
 
+// Setup wizard, switch page, demo company (docs/firm-setup.md). `setup` in /api/me is for admins and absent on an
+// instance that never touched the company and has it off.
+export type SetupMode = 'off' | 'simple' | 'full'
+export type SetupState = {
+  format: string; state: 'pending' | 'skipped' | 'done'; mode: SetupMode | 'custom'; chosen: SetupMode | null
+  master_on: boolean; master_source: 'stored' | 'env' | 'default'; env: string; available: boolean; auto_open: boolean
+  demo: boolean; demo_since: string | null; emergency: { at: string; by: string } | null
+}
+export type SetupDefault = { key: string; expected: unknown; value: unknown; ok: boolean }
+export type SetupAccount = { id: string; name: string | null; provider: string | null; kind: string | null; budget_tokens: number | null; window: string | null }
+export type SetupInfo = SetupState & {
+  cards: { id: SetupMode; areas: string[] }[]; defaults: SetupDefault[]; accounts: SetupAccount[]
+  journal: { at: string; by: string; what: string }[]
+}
+export type SwitchRow = { key: string; title: string; purpose: string; label_key: string; locked: boolean; own: boolean; effective: boolean; source: 'app' | 'env' | 'default' | 'locked' }
+export type SwitchPage = {
+  master: { on: boolean; source: 'stored' | 'env' | 'default'; env: string }; areas: SwitchRow[]
+  mode: SetupMode | 'custom'; emergency: { at: string; by: string } | null; defaults: SetupDefault[]
+}
+export type SetupApplyBody = { mode: SetupMode; demo?: boolean; lang?: string; budgets?: Record<string, { budget_tokens?: number | null; window?: string }> }
+
 export type Me =
   | { logged_in: false; users: { name: string; emoji: string }[]; first_run?: boolean }
-  | { logged_in: true; user: User; firm?: FirmState; security?: import('./security/state').SecurityState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)
+  | { logged_in: true; user: User; firm?: FirmState; setup?: SetupState; security?: import('./security/state').SecurityState }   // firm: the company core's master switch and areas (AIWERKSTATT_FIRM)
 
 // Decision register and request book (docs/firm-book.md)
 export type Decision = {

@@ -44,12 +44,13 @@ from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_b
                   flow as firm_flow, night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
                   store as firm_store, secret_mask as firm_secret_mask,
                   related as firm_related, switches as firm_switches, tiers as firm_tiers, update_watch as firm_watch,
-                  view as firm_view, knowledge as firm_knowledge)
+                  view as firm_view, knowledge as firm_knowledge, setup as firm_setup)
 import quota_source
 import issue_api
 import knowledge_api
 import chat_api
 import chief_api
+import setup_api
 import release_api
 import security_api
 from firm import auth as firm_auth
@@ -425,6 +426,11 @@ def me():
                        users=[{"name": x["name"], "emoji": x.get("emoji", "🙂")} for x in users],
                        first_run=bool(first_run))
     out = dict(logged_in=True, user=store.public_user(u), firm=firm_switches.state())
+    if u["role"] == "admin" and not u.get("api"):
+        # the setup entry (docs/firm-setup.md): absent for an instance that never touched the company and has it off
+        st = firm_setup.status()
+        if st["available"]:
+            out["setup"] = st
     if security_api.on() and not u.get("api"):
         out["security"] = security_api.me_security(u)
     return jsonify(out)
@@ -2384,6 +2390,9 @@ API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm
 
 # ---- knowledge store (docs/knowledge-store.md): members read, admins write; no token profile reaches it yet ----
 knowledge_api.install(app, admin_required, current_user)
+
+# ---- setup wizard, switch page, demo company (docs/firm-setup.md): admins only, reachable while the company is off ----
+setup_api.install(app, admin_required, current_user, _connected_providers)
 
 # ---- Chief runtime (docs/chief-runtime.md): the chief token's positive list = reads of the company + its own routes ----
 def _chief_slots():

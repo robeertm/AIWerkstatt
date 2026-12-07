@@ -79,6 +79,18 @@ export const loginSecond = (body: { method: 'totp' | 'recovery'; code: string } 
 export const logout = () => req('/api/logout', 'POST').then(j<{ ok: boolean }>)
 export const changePin = (pin: string) => req('/api/me/pin', 'POST', { pin }).then(j<{ ok: boolean }>)
 
+// setup wizard, switch page, demo company (docs/firm-setup.md): admins only, reachable while the company is off
+export const getSetup = () => fetch('/api/setup').then(j<import('./types').SetupInfo>)
+export const applySetup = (body: import('./types').SetupApplyBody) =>
+  req('/api/setup/apply', 'POST', body).then(j<{ status: import('./types').SetupState; accounts: string[]; budgets: string[]; demo: boolean }>)
+export const skipSetup = () => req('/api/setup/skip', 'POST', {}).then(j<import('./types').SetupState>)
+export const getSwitches = () => fetch('/api/setup/switches').then(j<import('./types').SwitchPage>)
+export const setSwitch = (key: string, on: boolean) =>
+  req(`/api/setup/switches/${encodeURIComponent(key)}`, 'PUT', { on }).then(j<import('./types').SwitchPage>)
+export const emergencyStop = () => req('/api/setup/emergency-stop', 'POST', {}).then(j<import('./types').SwitchPage>)
+export const demoOn = (lang: string) => req('/api/setup/demo', 'POST', { lang }).then(j<{ made: boolean; status: import('./types').SetupState }>)
+export const demoOff = () => req('/api/setup/demo', 'DELETE').then(j<{ removed: number; status: import('./types').SetupState }>)
+
 // users
 export const getUsers = () => fetch('/api/users').then(j<{ users: User[] }>)
 export const addUser = (name: string, pin: string, role: string, emoji: string) =>

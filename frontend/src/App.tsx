@@ -26,6 +26,9 @@ import { ReleasesView } from './views/Releases'
 import { FirmCapacityView } from './views/FirmCapacity'
 import { Plans } from './views/Plans'
 import { Updates } from './views/Updates'
+import { Settings } from './views/Settings'
+import { SetupWizard } from './dialogs/SetupWizard'
+import { settingsOffered, wizardDue } from './setup'
 import { flowTabFromSub } from './flow'
 import { ProvidersModal, RenewBanner } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
@@ -51,6 +54,8 @@ export default function App() {
   const [showAccount, setShowAccount] = useState(false)
   const [showSecurity, setShowSecurity] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  const [showWizard, setShowWizard] = useState(false)
+  const [wizardSeen, setWizardSeen] = useState(false)    // the wizard opens by itself once per page load
   const [onboard, setOnboard] = useState(() => !localStorage.getItem('aiw_onboarded'))
   const [version, setVersion] = useState('')
   const [down, setDown] = useState(false)
@@ -64,9 +69,10 @@ export default function App() {
   const firm = !!(me && me.logged_in && me.firm?.on)
   // the Chief is the home of the company (docs/chief-central.md): company on, Chief area on, not a guest
   const chiefHome = !!(me && me.logged_in && me.firm?.on && me.firm.features.some((f) => f.key === 'chief' && f.enabled) && me.user.role !== 'guest')
-  const route = visibleRoute(rawRoute, firm, chiefHome)
+  const settingsOn = !!(me && me.logged_in && me.user.role === 'admin' && settingsOffered(me.setup))
+  const route = visibleRoute(rawRoute, firm, chiefHome, settingsOn)
   // A new page starts at the top (the hash changes, the browser would keep the old scroll position).
-  useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : ''])
+  useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : route.page === 'settings' ? 'settings' : ''])
 
   if (!me) return down
     ? <div className="center"><div className="card pad stack" style={{ maxWidth: 420, textAlign: 'center' }} role="alert"><div style={{ fontSize: '1.6rem' }}>📡</div><ErrMsg text={offlineText()} /></div></div>
@@ -94,12 +100,14 @@ export default function App() {
   const chiefPage = chatOn && chiefHome
   const sec = me.security?.on ? me.security : undefined
   const deadline = sec ? deadlineMs(sec.enroll_deadline) : null
+  const wizardOpen = isAdmin && !user.must_change && (showWizard || (!wizardSeen && wizardDue(me.setup)))
   const closeOnboard = () => { setOnboard(false); setShowHelp(false); localStorage.setItem('aiw_onboarded', '1') }
   const toGallery = () => go({ page: 'gallery' })
   const toHome = () => go({ page: 'home' })
   const openThread = (tid: number) => go({ page: 'thread', tid })
   const view = (
     <>
+      {route.page === 'settings' && <Settings isAdmin={isAdmin} setup={me.setup} onWizard={() => setShowWizard(true)} onChanged={refreshMe} />}
       {route.page === 'gallery' && <Gallery isAdmin={isAdmin} perAccountQuota={firm && !!me.firm?.features.some((f) => f.key === 'quota' && f.enabled)} onOpen={(id) => go({ page: 'project', id })} onOpenThread={openThread} />}
       {route.page === 'project' && <ProjectView id={route.id} isAdmin={isAdmin} onBack={toGallery} onOpenThread={openThread} />}
       {route.page === 'thread' && <ThreadView tid={route.tid} accent={THREAD_ACCENT} isAdmin={isAdmin} onBack={toGallery} />}
@@ -129,6 +137,7 @@ export default function App() {
           {!guest && <button className="chip" onClick={() => setShowProviders(true)}>⚙️ {t('app.providers')}</button>}
           <button className="chip" onClick={() => setShowUsage(true)}>📊 {t('app.usage')}</button>
           {isAdmin && <button className="chip" onClick={() => setShowUsers(true)}>👥 {t('app.users')}</button>}
+          {settingsOn && <a className="chip" href="#/settings" data-hdr="settings">🎚️ {t('settings.link')}</a>}
           {!guest && <button className="chip" title={t('app.help')} aria-label={t('app.help')} onClick={() => setShowHelp(true)}>❔</button>}
           <button className="chip" title={t('app.account')} onClick={() => setShowAccount(true)}>{user.emoji} {user.name}</button>
           <LangSwitch />
@@ -137,6 +146,7 @@ export default function App() {
         </div>
         <HeaderMenu user={user} version={version} isAdmin={isAdmin} guest={guest}
           onProviders={() => setShowProviders(true)} onUsage={() => setShowUsage(true)} onUsers={() => setShowUsers(true)}
+          onSettings={settingsOn ? () => go({ page: 'settings', sub: [] }) : undefined}
           onAccount={() => setShowAccount(true)} onHelp={() => setShowHelp(true)} onSignOut={() => api.logout().then(refreshMe)} />
       </div>
       {isAdmin && <UpdateBanner firm={firm} quiet={chiefPage} />}
@@ -165,7 +175,10 @@ export default function App() {
       {showAccount && <ChangePin forced={false} onDone={() => { setShowAccount(false); refreshMe() }} onClose={() => setShowAccount(false)}
         onSecurity={sec ? () => { setShowAccount(false); setShowSecurity(true) } : undefined} />}
       {showSecurity && sec && <SecurityModal security={sec} onClose={() => setShowSecurity(false)} onChanged={refreshMe} />}
-      {!guest && (onboard || showHelp) && !user.must_change && <Onboarding onClose={closeOnboard} />}
+      {!guest && (onboard || showHelp) && !user.must_change && !wizardOpen && <Onboarding onClose={closeOnboard} firm={firm} />}
+      {wizardOpen && <SetupWizard secondFactor={sec ? !!user.second_factor : null} onProviders={() => setShowProviders(true)}
+        onSecurity={sec ? () => setShowSecurity(true) : undefined}
+        onClose={() => { setShowWizard(false); setWizardSeen(true); setOnboard(false); localStorage.setItem('aiw_onboarded', '1'); refreshMe() }} />}
       {user.must_change && <ChangePin forced onDone={refreshMe} />}
       <ConfirmDialog />
     </GuestContext.Provider>

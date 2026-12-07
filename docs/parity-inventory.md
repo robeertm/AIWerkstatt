@@ -124,3 +124,4 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 | Releases view (`firm/release_view.py`, `/api/firm/releases`, `#/releases`) | generic, no private counterpart | `docs/release-view.md` |
 | Updates view (`#/updates`, `firm/update_watch.py` actions, `/api/firm/update-watch/items/<id>/{apply-now,hold,skip}`) | generic, no private counterpart (the private side has update watches of two specific houses) | `docs/firm-updates.md` |
 | Interim acceptance of milestone 1 (`scripts/acceptance_rundgang.py`, role table test) | generic, no private counterpart | `docs/acceptance-m1.md` |
+| Setup wizard, switch page, safe defaults, demo company (`firm/setup.py`, `setup_api.py`, `#/settings`, stored choice in `<data>/firm/switches.json`) | generic, no private counterpart (the private side is configured by its operator in files) | `docs/firm-setup.md` |

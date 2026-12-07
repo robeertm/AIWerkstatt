@@ -9,6 +9,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## 0.71.0 — 2026-12-07
 
 ### Added
+- **Setup wizard, switch page, safe defaults and demo company** (`docs/firm-setup.md`): an assistant that opens once for an
+  admin while the company is on and can be skipped at every step or run again (second factor, providers, mode off / simple /
+  full, budgets per API-key account, optional repository and webhook with write-only credentials, summary). A **switch page**
+  at `#/settings` lists every function with plain words and the source of its value, with an **emergency stop** that switches
+  the company off at once and deletes nothing. The choice made in the app is stored beside the database (the `firm` worker reads
+  the same file) and wins over the environment; protections (events, register, audit, secrets, sign-in security) cannot be
+  switched off from the app. **Safe defaults** (Chief observer, issue drafts only, update watch and regulator observe, no
+  notifier) are read from the code that decides them and checked by a test. A **demo company** fills the app with example
+  decisions, requests, notes and one conversation without any key and removes exactly what it added. The welcome tour follows the
+  navigation while the company is on. Instances that never use it behave as before. English and German.
 - **Interim acceptance of milestone 1** (`scripts/acceptance_rundgang.py`, `docs/acceptance-m1.md`): one walk-through on
   fresh real instances (demo provider, company part on, sign-in security on) that clicks through sign-in with a second
   factor, every tab and the links of the company page, the chat (question by button, proposal with the confirmation,

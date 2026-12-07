@@ -1229,3 +1229,35 @@ span.chatmode { cursor: default; }
   .updcmp td { padding: .45rem .4rem .45rem 0; border-bottom: 1px solid var(--border); text-align: left; }
   .updcmp thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 }
+
+/* ---- setup wizard and company settings (entry E1, docs/firm-setup.md) ---- */
+.wizard { max-width: 520px; }
+.wizard .wzhead { margin: 0; font-size: 1.1rem; }
+.wizard .wzcount { font-size: .8rem; }
+.wizard .wzactions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.wizard .wzactions .btn { min-height: 44px; }
+.wizard .wzerr, .settingspage .wzerr { color: var(--bad); font-size: .88rem; }
+.wizard .wzitem { display: flex; align-items: flex-start; gap: .7rem; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.wizard .wzlist, .settingspage .wzlist { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .3rem; }
+.settingspage .wzlist { list-style: none; padding-left: 0; }
+.wizard .wzmodes { display: flex; flex-direction: column; gap: .5rem; }
+.wizard .wzmode { display: flex; align-items: flex-start; gap: .7rem; min-height: 44px; padding: .75rem .85rem; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; background: var(--surface-2); }
+.wizard .wzmode.on { border-color: var(--accent); background: #7c6cf01f; }
+.wizard .wzmode input, .wizard .wzcheck input { width: 22px; height: 22px; flex: 0 0 22px; margin: .1rem 0 0; accent-color: var(--accent); cursor: pointer; }
+.wizard .wzcheck { display: flex; align-items: flex-start; gap: .6rem; min-height: 44px; cursor: pointer; }
+.wizard .wzbudget { display: flex; flex-wrap: wrap; gap: .5rem; }
+.wizard .wzbudget .input { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
+.wizard input.input, .wizard select.input { min-height: 44px; }
+.settingspage .swmaster { flex-wrap: wrap; align-items: center; }
+.settingspage .swmaster .btn { min-height: 44px; }
+.settingspage .swlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.settingspage .swrow { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: .2rem .6rem; align-items: start; padding: .7rem 0; border-top: 1px solid var(--border); }
+.settingspage .swrow:first-child { border-top: 0; }
+.settingspage .swcheck { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.settingspage .swcheck input { width: 22px; height: 22px; accent-color: var(--accent); cursor: pointer; }
+.settingspage .swtext { display: flex; flex-direction: column; gap: .15rem; min-width: 0; align-self: center; }
+.settingspage .swchips { grid-column: 2; display: flex; flex-wrap: wrap; gap: .4rem; }
+@media (min-width: 900px) {
+  .settingspage .swrow { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .settingspage .swchips { grid-column: 3; justify-content: flex-end; align-self: center; }
+}

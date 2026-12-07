@@ -224,6 +224,14 @@ RULES.update(_firm("chief", writes=("chat_proposal_approve", "chat_settings_set"
                    confirm={"chat_proposal_approve": "chief.proposal", "chat_settings_set": "settings",
                             "chat_model_set": "settings"}))
 
+# Setup wizard, switch page, demo company (docs/firm-setup.md): admins only and, unlike the /api/firm routes, reachable
+# while the master switch is off (they are what switches it on). Finishing the wizard and every switch change need a
+# fresh confirmation; the emergency stop does not (it must work in a second and only ever switches the company off).
+RULES.update({"setup_get": ADMIN_READ, "setup_switches_get": ADMIN_READ,
+              "setup_apply": _r("admin", "write", "settings"), "setup_switch_set": _r("admin", "write", "settings"),
+              "setup_skip": ADMIN_WRITE, "setup_emergency_stop": ADMIN_WRITE,
+              "setup_demo_on": ADMIN_WRITE, "setup_demo_off": ADMIN_WRITE})
+
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
 Decision = collections.namedtuple("Decision", "status body confirm")

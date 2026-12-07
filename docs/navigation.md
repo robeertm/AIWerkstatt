@@ -11,6 +11,7 @@ forward buttons work.
 | `#/company/decisions`, `#/company/requests` | decision register and request book (admins, [firm-book.md](firm-book.md)) |
 | `#/company`, `#/chat`, `#/knowledge`, `#/plans`, `#/issues`, `#/releases`, `#/updates`, `#/reports` | the firm areas (sub paths such as `#/company/flow` are accepted) |
 | `#/reports`, `#/reports/<date>`, `#/reports/notifier` | night reports with tickable items and the notifier settings, admins only ([notifications](notify.md)) |
+| `#/settings` | company settings: switch page, emergency stop, safe defaults, demo, run the setup again (admins; also while the company is off, [firm-setup.md](firm-setup.md)) |
 | `#/company/quota` | quota per provider account and the tier policy ([quota per account](quota-accounts.md)) |
 
 ## The firm switch
