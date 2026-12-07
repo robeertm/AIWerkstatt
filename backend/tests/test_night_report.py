@@ -266,6 +266,9 @@ class DefaultSources(Base):
 
     def test_tasks_and_health_sources_report_real_data(self):
         import db
+        # The task table is shared by the whole run: another test (or a worker thread it started) may still hold a
+        # queued/running row. Those are not this test's rows, so count them first and expect exactly them as "open".
+        open_before = db.query_one("SELECT COUNT(*) n FROM tasks WHERE status IN ('queued','running','retrying','waiting')")["n"]
         tid = db.execute("INSERT INTO threads(project_id, title, created_at) VALUES ('p', 'Fix the thing', '2026-12-02T01:00:00Z')").lastrowid
         db.execute("INSERT INTO tasks(thread_id, kind, status, created_at, finished_at, error) VALUES (?, 'new', 'failed', "
                    "'2026-12-02T01:00:00Z', '2026-12-02T02:00:00Z', 'boom')", (tid,))
@@ -278,7 +281,7 @@ class DefaultSources(Base):
         register.beat("svc-a", "error", "it broke", now=NOON - 100)
         secs = {s["key"]: s for s in nr.build(NOON, ts(2026, 12, 2, 0, 0))["sections"]}
         t = secs["tasks"]
-        self.assertEqual(t["summary"]["params"], {"done": 1, "failed": 1, "open": 0})
+        self.assertEqual(t["summary"]["params"], {"done": 1, "failed": 1, "open": open_before})
         self.assertEqual(t["items"][0]["code"], "tasks.failed")
         self.assertIn("Fix the thing", t["items"][0]["text"])
         h = secs["health"]

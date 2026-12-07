@@ -6,6 +6,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Night report test no longer depends on the shared task table being free of queued or running rows left by other tests or
+  worker threads (it failed intermittently with `open: 1` in CI and in the release gate).
+
 ## 0.70.1 — 2026-12-06
 
 ### Fixed
