@@ -145,8 +145,10 @@ class Totp(unittest.TestCase):
 class SecondFactorApi(SecurityCase):
     def clock(self, offset):
         """Move the security clock (TOTP steps, expiries) by ``offset`` seconds."""
-        real = time.time
-        p = mock.patch.object(self.auth, "_now", lambda: real() + offset)
+        # frozen at the moment of the call: a clock that keeps running can cross a 30 s TOTP step
+        # between two lines of a test and turn a "used already" code into a fresh one
+        frozen = time.time() + offset
+        p = mock.patch.object(self.auth, "_now", lambda: frozen)
         p.start()
         self.addCleanup(p.stop)
 

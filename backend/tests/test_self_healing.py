@@ -254,16 +254,17 @@ class SelfHealing(unittest.TestCase):
         engine.RETRY_BASE_SEC = engine.RETRY_CAP_SEC = 0
         engine.MAX_RETRIES = 3
         self._claim()
+        first = _iso(200)   # taken once: a second call could land in the next wall-clock second
         db.execute("UPDATE tasks SET status='failed', finished_at=?, started_at=?, first_started_at=NULL WHERE id=?",
-                   (_iso(100), _iso(200), self.task_id))
+                   (_iso(100), first, self.task_id))
         self.assertEqual(len(self.heal()), 1)
         t = self.task()
-        self.assertEqual(t["first_started_at"], _iso(200))        # carried over from the old attempt
+        self.assertEqual(t["first_started_at"], first)            # carried over from the old attempt
         self.assertGreater(t["started_at"], t["first_started_at"])
         self._claim()
         self._fail()
         self.assertEqual(len(self.heal()), 1)
-        self.assertEqual(self.task()["first_started_at"], _iso(200))   # second retry: still the first
+        self.assertEqual(self.task()["first_started_at"], first)       # second retry: still the first
 
     def test_defaults_three_retries_growing_pause(self):
         """Defaults: at most 3 automatic retries, pauses of 5, 15 and 45 minutes."""

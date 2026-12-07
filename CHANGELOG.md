@@ -9,6 +9,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - Night report test no longer depends on the shared task table being free of queued or running rows left by other tests or
   worker threads (it failed intermittently with `open: 1` in CI and in the release gate).
+- Two more clock-dependent tests no longer fail when a wall-clock second or a 30-second code step ends in the middle of
+  the test: the second-factor tests freeze their security clock, and the self-healing retry test reads its timestamp once
+  (both failed intermittently in the release gate).
 
 ## 0.70.1 — 2026-12-06
 
