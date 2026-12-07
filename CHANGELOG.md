@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.71.0 — 2026-12-07
+
 ### Added
 - **Interim acceptance of milestone 1** (`scripts/acceptance_rundgang.py`, `docs/acceptance-m1.md`): one walk-through on
   fresh real instances (demo provider, company part on, sign-in security on) that clicks through sign-in with a second
