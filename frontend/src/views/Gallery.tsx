@@ -49,7 +49,7 @@ export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false
     <div className="wrap fadein">
       {isAdmin && <PoolStrip names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} />}
       {isAdmin && (perAccountQuota
-        ? <div className="card pad quotacard row" style={{ marginBottom: '1.2rem', flexWrap: 'wrap', gap: '.6rem' }} data-testid="quota-moved">
+        ? <div className="card pad quotacard row" style={{ marginBottom: '1.2rem', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: '.6rem' }} data-testid="quota-moved">
             <span style={{ flex: '1 1 16rem' }}>📈 {t('quotaAcc.moved')}</span>
             <a className="btn linkbtn" href="#/company/quota">{t('quotaAcc.link')}</a>
           </div>

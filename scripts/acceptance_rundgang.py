@@ -395,8 +395,18 @@ def walk_on(r, root):
     secret = resp.value.json()["secret"]
     p.wait_for_selector("svg[aria-label], .qr, [data-qr]", timeout=slow(10000))
     step = [int(time.time()) // 30]                  # a code is accepted once, and only for a newer step than the last
-    p.get_by_placeholder("6-digit code").fill(totp(secret, step[0] * 30))
-    p.get_by_role("button", name="Turn on").click()
+    # On a busy machine the page needs longer than one 30-second step between the fill and the click: take a fresh
+    # code for every attempt (a code is only accepted for a newer step than the last one used)
+    for attempt in range(6):
+        step[0] = max(step[0] + (1 if attempt else 0), int(time.time()) // 30)
+        p.get_by_placeholder("6-digit code").fill(totp(secret, step[0] * 30))
+        p.get_by_role("button", name="Turn on").click()
+        try:
+            p.wait_for_selector("text=Save your recovery codes", timeout=slow(8000))
+            break
+        except Exception:
+            if attempt == 5:
+                raise
     p.wait_for_selector("text=Save your recovery codes")
     r.shot(p, "02-recovery-codes")
     p.get_by_role("button", name="I saved them").click()
@@ -447,6 +457,9 @@ def walk_on(r, root):
         try:
             p.wait_for_selector("text=Confirm it's you", timeout=timeout)
         except Exception:
+            # a miss is only believable when the dialog is really absent: say what the page shows (a slow page is not "no dialog")
+            if p.locator("text=Confirm it's you").count():
+                print("NOTE confirm dialog present but not seen as visible in %d ms (count %d)" % (timeout, p.locator("text=Confirm it's you").count()), file=sys.stderr)
             return False
         p.get_by_placeholder("PIN or password").fill(PIN)
         p.get_by_role("button", name="Confirm", exact=True).click()
@@ -466,6 +479,12 @@ def walk_on(r, root):
             r.bad("tab-" + name, "page not drawn (%s)" % marker)
         p.wait_for_timeout(500)
         r.shot(p, "04-tab-%s" % name)
+        if name == "gallery" and p.locator("[data-testid=quota-moved]").count():
+            # a one-line notice must not be inflated (found by eye in the A4 walk-through: a column flex with a 16 rem basis
+            # made it 340 px tall); three wrapped lines plus a button row stay well below 220 px even at 390
+            h = p.locator("[data-testid=quota-moved]").bounding_box()["height"]
+            if h > 220:
+                r.bad("tab-gallery", "the quota notice card is %d px tall (inflated)" % h)
         r.check_errors(p, "tab-" + name)
     shown = tabs_visible(r, p)
     if shown != NAV_BY_ROLE["admin"]:
