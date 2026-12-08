@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.72.0 — 2026-12-08
+
 ### Added
 - **Company documentation (entry A2).** README section "Your AI company" with the function list, setup and honest limits, and the overview pages `docs/company.md`, `docs/chief.md` (modes, never list, events, token profile), `docs/knowledge.md` and `docs/night-report.md`; they link to the detailed pages. A row in `docs/parity-inventory.md`.
 
