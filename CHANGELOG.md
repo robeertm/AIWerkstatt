@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **README pictures for the company features (entry A3).** Eight new images (company view, Chief chat, knowledge, plans, issues, releases, updates, night report) and two phone images (company, chat) in a new README subsection "The company at a glance". All pictures were rendered again for the current version from neutral demo data; each was checked by OCR for private terms, addresses and hosts, and for overflow.
 - **Company documentation (entry A2).** README section "Your AI company" with the function list, setup and honest limits, and the overview pages `docs/company.md`, `docs/chief.md` (modes, never list, events, token profile), `docs/knowledge.md` and `docs/night-report.md`; they link to the detailed pages. A row in `docs/parity-inventory.md`.
 
 ### Fixed
