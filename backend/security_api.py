@@ -131,10 +131,41 @@ class SessionCookies(SecureCookieSessionInterface):
 
 # ---------------------------------------------------------------- the gate
 
+def _netloc(origin):
+    o = (origin or "").strip().rstrip("/").lower()
+    return o.split("://", 1)[1] if "://" in o else ""
+
+
+def cross_site_write():
+    """True for a browser write that comes from another origin (security review A1, docs/security.md).
+
+    Applies in every mode, also while the company part is off: apps the agents build are served on other ports of
+    the same host, and browsers count another port as the same site, so SameSite cookies alone do not stop a form
+    on such an app from posting here. Browsers always send ``Origin`` on a cross-origin POST; a page cannot forge
+    it, nor set ``X-Forwarded-Host`` without a CORS preflight (this app answers none). Accepted: the address the
+    request was sent to (``Host``, or ``X-Forwarded-Host`` from a reverse proxy) and ``AIWERKSTATT_PUBLIC_ORIGIN``.
+    No ``Origin`` (scripts, old clients) is left to the other checks; ``null`` (sandboxed frames, files) is refused."""
+    if request.method not in UNSAFE or _bearer_only():
+        return False
+    o = request.headers.get("Origin")
+    if o is None:
+        return False
+    if o.strip().lower() == "null":
+        return True
+    if o.strip().rstrip("/") in allowed_origins():
+        return False
+    got = _netloc(o)
+    hosts = {request.host.lower()}
+    hosts.update(h.strip().lower() for h in request.headers.get("X-Forwarded-Host", "").split(",") if h.strip())
+    return not got or got not in hosts
+
+
 def gate(current_user):
     """Runs before every route, after the service-token gate."""
     if request.routing_exception is not None:
         return None                   # unknown URL or method: Flask answers 404 / 405 as before
+    if cross_site_write():
+        return _deny(403, {"error": "This request came from another site and was refused.", "cross_site": True})
     sec = on()
     if sec and "csrf" not in session:
         _new_csrf()
@@ -149,6 +180,9 @@ def gate(current_user):
     if sec and u and not u.get("api"):
         must, _ = auth.enrolment_state(u["name"], u.get("role"))
     d = access.decide(request.endpoint, request.method, u, security_on=sec, must_enroll=must)
+    if (d is None and sec and u and not u.get("api") and request.method in UNSAFE
+            and request.endpoint in access.FACTOR_ENROL and auth.has_factor(u["name"])):
+        d = access.Decision(None, None, "factors")
     if d is None:
         return None
     if d.confirm:
@@ -389,15 +423,18 @@ def install(app, current_user):
         except HTTPException:
             return _deny(400, {"error": "Unknown action."})
         r = access.rule(endpoint)
-        if not r or not r.confirm:
+        purpose = r.confirm if r else None
+        if r and not purpose and endpoint in access.FACTOR_ENROL and auth.has_factor(u["name"]):
+            purpose = "factors"            # a further factor (see gate)
+        if not purpose:
             return _deny(400, {"error": "This action needs no confirmation."})
         dec = access.decide(endpoint, method, u, security_on=True)
         if dec is not None and not dec.confirm:
             return _deny(dec.status, dec.body)
-        cid = auth.confirm_begin(u["name"], r.confirm, method, path, body)
+        cid = auth.confirm_begin(u["name"], purpose, method, path, body)
         methods = auth.factor_methods(u["name"], passkey_possible()) if auth.has_factor(u["name"]) else ["secret"]
         opts = auth.passkey_request_options(u["name"], "passkey-confirm") if "passkey" in methods else None
-        return jsonify(id=cid, purpose=r.confirm, expires_in=auth.CONFIRM_TTL, methods=methods, passkey=opts)
+        return jsonify(id=cid, purpose=purpose, expires_in=auth.CONFIRM_TTL, methods=methods, passkey=opts)
 
     @app.post("/api/confirm/finish", endpoint="confirm_finish")
     @area_route

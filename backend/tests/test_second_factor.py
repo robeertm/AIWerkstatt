@@ -301,7 +301,16 @@ class SecondFactorApi(SecurityCase):
         self.assertEqual(b.post("/api/me/factors/passkey/finish", {"credential": key.create(opts)}).status_code, 200)
         opts = b.post("/api/me/factors/passkey/begin").get_json()
         self.assertEqual(opts["publicKey"]["excludeCredentials"][0]["id"], key.id)
-        self.assertEqual(b.post("/api/me/factors/passkey/finish", {"credential": key.create(opts)}).status_code, 400)
+        body = json.dumps({"credential": key.create(opts)})
+        # a further factor needs a fresh confirmation with the existing one (security review A1)
+        self.assertEqual(b.post("/api/me/factors/passkey/finish", body).get_json().get("purpose"), "factors")
+        c = b.post("/api/confirm/begin", {"method": "POST", "path": "/api/me/factors/passkey/finish", "body": body})
+        self.assertEqual(c.status_code, 200, c.get_json())
+        c = c.get_json()
+        f = b.post("/api/confirm/finish", {"id": c["id"], "method": "passkey", "credential": key.get(c["passkey"])})
+        self.assertEqual(f.status_code, 200, f.get_json())
+        r = b.post("/api/me/factors/passkey/finish", body, headers={"X-Confirm": f.get_json()["token"]})
+        self.assertEqual(r.status_code, 400, r.get_json())
 
     def test_removing_factors_needs_confirmation_and_clears_recovery(self):
         name = self.user()

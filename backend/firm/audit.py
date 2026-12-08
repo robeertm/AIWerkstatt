@@ -20,7 +20,7 @@ import re
 import sys
 import time
 
-from . import store, switches
+from . import store, switches, wash
 
 GENESIS = "0" * 64
 DETAIL_MAX = 4000
@@ -67,10 +67,12 @@ def append(actor, action, target="", detail="", now=None):
     for label, v in (("actor", actor), ("action", action)):
         if not isinstance(v, str) or not _NAME.match(v):
             raise ValueError("%s must be 1-64 characters: letters, digits, _ . : @ / -" % label)
-    target = str(target or "")[:200]
+    target = str(target or "")
     if not isinstance(detail, str):
         detail = json.dumps(detail, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    detail = detail[:DETAIL_MAX]
+    # the chain is append-only: a credential written here could never be removed again (security review A1)
+    target, detail = (wash.redact(x, strict=False)[0] for x in (target, detail))
+    target, detail = target[:200], detail[:DETAIL_MAX]
     ts = store.iso(time.time() if now is None else now)
     with store.tx() as c:
         last = c.execute("SELECT id, hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()

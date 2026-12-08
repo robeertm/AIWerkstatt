@@ -202,10 +202,19 @@ def area_on(area):
     return _value(area_env(area)) not in _OFF
 
 
+def security_kept():
+    """Sign-in security outlives a master switch turned off IN THE APP (emergency stop, switch page): CSRF, fresh
+    confirmations, sign-in limits and the second factor stay while the ``security`` area itself is on. Turning the
+    company off must never be a way around the second factor (security review A1, docs/security.md). Only a master
+    switch that was never switched in the app (environment or default) gives the old sign-in back."""
+    return stored()["master"] == "off" and area_on("security")
+
+
 def enabled(area=None):
-    """Master switch on and, when ``area`` is given, that area not switched off."""
+    """Master switch on and, when ``area`` is given, that area not switched off. Exception: ``security`` (see
+    ``security_kept``)."""
     if not master_on():
-        return False
+        return area == "security" and security_kept()
     return area is None or area_on(area)
 
 

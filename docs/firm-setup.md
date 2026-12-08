@@ -55,7 +55,9 @@ source of its value (set here, set by the installation, default, protection), th
 **emergency stop** switches the master switch off at once, needs no confirmation (it must work in a second and only ever
 switches off), deletes nothing and is remembered with who and when; the page shows a banner until the company is switched on
 again. With sign-in security on, finishing the wizard and every switch change ask for a fresh confirmation (purpose
-`settings`); while the company is off the sign-in security is off too, as before.
+`settings`). Sign-in security outlives a master switch turned off in the app (emergency stop or switch page): CSRF checks,
+fresh confirmations, sign-in limits and the second factor stay on, so stopping the company is never a way around them. Only a
+master switch that was never set in the app (environment or default off) gives the old sign-in back.
 
 ## Demo company
 

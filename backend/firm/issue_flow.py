@@ -895,8 +895,8 @@ class IssueFlow:
                 pass
         if res["task_text"] and iw.may_act_alone(case, "task") and case["stage"] == "analysis":
             try:
-                self.watch.file_task(case["id"], res["task_title"] or None, automatic_task_text(case, a),
-                                     "issue-watch:alone")
+                # no model-made title for an automatic task (A1): the fixed "<key>: <issue title>" form is used
+                self.watch.file_task(case["id"], None, automatic_task_text(case, a), "issue-watch:alone")
             except Exception:   # noqa: BLE001 - a person files it from the proposal
                 pass
 

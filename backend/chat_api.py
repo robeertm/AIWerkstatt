@@ -288,6 +288,8 @@ def install(app, current_user, alive_fn, engine, providers, pool_fn=None, info_f
             return jsonify(error="Expected a JSON object."), 400
 
         def go():
+            if chief.mode() == "off":          # A1: off means silent, also for the token
+                raise chief.Refused("the Chief is off")
             resp = jsonify(message=chat.reply(d.get("reply_to"), d.get("text"), "chief"))
             resp.status_code = 201
             return resp
@@ -302,6 +304,8 @@ def install(app, current_user, alive_fn, engine, providers, pool_fn=None, info_f
             return jsonify(error="Expected a JSON object."), 400
 
         def go():
+            if chief.mode() == "off":
+                raise chief.Refused("the Chief is off")
             resp = jsonify(message=chat.say(d.get("text")))
             resp.status_code = 201
             return resp

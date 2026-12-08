@@ -9,7 +9,7 @@
 | Variable | Values | Default | Effect |
 | --- | --- | --- | --- |
 | `AIWERKSTATT_FIRM` | `off`, `on` | `off` | master switch of every company feature |
-| `AIWERKSTATT_FIRM_SECURITY` | `on`, `off` | `on` in docker-compose | this area (only while the master switch is on). Unlike the other areas it must say `on`: `docker-compose.yml` sets it by default, a bare process without the variable (running from source, tests of other areas) keeps the old sign-in |
+| `AIWERKSTATT_FIRM_SECURITY` | `on`, `off` | `on` in docker-compose | this area (while the master switch is on, and also after the master switch was turned off in the app: emergency stop or switch page, security review A1). Unlike the other areas it must say `on`: `docker-compose.yml` sets it by default, a bare process without the variable (running from source, tests of other areas) keeps the old sign-in |
 | `AIWERKSTATT_PUBLIC_ORIGIN` | comma-separated origins | empty | origins allowed for passkeys, e.g. `https://aiwerkstatt.lan:8443`; empty = the host the browser used (https, or any localhost) |
 | `AIWERKSTATT_RP_ID` | host name | empty | passkey relying party id; empty = host name of the page |
 | `AIWERKSTATT_TRUST_PROXY` | `1` | empty | take the client address for rate limits from `X-Forwarded-For` (only behind your own proxy, e.g. the TLS profile) |
@@ -68,15 +68,15 @@ These routes need a confirmation made in the last 120 seconds, for exactly this 
 
 | Purpose | Routes |
 | --- | --- |
-| `release` | publish a project, release a project |
+| `release` | publish a project, release a project, start a release train, approve a waiting release train |
 | `settings` | worker slots, quota controller, review runner mode, security settings |
 | `users` | add, remove, change role, reset second factor |
 | `providers` | connect or disconnect a provider |
 | `secrets` | connect or disconnect the forge token |
 | `update` | install an update |
 | `project.delete` | delete a project |
-| `account` | set or remove the own password |
-| `factors` | remove an own factor, new recovery codes |
+| `account` | set or remove the own password, change the own PIN |
+| `factors` | remove an own factor, new recovery codes, add a further factor (a TOTP app or passkey when one is already there; the first factor needs none) |
 | `plan.approve` | approve a plan (company plans) |
 | `issue.post` | approve a drafted reply of the issue watch, i.e. the post to the forge |
 | `knowledge.restore` | restore an earlier revision of a knowledge document (the text becomes a new revision) |
@@ -85,8 +85,9 @@ These routes need a confirmation made in the last 120 seconds, for exactly this 
 Company routes follow the same purposes: credentials of provider accounts, the notifier, the issue watch forge token and
 registry logins are `secrets`; creating or changing provider accounts is `providers`; notifier, plan, quota, tier,
 price, related-apps, update-watch, issue-watch and repo settings are `settings`. Routes that already ask for their own
-confirmation keep it and get no second one: the kill switch and the department switch (own PIN in the body) and the
-release train approval (its confirm token).
+confirmation keep it and get no second one: the kill switch and the department switch (own PIN in the body). The
+release train approval keeps its confirm token and, since the security review A1, also needs the `release` confirmation
+when the token is asked for.
 
 Flow (the user interface does it on its own):
 
@@ -105,6 +106,13 @@ the audit chain.
 
 ## CSRF and cookies
 
+In every mode, also with the company part off: a browser write (`POST`, `PUT`, `PATCH`, `DELETE` with a session) whose
+`Origin` header names another origin than the address the request was sent to (`Host`, or `X-Forwarded-Host` from your
+reverse proxy) or an entry of `AIWERKSTATT_PUBLIC_ORIGIN` answers 403 `{"cross_site": true}`; `Origin: null` too. Apps the
+agents build are served on other ports of the same host, and browsers count another port as the same site, so cookie
+flags alone would not stop a form there. Requests without `Origin` (scripts) and service-token requests are left to the
+other checks.
+
 While the area is on: double submit. The server keeps a random token in the session and mirrors it in the cookie
 `aiw_csrf` (readable by the page, `SameSite=Strict`). Every `POST`, `PUT`, `PATCH` and `DELETE` of a browser session
 must send the same value in the header `X-CSRF-Token`; otherwise 403 `{"csrf": true}` (the page fetches a fresh token and
@@ -122,6 +130,7 @@ restart signs everybody out, nothing else is lost.
 | failed second-factor or confirmation codes per user | 6 in 5 minutes | 429 + `Retry-After` |
 
 A successful sign-in clears the counter of that name. Limits live in memory (one web process) and reset on restart.
+The sign-in limits also hold for the old sign-in with name and PIN while the company part is off (security review A1).
 
 ## Audit
 

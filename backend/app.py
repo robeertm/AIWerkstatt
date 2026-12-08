@@ -448,9 +448,21 @@ def login():
     d = request.get_json(force=True) or {}
     if security_api.on():
         return security_api.login(d)
+    # the sign-in limits hold in every mode (security review A1): PINs can be four digits
+    addr, who = security_api.client_addr(), firm_auth.key(str(d.get("name") or "")[:64])
+    for brake, k in ((firm_auth.LOGIN_BY_ADDR, addr), (firm_auth.LOGIN_BY_NAME, who)):
+        retry = brake.retry_after(k)
+        if retry:
+            resp = jsonify(error="Too many attempts. Wait a moment and try again.", retry_after=int(retry))
+            resp.status_code = 429
+            resp.headers["Retry-After"] = str(int(retry))
+            return resp
     u = store.verify(d.get("name"), d.get("pin"))
     if not u:
+        firm_auth.LOGIN_BY_ADDR.fail(addr)
+        firm_auth.LOGIN_BY_NAME.fail(who)
         return jsonify(error="Wrong name or PIN."), 401
+    firm_auth.LOGIN_BY_NAME.clear(who)
     session["user"] = u["name"]
     session.permanent = True
     return jsonify(user=store.public_user(u))
@@ -1669,8 +1681,10 @@ def publish_go(pid):
     d = request.get_json(force=True) or {}
     repo = (d.get("repo") or pid).strip()
     private = bool(d.get("private"))
+    # replacing an existing repository that this project never published to: admins only, and only when asked
+    replace = bool(d.get("replace_existing")) and current_user().get("role") == "admin"
     try:
-        res = publish.publish_project(pid, p["name"], repo, private)
+        res = publish.publish_project(pid, p["name"], repo, private, replace)
     except ValueError as e:
         return jsonify(error=str(e)), 400
     return jsonify(ok=True, **res, status=publish.pub_status(pid))

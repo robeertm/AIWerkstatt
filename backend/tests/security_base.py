@@ -63,14 +63,16 @@ class Browser:
         return h
 
     def get(self, path, **kw):
+        # the page talks to the address it was loaded from: Host matches Origin (the cross-site check, A1)
+        kw.setdefault("base_url", self.origin)
         return self.c.get(path, headers=self.headers(kw.pop("headers", None)), **kw)
 
     def send(self, method, path, body=None, headers=None, csrf=True):
         if self.cookie("aiw_csrf") is None:
-            self.c.get("/api/me")
+            self.get("/api/me")
         data = body if isinstance(body, str) else (json.dumps(body) if body is not None else "")
         return self.c.open(path, method=method, data=data, content_type="application/json",
-                           headers=self.headers(headers, csrf))
+                           headers=self.headers(headers, csrf), base_url=self.origin)
 
     def post(self, path, body=None, **kw):
         return self.send("POST", path, body, **kw)
@@ -79,7 +81,7 @@ class Browser:
         return self.send("DELETE", path, body, **kw)
 
     def login(self, name, pin=None, password=None):
-        self.c.get("/api/me")
+        self.get("/api/me")
         body = {"name": name}
         if password is not None:
             body["password"] = password

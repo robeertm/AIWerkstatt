@@ -93,7 +93,9 @@ class TokenAndRepo(Base):
     def test_existing_repo_is_reused_without_create(self):
         with mock.patch.object(publish.requests, "get", return_value=Resp(200, {"name": "r"})), \
                 mock.patch.object(publish.requests, "post") as post:
-            self.assertEqual(publish._ensure_repo(TOKEN, "someone", "r", True), {"name": "r"})
+            with self.assertRaises(ValueError):            # never reused unless this project published there (A1)
+                publish._ensure_repo(TOKEN, "someone", "r", True)
+            self.assertEqual(publish._ensure_repo(TOKEN, "someone", "r", True, may_reuse=True), {"name": "r"})
         post.assert_not_called()
 
     def test_missing_repo_is_created_with_requested_visibility(self):

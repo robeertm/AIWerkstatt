@@ -215,6 +215,74 @@ With `AIWERKSTATT_FIRM=on` the sign-in gets a read-only guest role, passkeys and
 a fresh confirmation for every critical change, CSRF protection and rate limits; one role table decides every route.
 An optional TLS sidecar makes passkeys work on the LAN. Details: [sign-in-security.md](sign-in-security.md).
 
+## Company features
+
+The company part (`AIWERKSTATT_FIRM`, docs/firm-*.md) adds a Chief agent with its own token, an issue watch that reads
+text from strangers, forge tokens that can tag and comment, an update watch that recreates containers, a knowledge
+store, a chat and notifiers. This section is the threat model for those parts, checked against the code in the security
+review of milestone 3 (entry A1). `backend/tests/test_security_review.py` holds one test per fixed finding.
+
+### Assets, actors, boundaries
+
+| Asset | Where it lives | Who must never get it |
+| --- | --- | --- |
+| Provider keys, forge tokens, notifier secrets, registry credentials, TOTP seeds | encrypted in the private data volume (`secret_box`), write-only masks | the Chief, every token, every guest, every output |
+| The right to release, publish, approve plans, change settings, users, providers, secrets, install updates | admin routes behind a fresh confirmation | the Chief in every mode, service tokens, members |
+| Repositories of the connected forge account | the forge | project owners for repositories they did not publish, outside reporters |
+| Containers on the host | Docker, reached only through the proxy | anything that is not an opted-in watch item |
+| Knowledge documents | the knowledge volume | paths outside it; credentials inside it |
+
+Actors: the **operator** (admin, trusted), **members** and **guests** (signed in, partly trusted), the **Chief** (an agent
+with a narrow token; its input can be steered), **outside reporters** on the forge (untrusted text), **a web page in the
+same browser** (other sites, and the apps the agents build on other ports of the same host), and **a forge or registry
+answer** (outside data). The trust boundaries are the session cookie, the token profile lists, the prompt fences around
+outside text, the proxy and the knowledge folder.
+
+### Threats and the controls that hold them
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| The Chief token reaches more than its list | The token profile is a positive list (`app.API_ENDPOINTS["chief"]` plus `chief_api.CHIEF_TOKEN_ROUTES`); a token outside its list is no user (401). A route scan of all endpoints finds 31 reachable routes, all on the list; every endpoint has a line in the role table, unknown ones fail closed to admin write | `app.py` token gate, `firm/access.py` `decide`, `tests/test_access_matrix.py`, `tests/test_chief_token.py` |
+| The Chief releases, publishes, approves, changes settings or installs an update | `chief.NEVER` is checked on act, on propose and again when a person approves; the action set is task, follow-up, priority and stop; observer turns every action into a proposal, off refuses, leading spends a daily budget and respects the quota brake | `firm/chief.py` `validate_action`, `act`, `decide` |
+| The Chief works in a project it may not see | Projects on `AIWERKSTATT_API_BLOCKLIST` are closed for the token's reads; projects on that list or on the chain exclusion list are closed for every Chief action: task, follow-up, stop, priority (fixed in A1) | `app.py` `_blocked`, `chief_api.make_executor` |
+| Issue text tells a model what to do | Issue, title and comments sit in a fenced block with a random marker the text cannot close; analysis runs read-only (Read, Grep, Glob), without forge token, network or shell; the Chief's command line and rules mark issue fields as outside text (fixed in A1); automatic tasks get the fixed title, never a model-made one (fixed in A1) | `firm/issue_watch.py` `fence`, `firm/issue_flow.py`, `agent-runner/aiw.py` `cmd_issue`, `chief.DEFAULT_RULES` |
+| An outsider gets an automatic post or task | Approval level defaults to drafts; acting alone needs a trusted reporter who may act alone, a case that is not odd, and no comment by anyone but that reporter or other trusted reporters (fixed in A1); "odd" (credentials, money, legal, security reports, injection, tone, pull requests) is sticky and the guard reads the text normalised: compatibility forms folded, invisible and direction characters removed, white space folded (fixed in A1) | `firm/issue_watch.py` `may_act_alone`, `odd_reasons`, `normalise` |
+| Markdown or HTML from outside runs in the browser | No `dangerouslySetInnerHTML`, no markdown library; the knowledge renderer builds React elements and allows only http, https, mailto and in-app links; release notes are plain text; issue links must be https | `frontend/src/knowledge.ts`, `releaseNotes.ts`, `issues.ts` |
+| A forge token leaks | Tokens go in a header or in the environment of one git process, never in argv or a URL; errors are scrubbed; issue-watch tokens are bound to their host and shown as fingerprints; API calls drop the token when a redirect leaves the host and refuse https to http (fixed in A1); downloads follow redirects without the token | `firm/forge.py` `_TokenSafeRedirect`, `_NoRedirect`, `firm/mirror.py`, `publish.py` |
+| A project owner overwrites a foreign repository | Publishing reuses an existing repository only when this project published to it before; otherwise it refuses (an admin can ask to replace on purpose); repository names are checked (fixed in A1) | `publish.py` `_ensure_repo`, `publish_project` |
+| The update watch touches a container it should not | Only the AIWerkstatt stack itself (shown, never applied), containers labelled `aiwerkstatt.watch=1` and compose projects an admin registered are considered; the executor is one fixed script whose arguments match strict patterns (no leading `-`, argv list, no shell); rollback uses the same item and the old image id | `firm/update_watch.py`, `firm/docker_source.py`, `scripts/watch-apply.sh` |
+| The company part widens the Docker surface | The proxy flags are unchanged since the first release; no company commit touched them. The `firm` worker reaches Docker through the same proxy (see residual risk below) | `docker-compose.yml` |
+| A second factor or a confirmation is bypassed | Confirmations are single use, bound to user, purpose, method, path and body hash, expire after 120 s and allow 5 tries; TOTP codes are used once per step; passkeys check origin, rpId, presence, counter and refuse cross-origin. Changing the PIN, adding a further factor and approving a waiting release train need a fresh confirmation (fixed in A1). The emergency stop and the master switch turned off in the app keep sign-in security on (fixed in A1) | `firm/auth.py`, `firm/webauthn.py`, `security_api.py` `gate`, `firm/switches.py` `security_kept` |
+| A page in the same browser sends a write (CSRF) | With sign-in security on: double-submit token plus `SameSite=Strict`. In every mode, also with the company part off: a write whose `Origin` is not the address the request was sent to (or `AIWERKSTATT_PUBLIC_ORIGIN`) is refused, which also covers apps the agents serve on other ports of the same host (fixed in A1). No CORS anywhere; bearer-only requests carry no cookie | `security_api.py` `cross_site_write` |
+| Guessing a PIN or a code | Sign-in limits (20 per address and 8 per name in 15 min, 6 codes per name in 5 min) hold in every mode, also with the company part off (fixed in A1); token writes are rate-limited per profile | `firm/auth.py` brakes, `app.py` `login` |
+| A credential shows up in an output | One washing net (the leak scanner's rules) for chat, live feed, knowledge, notifiers, night report, event payloads, release view, update view; the audit chain washes target and detail before they are chained (fixed in A1, the chain is append-only). A canary credential sent through chat, live feed, knowledge (a save is refused, a file put there from outside is washed on read), notifier, night report, event bus and audit chain comes out as `[redacted:<rule>]` everywhere | `firm/wash.py`, `firm/audit.py`, `tests/test_secret_mask.py`, `tests/test_security_review.py` |
+| A knowledge path leaves the folder | Paths are relative, without `..`, hidden parts, backslashes, drive letters or other file types; symlinks on the way out are refused; zip import checks every entry before writing and limits size and count | `firm/knowledge.py` `norm_rel`, `abs_path`, `import_zip` |
+| A dependency with a known hole | The release gate runs the dependency audit (Python and npm): no known critical, high, medium or low finding at the time of the review | `scripts/security-gate/security_gate.py` |
+
+### Findings of the review (A1)
+
+| # | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| 1 | high | The emergency stop (master switch off in the app) also switched off CSRF checks, fresh confirmations, sign-in limits and the second factor; a stolen session could stop the company and then add an admin with name and PIN only | fixed |
+| 2 | high | With sign-in security off (the default while the company part is off) a form on an app the agents serve on another port of the same host could post to the API with the admin's cookie (`SameSite=Lax` treats it as the same site) | fixed: origin check in every mode |
+| 3 | high | A project owner could publish into any existing repository of the connected account; the push is forced, so its history was replaced | fixed |
+| 4 | medium | The Chief could file, continue, stop or reorder work in projects on the blocklist or the chain exclusion list | fixed |
+| 5 | medium | Approving a waiting release train needed no second factor | fixed |
+| 6 | medium | Changing the PIN and adding a further factor needed no fresh confirmation (persistent takeover from a stolen session) | fixed |
+| 7 | medium | The old sign-in (company part off) had no rate limit | fixed |
+| 8 | medium | Issue fields reached the Chief unmarked; automatic tasks took a model-made title | fixed |
+| 9 | medium | The injection guard missed hidden and styled characters and other languages; comments by third parties did not end "acting alone" | fixed |
+| 10 | low | API calls of the forge client followed redirects with the token | fixed |
+| 11 | low | The audit chain stored target and detail unwashed | fixed |
+| 12 | low | The Chief token could still ask, propose book entries, reply and say while the Chief was off | fixed |
+| 13 | low | Two approvals of the same proposal at once could run it twice | fixed |
+| 14 | low | The release train uses the one app-wide forge token for every train repository, also on a self-hosted forge address | open (follow-up): bind train tokens to their host like the issue watch |
+| 15 | low | The `firm` worker reaches the full Docker proxy (create, build, volumes), which is root-equivalent if the worker were compromised through outside data | open (follow-up): a second proxy with a narrower surface for `firm` |
+| 16 | low | Restricted tokens, chief plan validation and coordinator stop have no hourly write limit; chat posts have no per-user limit | open (follow-up) |
+| 17 | low | TOTP guessing for someone who knows the PIN: about 0.5 % per day under the current limits; limits live in process memory | open (follow-up): growing lockout |
+| 18 | info | Passkey confirmation challenge not bound to the confirmation id; user verification is not required (presence only); confirm tokens not bound to the session; agent-built apps share the host's cookie jar (use the TLS sidecar and a separate host name for apps on a LAN) | noted |
+| 19 | info | Issue titles are stored and shown as written (already public on the forge) | noted |
+
 ## Service tokens
 
 Signing in is the normal way in. Optionally, another local service (an assistant, a script,

@@ -112,10 +112,25 @@ def disconnect_github():
 
 # ---------- GitHub repo + push ----------
 
-def _ensure_repo(token: str, login: str, name: str, private: bool) -> dict:
+_REPO_NAME = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+
+
+def _published_here(pid: str, repo: str) -> bool:
+    """True when this project already published to ``repo`` (a later publish updates its own repository)."""
+    m = pub_status(pid)
+    return bool(m.get("repo")) and str(m["repo"]).lower() == repo.lower()
+
+
+def _ensure_repo(token: str, login: str, name: str, private: bool, may_reuse: bool = False) -> dict:
+    """The repository to push to. An existing repository is only reused when this project published to it before
+    (or an admin asked to replace it): the push is forced, so a free choice of name would let any project owner
+    overwrite every repository of the connected account (security review A1)."""
     h = _headers(token)
     r = requests.get("%s/repos/%s/%s" % (API, login, name), headers=h, timeout=15)
     if r.status_code == 200:
+        if not may_reuse:
+            raise ValueError("A repository named %r already exists and was not published from this project. "
+                             "Choose another name." % name)
         return r.json()
     if r.status_code != 404:
         raise ValueError("GitHub error (%s) looking up the repository." % r.status_code)
@@ -163,7 +178,7 @@ def _git(args, cwd, token=None):
     return p.stdout
 
 
-def publish_project(pid: str, project_name: str, repo: str, private: bool) -> dict:
+def publish_project(pid: str, project_name: str, repo: str, private: bool, replace_existing: bool = False) -> dict:
     """Leak-scan, then push the project's workspace to GitHub (using the connected
     account). Returns {full_name, html_url, visibility}."""
     if not has_files(pid):
@@ -177,7 +192,9 @@ def publish_project(pid: str, project_name: str, repo: str, private: bool) -> di
     if not token or not login:
         raise ValueError("Connect a GitHub account first.")
     repo = (repo or pid).strip()
-    info = _ensure_repo(token, login, repo, private)
+    if not _REPO_NAME.match(repo) or repo in (".", ".."):
+        raise ValueError("A repository name has 1-100 letters, digits, '.', '-' or '_'.")
+    info = _ensure_repo(token, login, repo, private, _published_here(pid, repo) or replace_existing)
     branch = info.get("default_branch") or "main"
 
     src = workspace(pid)

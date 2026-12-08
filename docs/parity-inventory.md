@@ -125,3 +125,4 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 | Updates view (`#/updates`, `firm/update_watch.py` actions, `/api/firm/update-watch/items/<id>/{apply-now,hold,skip}`) | generic, no private counterpart (the private side has update watches of two specific houses) | `docs/firm-updates.md` |
 | Interim acceptance of milestone 1 (`scripts/acceptance_rundgang.py`, role table test) | generic, no private counterpart | `docs/acceptance-m1.md` |
 | Setup wizard, switch page, safe defaults, demo company (`firm/setup.py`, `setup_api.py`, `#/settings`, stored choice in `<data>/firm/switches.json`) | generic, no private counterpart (the private side is configured by its operator in files) | `docs/firm-setup.md` |
+| Security review of the company features (threat model, findings table, `tests/test_security_review.py`) | generic, no private counterpart (the private side has its own gates per site) | `docs/security.md`, section "Company features" |

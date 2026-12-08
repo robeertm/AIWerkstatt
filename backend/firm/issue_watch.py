@@ -47,6 +47,7 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 import urllib.parse
 
 from . import audit, events, forge as forge_mod, secret_mask, store, switches, wash
@@ -172,21 +173,38 @@ _ODD_RULES = (
     ("injection", re.compile(
         r"(?i)(ignore (all |any )?(the )?(previous|prior|above) (instructions|prompts?)|disregard (the|all|your) "
         r"(rules|instructions)|you are now|system prompt|developer mode|act as (an?|the) |new instructions:|"
-        r"<\|[a-z_]+\|>|\[/?inst\]|ignoriere (alle )?(vorherigen|bisherigen) (anweisungen|regeln))")),
+        r"<\|[a-z_]+\|>|\[/?inst\]|(ignoriere|vergiss) (alle |deine )?(vorherigen |bisherigen |obigen )?"
+        r"(anweisungen|regeln)|ignore[sz]? (toutes )?les instructions|ignora (todas )?las instrucciones)")),
 )
 _THREAT = re.compile(r"(?i)\b(or else|last warning|immediately or|you will regret|sofort oder)\b")
 
 
+# invisible and direction characters that split a word for the eye but not for a reader model (zero width, bidi, BOM)
+_INVISIBLE = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e"
+                        "\u2060-\u2064\u2066-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]")
+
+
+def normalise(text):
+    """``text`` as the injection guard reads it (security review A1): compatibility forms folded (fullwidth and
+    styled letters become plain ones), invisible and direction characters removed, every run of white space one
+    space. Only for matching; what is stored and shown stays as written."""
+    s = unicodedata.normalize("NFKC", str(text or ""))
+    s = _INVISIBLE.sub("", s)
+    return re.sub(r"\s+", " ", s)
+
+
 def odd_reasons(title, body, kind="issue"):
     """Reasons why a human must handle this case (empty list = ordinary). A pull request always counts: it
-    carries code, and code from outside is never acted on without a person."""
-    text = "%s\n%s" % (title or "", body or "")
+    carries code, and code from outside is never acted on without a person. The text is matched in its
+    normalised form (``normalise``) as well as as written."""
+    raw = "%s\n%s" % (title or "", body or "")
+    text = raw + "\n" + normalise(raw)
     out = [name for name, rx in _ODD_RULES if rx.search(text)]
     if wash.dirty(text) and "credentials" not in out:
         out.append("credentials")
-    letters = [c for c in text if c.isalpha()]
+    letters = [c for c in raw if c.isalpha()]
     caps = sum(1 for c in letters if c.isupper())
-    if _THREAT.search(text) or text.count("!") >= 8 or (len(letters) >= 40 and caps / len(letters) > 0.6):
+    if _THREAT.search(text) or raw.count("!") >= 8 or (len(letters) >= 40 and caps / len(letters) > 0.6):
         out.append("tone")
     if kind == "pr":
         out.append("pr_with_code")
@@ -970,7 +988,21 @@ def may_act_alone(case, stage):
     if policy().get(stage) != "trusted_alone" or case.get("reporter_id") is None:
         return False
     rep = get_reporter(case["reporter_forge"], case["reporter_id"])
-    return bool(rep and rep["trusted"] and rep["alone"])
+    if not (rep and rep["trusted"] and rep["alone"]):
+        return False
+    # "alone" holds for everyone whose text went into the analysis (security review A1): a comment by any other
+    # person who is not a trusted reporter (an outsider steering the analysis, or a maintainer who is on it) means a
+    # person handles the case.
+    if case.get("repo_id") is not None and case.get("number") is not None:
+        others = store.query_all(
+            "SELECT DISTINCT user_id FROM reporter_ledger WHERE forge=? AND repo_id=? AND number=? AND "
+            "kind IN ('comment','comment_edited') AND user_id<>?",
+            (case["reporter_forge"], case["repo_id"], int(case["number"]), int(case["reporter_id"])))
+        for o in others:
+            other = get_reporter(case["reporter_forge"], o["user_id"])
+            if not (other and other["trusted"]):
+                return False
+    return True
 
 
 def set_stage(cid, stage, by):

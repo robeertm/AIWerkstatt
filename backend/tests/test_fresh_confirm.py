@@ -127,12 +127,13 @@ class FreshConfirm(SecurityCase):
 class Csrf(SecurityCase):
     def test_unsafe_requests_need_the_token(self):
         b = self.browser(self.user("member", prefix="cs"))
-        r = b.post("/api/me/pin", {"pin": "1234"}, csrf=False)
+        # a self route without a confirmation of its own (the PIN change needs one since the security review A1)
+        r = b.post("/api/me/factors/totp/begin", {}, csrf=False)
         self.assertEqual(r.status_code, 403)
         self.assertTrue(r.get_json()["csrf"])
-        r = b.post("/api/me/pin", {"pin": "1234"}, headers={"X-CSRF-Token": "forged"}, csrf=False)
+        r = b.post("/api/me/factors/totp/begin", {}, headers={"X-CSRF-Token": "forged"}, csrf=False)
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(b.post("/api/me/pin", {"pin": "1234"}).status_code, 200)
+        self.assertEqual(b.post("/api/me/factors/totp/begin", {}).status_code, 200)
 
     def test_cookie_and_header_must_both_match_the_session(self):
         b = self.browser(self.user("member", prefix="cs2"))

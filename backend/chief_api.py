@@ -15,6 +15,7 @@ Two kinds of callers:
 What the Chief can never reach is not listed here at all: release, publish, plan approval, settings, users, providers,
 secrets, update. ``CHIEF_TOKEN_ROUTES`` is the complete positive list the token profile adds to ``app.API_ENDPOINTS``.
 """
+import os
 from functools import wraps
 
 from flask import jsonify, request
@@ -82,11 +83,33 @@ def resolve_tier(project, payload):
 
 def make_executor(engine, db, queue_priority, orch_ref):
     """The one place that really files a task, a follow-up or a priority change for the Chief (direct in leading mode,
-    or after a person approved the proposal). ``by`` is ``chief:<token>`` or the approving admin."""
+    or after a person approved the proposal). ``by`` is ``chief:<token>`` or the approving admin.
+
+    Projects on ``AIWERKSTATT_API_BLOCKLIST`` or on the chain exclusion list are closed to the Chief: it can neither
+    read them through its token nor file, continue, stop or reorder work there (security review A1)."""
+    def closed(pid):
+        pid = str(pid or "")
+        if pid.startswith("_"):
+            return True
+        block = {x.strip() for x in os.environ.get("AIWERKSTATT_API_BLOCKLIST", "").split(",") if x.strip()}
+        if pid in block:
+            return True
+        try:
+            from firm import plans as _plans
+            return pid.lower() in {str(x).lower() for x in (_plans.excluded() or ())}
+        except Exception:   # noqa: BLE001 - an unreadable exclusion list never opens a project, the blocklist still holds
+            return False
+
+    def thread_project(tid):
+        th = db.query_one("SELECT project_id FROM threads WHERE id=?", (tid,))
+        if not th or closed(th["project_id"]):
+            raise chief.Invalid("no task %s" % tid)
+        return th["project_id"]
+
     def execute(action, payload, by):
         if action == "task":
             p = engine.get_project(payload["project"])
-            if not p or str(p["id"]).startswith("_"):
+            if not p or closed(p["id"]):
                 raise chief.Invalid("no project %s" % payload["project"])
             model, effort, tier = resolve_tier(p, payload)
             res = engine.create_thread(p, payload["title"], payload["text"], chief.AUTHOR, model=model,
@@ -95,20 +118,17 @@ def make_executor(engine, db, queue_priority, orch_ref):
             out.update({k: v for k, v in (("model", model), ("effort", effort), ("tier", tier)) if v})
             return out
         if action == "stop":
-            th = db.query_one("SELECT project_id FROM threads WHERE id=?", (payload["thread"],))
-            if not th or str(th["project_id"]).startswith("_"):
-                raise chief.Invalid("no task %s" % payload["thread"])
-            engine.enqueue_stop(engine.get_project(th["project_id"]), payload["thread"],
+            pid = thread_project(payload["thread"])
+            engine.enqueue_stop(engine.get_project(pid), payload["thread"],
                                 note="⏹️ stopped by the Chief: %s" % payload["reason"])
-            return {"thread": payload["thread"], "project": th["project_id"], "stopped": True}
+            return {"thread": payload["thread"], "project": pid, "stopped": True}
         if action == "followup":
-            th = db.query_one("SELECT project_id FROM threads WHERE id=?", (payload["thread"],))
-            if not th or str(th["project_id"]).startswith("_"):
-                raise chief.Invalid("no task %s" % payload["thread"])
-            task = engine.create_comment(engine.get_project(th["project_id"]), payload["thread"], payload["text"],
+            pid = thread_project(payload["thread"])
+            task = engine.create_comment(engine.get_project(pid), payload["thread"], payload["text"],
                                          chief.AUTHOR, origin=chief.ORIGIN)
             return {"thread": payload["thread"], "task": task}
         if action == "priority":
+            thread_project(payload["thread"])
             o = orch_ref()
             try:
                 res = queue_priority.change(o.PRIORITY_FILE, o.TASK_QUEUE, payload["thread"], payload["action"],
@@ -296,6 +316,8 @@ def install(app, admin_required, current_user, executor, alive_fn=None, model_fn
 
         def go():
             chief.check_live()
+            if chief.mode() == "off":          # A1: off means silent, also for the token
+                raise chief.Refused("the Chief is off")
             resp = jsonify(proposal=firm_book.propose(d["kind"], d.get("payload"), by()))
             resp.status_code = 202
             return resp

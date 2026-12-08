@@ -385,7 +385,8 @@ def set_master(on, by, now=None):
 
 def emergency_stop(by, now=None):
     """Master switch off at once, remembered with who and when; the page shows a banner until the company is switched on
-    again. Needs no confirmation: it must work in a second. Harmless: nothing is deleted, every setting stays."""
+    again. Needs no confirmation: it must work in a second. Harmless: nothing is deleted, every setting stays, and the
+    sign-in security stays on (``switches.security_kept``), so the stop is never a way around the second factor."""
     d = read()
     _audit(by, "setup.emergency_stop")                 # while the audit area is still on
     switches.store_choice(master="off", by=_actor(by))

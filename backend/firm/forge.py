@@ -181,6 +181,20 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class _TokenSafeRedirect(urllib.request.HTTPRedirectHandler):
+    """API calls follow a redirect, but never from https down to plain http, and the token stays behind whenever
+    the host changes (security review A1): Python's own handler copies every header, ``Authorization`` included."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.full_url.startswith("https://") and not newurl.startswith("https://"):
+            raise urllib.error.HTTPError(newurl, code, "redirect to plain http refused", headers, fp)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).netloc.lower() != \
+                urllib.parse.urlsplit(req.full_url).netloc.lower():
+            new.remove_header("Authorization")
+        return new
+
+
 class HttpForge(Forge, IssueForge):
     """GitHub-compatible REST API (release train and issue watch). ``api`` is the API base (``https://api.github.com`` or a self-hosted base)."""
 
@@ -191,7 +205,7 @@ class HttpForge(Forge, IssueForge):
             raise ForgeError("the forge API must be served over https")
         self.api = api
         self._token_fn = token_fn
-        self._open = opener or urllib.request.urlopen
+        self._open = opener or urllib.request.build_opener(_TokenSafeRedirect).open
         self._open_noredirect = opener or urllib.request.build_opener(_NoRedirect).open
 
     # ---- plumbing

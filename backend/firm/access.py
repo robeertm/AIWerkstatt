@@ -45,7 +45,7 @@ RULES = {
     "login_second": _r(None, "public", area="security"),
 
     # ---- own account and session (every signed-in role, guests included)
-    "change_pin": SELF,
+    "change_pin": _r("guest", "self", "account"),   # A1: a hijacked session must not set a new PIN (first factor)
     "thread_seen": SELF,                       # own read marker
     "me_factors": _r("guest", "self", area="security"),
     "totp_begin": _r("guest", "self", area="security"),
@@ -185,7 +185,9 @@ RULES.update(_firm("trains", reads=("firm_repos_list", "firm_trains_list", "firm
                    writes=("firm_repo_save", "firm_repo_delete", "firm_train_start", "firm_train_cancel",
                            "firm_train_confirm", "firm_train_approve", "firm_repo_refresh"),
                    confirm={"firm_repo_save": "settings", "firm_repo_delete": "settings",
-                            "firm_train_start": "release"}))
+                            "firm_train_start": "release",
+                            # A1: approving a waiting train tags a release, so the approval itself needs a factor too
+                            "firm_train_confirm": "release"}))
 RULES.update(_firm("issues", reads=("firm_issues_get", "firm_issue_case_get", "firm_issue_reporters_list",
                                     "firm_issue_ledger_list"),
                    writes=("firm_issue_repo_save", "firm_issue_repo_delete", "firm_issue_token_put",
@@ -233,6 +235,11 @@ RULES.update({"setup_get": ADMIN_READ, "setup_switches_get": ADMIN_READ,
               "setup_demo_on": ADMIN_WRITE, "setup_demo_off": ADMIN_WRITE})
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+# Adding a factor when the user already has one needs a fresh confirmation with an existing factor (security review
+# A1): otherwise a hijacked session enrols the attacker's own authenticator and keeps the account. The first factor
+# needs none (there is nothing to confirm with yet). ``security_api.gate`` applies this; the table cannot express it.
+FACTOR_ENROL = ("totp_finish", "passkey_finish")
 
 Decision = collections.namedtuple("Decision", "status body confirm")
 Decision.__new__.__defaults__ = (None,)

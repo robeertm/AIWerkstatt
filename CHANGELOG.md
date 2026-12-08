@@ -6,6 +6,31 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **Security review of the company features** (entry A1, `docs/security.md`, section "Company features"): a threat model
+  for the Chief token, the never list, issue text, forge tokens, the update watch, the Docker proxy, the second factor,
+  washing, CSRF and rate limits, knowledge paths and dependencies, checked against the code, with a findings table.
+  Fixed in this release:
+  - the emergency stop (and the master switch turned off in the app) no longer switches off sign-in security: CSRF checks,
+    fresh confirmations, sign-in limits and the second factor stay on;
+  - a browser write from another origin is refused in every mode, also with the company part off; this covers forms on
+    apps the agents serve on other ports of the same host (`AIWERKSTATT_PUBLIC_ORIGIN` and `X-Forwarded-Host` from a
+    reverse proxy are accepted);
+  - publishing reuses an existing repository only when this project published to it before (an admin can ask to replace
+    on purpose), and repository names are checked: a project owner can no longer force-push over another repository of
+    the connected account;
+  - changing the PIN, adding a further second factor and approving a waiting release train need a fresh confirmation;
+  - the old sign-in (company part off) has the same sign-in limits as the new one;
+  - the Chief cannot file, continue, stop or reorder work in projects on the blocklist or the chain exclusion list, stays
+    silent while it is off, and a proposal approved twice at once runs once;
+  - issue fields reach the Chief marked as outside text (command line and default rules), automatic tasks get the fixed
+    title, the injection guard reads normalised text (hidden, direction and styled characters, white space, more
+    languages), and a comment by anyone but the reporter or other trusted reporters ends "acting alone";
+  - forge API calls drop the token when a redirect leaves the host and refuse https to http;
+  - the audit chain washes target and detail before chaining them.
+  `backend/tests/test_security_review.py` holds one test per finding, including a canary credential sent through chat,
+  live feed, knowledge, notifier, night report, event bus and audit chain.
+
 ## 0.71.0 — 2026-12-07
 
 ### Added
