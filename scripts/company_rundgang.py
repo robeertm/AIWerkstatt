@@ -23,13 +23,15 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
 import errors_rundgang as base  # noqa: E402  (fixtures)
 import layout_check  # noqa: E402
 import update_rundgang as upd  # noqa: E402  (static server, dist lookup)
+import demo_world as world  # noqa: E402  (one demo world for all pictures)
 
-BUSY = {"state": "busy", "thread_id": 11, "title": "Add a shopping cart", "project": "Demo shop",
-        "model": "claude-sonnet-5-5", "started_at": "2026-12-02 10:00:00"}
-BUSY2 = {"state": "busy", "thread_id": 12, "title": "Translate the checkout into German", "project": "Demo shop",
-         "model": "claude-haiku-5-5", "started_at": "2026-12-02 10:20:00"}
-REVIEW = {"state": "busy", "thread_id": 13, "title": "Check the cart", "project": "Demo shop",
-          "model": "claude-opus-5-5", "started_at": "2026-12-02 10:30:00"}
+def _tile(i):
+    thread, title, project, model, _label, _role, minutes = world.RUNS[i]
+    return {"state": "busy", "thread_id": thread, "title": title, "project": project, "model": model,
+            "started_at": (datetime.datetime.utcnow() - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")}
+
+
+BUSY, BUSY2, REVIEW = _tile(0), _tile(1), _tile(2)
 IDLE = {"state": "idle"}
 def _iso(minutes):
     return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -53,15 +55,16 @@ def firm(content=True, control=True, limited=True, services=SERVICES):
                 "chief": {"state": "not_set_up", "mode": None, "model": None, "last_run": None, "open_questions": 0},
                 "pool": {"max": None, "active": None, "waiting": 0}}
     if limited:
-        build = {"id": "build", "reports_to": "chief", "total": 4, "busy": 2, "idle": 2, "tiles": [BUSY, BUSY2, IDLE, IDLE], "more": 0}
-        review = {"id": "review", "reports_to": "chief", "total": 1, "busy": 1, "idle": 0, "tiles": [REVIEW], "more": 0}
-        pool = {"max": 5, "active": 5, "waiting": 2}
+        build = {"id": "build", "reports_to": "chief", "total": world.BUILD_SLOTS, "busy": 2, "idle": world.BUILD_SLOTS - 2,
+                 "tiles": [BUSY, BUSY2] + [IDLE] * (world.BUILD_SLOTS - 2), "more": 0}
+        review = {"id": "review", "reports_to": "chief", "total": world.REVIEW_SLOTS, "busy": 1, "idle": world.REVIEW_SLOTS - 1, "tiles": [REVIEW], "more": 0}
+        pool = {"max": world.SLOTS_MAX, "active": world.BUSY, "waiting": world.WAITING_FOR_SLOT}
     else:
         build = {"id": "build", "reports_to": "chief", "total": None, "busy": 2, "idle": None, "tiles": [BUSY, BUSY2], "more": 0}
         review = {"id": "review", "reports_to": "chief", "total": None, "busy": 0, "idle": None, "tiles": [], "more": 0}
         pool = {"max": None, "active": None, "waiting": 0}
     # limited pool: a set-up Chief (entry C1: mode, model, last wake, open questions + proposals); unlimited: not set up yet
-    chief = ({"state": "asleep", "mode": "observe", "model": "claude-opus-5-5", "last_run": _iso(-40), "open_questions": 2}
+    chief = ({"state": "asleep", "mode": "observe", "model": "claude-opus-5-5", "last_run": _iso(-40), "open_questions": world.OPEN_FOR_YOU}
              if limited else {"state": "not_set_up", "mode": None, "model": None, "last_run": None, "open_questions": 0})
     return {"format": "firm-view/1", "content": True, "can_control": control, "departments": [build, review], "services": services,
             "chief": chief, "pool": pool}

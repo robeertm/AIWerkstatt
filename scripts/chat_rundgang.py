@@ -25,6 +25,7 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
 import errors_rundgang as base  # noqa: E402  (fixtures)
 import layout_check  # noqa: E402
 import update_rundgang as upd  # noqa: E402  (static server, dist lookup)
+import demo_world as world  # noqa: E402  (one demo world for all pictures)
 
 KEYLIKE = "".join(["gh", "p_", "Ab1" * 8])      # a credential look-alike, assembled at run time
 PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
@@ -105,7 +106,7 @@ def main():
                 eng_name = a.engine or ("webkit" if b <= 500 else "chromium")
                 browsers.add(eng_name)
                 br = getattr(pw, eng_name).launch()
-                opts = dict(viewport={"width": b, "height": 844 if b <= 500 else 900},
+                opts = dict(viewport={"width": b, "height": 844 if b <= 500 else int(os.environ.get("RUNDGANG_HOEHE", "900"))},
                             color_scheme="dark" if farbe == "dunkel" else "light", reduced_motion="reduce")
                 if b <= 500:
                     opts.update(is_mobile=True, has_touch=True, device_scale_factor=2)
@@ -128,8 +129,12 @@ def main():
                         if path == "/api/firm/chat" and r.request.method == "GET":
                             return js(200, chat_view)
                         if path == "/api/firm/chat/work":      # the Chief home side panel (docs/chief-central.md)
-                            return js(200, {"slots": {"max": 3, "busy": 0, "waiting": 0, "runs": []}, "recent": [],
-                                            "waiting": {"questions": 1, "proposals": 1, "messages": 2}, "mode": chat_view["mode"],
+                            return js(200, {"slots": {"max": world.SLOTS_MAX, "busy": world.BUSY, "waiting": world.WAITING_FOR_SLOT,
+                                                    "runs": [{"slot": i + 1, "thread": r[0], "project": "demo-shop", "project_name": r[2],
+                                                              "title": r[1], "model": r[3], "model_label": r[4], "role": r[5],
+                                                              "started_at": ts(-r[6])} for i, r in enumerate(world.RUNS)]},
+                                            "recent": [], "waiting": {"questions": world.OPEN_QUESTIONS, "proposals": world.OPEN_PROPOSALS,
+                                                                      "messages": world.OPEN_MESSAGES}, "mode": chat_view["mode"],
                                             "budget": {"daily": 20, "left": 20}})
                         if path == "/api/firm/chat/read":
                             return js(200, {"upto": 0, "unread": 0})

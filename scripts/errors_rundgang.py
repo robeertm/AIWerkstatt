@@ -8,6 +8,8 @@ Optional: put a shared walk-through library (layout checker) on PYTHONPATH; othe
 import argparse, functools, http.server, json, os, sys, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import demo_world  # noqa: E402  (one demo world for all pictures)
 DIST = os.path.join(ROOT, "frontend", "dist")
 ADMIN = {"logged_in": True, "user": {"name": "demo", "role": "admin", "emoji": "🙂"}}
 PROJ = {"id": "demo-app", "name": "Demo app", "emoji": "🧪", "descr": "fixture", "accent": "#7c6cf0", "provider": "demo", "model": "", "effort": "",
@@ -24,14 +26,14 @@ POOL = {"max": 2, "busy": 0, "waiting": 0, "runs": [], "configurable": True,
 def answers(projects, publish_error=None):
     def get(path):
         if path == "/api/me": return 200, ADMIN
-        if path == "/api/health": return 200, {"ok": True, "version": "0.0.0", "providers": []}
+        if path == "/api/health": return 200, {"ok": True, "version": demo_world.VERSION, "providers": []}
         if path == "/api/projects": return 200, {"projects": projects, "me": "demo"}
         if path == "/api/projects/demo-app": return 200, {"project": PROJ, "threads": [{"id": 1, "title": "Build the page", "status": "failed", "snippet": "", "created_at": "2026-11-30T10:00:00"}], "publish": {}}
         if path == "/api/threads/1": return 200, THREAD
         if path == "/api/github": return 200, {"connected": True, "login": "someone"}
         if path == "/api/pool": return 200, POOL
         if path == "/api/limit": return 200, {"active": False}
-        if path == "/api/update": return 200, {"current": "0.0.0", "latest": None, "update_available": False, "url": ""}
+        if path == "/api/update": return 200, {"current": demo_world.VERSION, "latest": None, "update_available": False, "url": ""}
         if path == "/api/providers": return 200, {"providers": []}
         if path.startswith(("/api/usage", "/api/planlimit", "/api/model-usage")): return 200, {}
         if path.endswith("/activity"): return 200, {"activity": []}
