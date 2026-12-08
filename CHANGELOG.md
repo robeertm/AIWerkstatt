@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.73.0 — 2026-12-09
+
 ### Added
 - **All README pictures come from one script.** `scripts/readme_scenes.py` holds the scenes of the classic app (pictures 01 to 17: login, gallery, project, thread, providers, live app, onboarding, usage, users, publish, account, new task, live feed, queue, review flow, quota) in the same demo world as the company pictures; `scripts/readme_images.py` now renders the whole set (01 to 25, phone variants included) and stamps every PNG with the version of `pyproject.toml`. `readme_images.py --check` fails while a picture shows another version.
 - A unit test (`backend/tests/test_readme_images.py`) keeps the set in one render pass and keeps the scene scripts free of typed-in release versions.
