@@ -17,7 +17,9 @@ console error or open layout findings.
 
 Run (after `cd frontend && npm run build`; the backend needs Flask, the browser part Playwright):
   python3 scripts/setup_rundgang.py --out OUT [--breiten 390,1512] [--farben hell,dunkel] [--engine webkit|chromium]
-On the review runner pack the build next to the script (dist.tgz) like acceptance_rundgang.py.
+On the review runner pack the build next to the script (dist.tgz) like acceptance_rundgang.py. The review image of the NAS has no
+Flask: run it with `nas_rundgang.py --lokal` (the Pi with its shared UI venv; the backend uses the system python3, `--python`
+names another) while the Pi load is below 15, or on a machine that has Flask, requests and Playwright.
 """
 import argparse
 import os
@@ -87,6 +89,20 @@ def stop_backend(proc, data):
     except subprocess.TimeoutExpired:
         proc.kill()
     shutil.rmtree(data, True)
+
+
+class probing:
+    """Reads that are EXPECTED to be refused (the company is off: 404) are not page errors: the response watcher of the
+    base round skips them while this is active."""
+
+    def __init__(self, p):
+        self.p = p
+
+    def __enter__(self):
+        self.p.aiw_probe = True
+
+    def __exit__(self, *exc):
+        self.p.aiw_probe = False
 
 
 def has_nav(p):
@@ -164,7 +180,7 @@ def walk_first_start(r, root, lang):
     if p.locator("[data-switch=issues]").get_attribute("data-state") != "off":
         r.bad("settings", "the issue watch must show as off in the simple mode")
     r.shot(p, "settings-%s" % tag)
-    p.locator("[data-switch=plans] input").uncheck()
+    p.locator("[data-switch=plans] input").click()          # a controlled checkbox flips only after the server answered
     p.wait_for_selector("[data-switch=plans][data-state=off]", timeout=slow(20000))
     st, page = r.api(p, "GET", "/api/setup/switches")
     if st != 200 or [x for x in page["areas"] if x["key"] == "plans"][0]["own"] is not False:
@@ -172,14 +188,16 @@ def walk_first_start(r, root, lang):
     if any(not d["ok"] for d in page["defaults"]):
         r.bad("settings", "a safe default does not hold: %r" % [d for d in page["defaults"] if not d["ok"]])
     # ---- emergency stop: the company is gone at once, the page says so, the switch brings it back
-    p.get_by_role("button", name=w["stop"]).click()
-    p.wait_for_selector("[data-emergency]", timeout=slow(20000))
-    if has_nav(p):
-        r.bad("stop", "the navigation is still drawn after the emergency stop")
-    st, _ = r.api(p, "GET", "/api/firm")
-    if st != 404:
-        r.bad("stop", "/api/firm answers %s after the emergency stop (expected 404)" % st)
-    r.shot(p, "settings-stopped-%s" % tag)
+    with probing(p):      # a poll of the chat badge that was already on its way when the stop came is answered 404 once
+        p.get_by_role("button", name=w["stop"]).click()
+        p.wait_for_selector("[data-emergency]", timeout=slow(20000))
+        if has_nav(p):
+            r.bad("stop", "the navigation is still drawn after the emergency stop")
+        st, _ = r.api(p, "GET", "/api/firm")
+        if st != 404:
+            r.bad("stop", "/api/firm answers %s after the emergency stop (expected 404)" % st)
+        r.shot(p, "settings-stopped-%s" % tag)
+        p.wait_for_timeout(slow(1500))
     p.get_by_role("button", name=w["start"]).click()
     p.wait_for_selector("[data-firm=on]", timeout=slow(30000))
     if p.locator("[data-switch=plans]").get_attribute("data-state") != "off":
@@ -219,7 +237,8 @@ def walk_off(r, root, lang):
     r.shot(p, "off-%s" % lang)
     if p.aiw_firm_calls:
         r.bad("off", "the page called /api/firm: %r" % p.aiw_firm_calls[:3])
-    st, _ = r.api(p, "GET", "/api/firm")
+    with probing(p):
+        st, _ = r.api(p, "GET", "/api/firm")
     if st != 404:
         r.bad("off", "/api/firm answers %s (expected 404)" % st)
     # the setup route itself is for admins and works while the company is off

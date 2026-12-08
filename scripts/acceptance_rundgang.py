@@ -227,8 +227,8 @@ class Round:
             where = r.url.split("/api/", 1)[1][:80]
             if r.status >= 500:
                 p.aiw_errors.append("HTTP %d %s" % (r.status, where))
-            elif r.status >= 400 and r.request.method == "GET" and r.status != 401:
-                p.aiw_errors.append("HTTP %d on a read: %s" % (r.status, where))   # a read of a page must never be refused
+            elif r.status >= 400 and r.request.method == "GET" and r.status != 401 and not getattr(p, "aiw_probe", False):
+                p.aiw_errors.append("HTTP %d on a read: %s" % (r.status, where))   # a read of a page must never be refused (a walk sets p.aiw_probe around a probe that expects a refusal)
         p.on("response", on_response)
         p.on("request", lambda r: p.aiw_firm_calls.append(r.url) if "/api/firm" in r.url else None)
         return cx, p

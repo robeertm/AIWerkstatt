@@ -216,7 +216,6 @@ export function SetupWizard({ secondFactor, onProviders, onSecurity, onClose }: 
         {!done && info && (
           <div className="wzactions">
             {i > 0 && <button type="button" className="btn" disabled={busy} onClick={() => go(-1)}>{t('setup.back')}</button>}
-            <span className="spacer" />
             {step !== 'summary'
               ? <button type="button" className="btn primary" disabled={busy || (step === 'mode' && !mode) || (step === 'quota' && budgetErr) || (step === 'optional' && forge === 'incomplete')} onClick={() => go(1)}>{t('setup.next')}</button>
               : <button type="button" className="btn primary" disabled={busy || !mode} onClick={finish}>{busy ? t('setup.working') : t('setup.finish')}</button>}

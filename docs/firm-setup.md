@@ -73,3 +73,7 @@ service token never reaches them); each has a line in `firm/access.py`.
 `cd backend && python3 -m unittest tests.test_setup_wizard` (stored choice, modes, safe defaults, emergency stop, demo, routes,
 role table), `cd frontend && node --test tests/*.test.mjs` (`setup.test.mjs`, language checker) and the walk-through
 `scripts/setup_rundgang.py` (first start on an empty data folder in English and German, then the instance with the company off).
+
+The walk-through needs Flask for the backend: the review image of the NAS has none, so run it with `nas_rundgang.py --lokal` (Pi, load
+below 15) or pass `--python` for an interpreter that has Flask and requests. It leaves the probes that expect a refusal (the company
+is off: `/api/firm` answers 404) out of the page-error check.

@@ -1234,8 +1234,8 @@ span.chatmode { cursor: default; }
 .wizard { max-width: 520px; }
 .wizard .wzhead { margin: 0; font-size: 1.1rem; }
 .wizard .wzcount { font-size: .8rem; }
-.wizard .wzactions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.wizard .wzactions .btn { min-height: 44px; }
+.wizard .wzactions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; }
+.wizard .wzactions .btn { min-height: 44px; flex: 1 1 9rem; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; text-align: center; }       /* Back and Next share the row: no hole between them */
 .wizard .wzerr, .settingspage .wzerr { color: var(--bad); font-size: .88rem; }
 .wizard .wzitem { display: flex; align-items: flex-start; gap: .7rem; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 .wizard .wzlist, .settingspage .wzlist { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .3rem; }
