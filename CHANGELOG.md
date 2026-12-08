@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **All README pictures come from one script.** `scripts/readme_scenes.py` holds the scenes of the classic app (pictures 01 to 17: login, gallery, project, thread, providers, live app, onboarding, usage, users, publish, account, new task, live feed, queue, review flow, quota) in the same demo world as the company pictures; `scripts/readme_images.py` now renders the whole set (01 to 25, phone variants included) and stamps every PNG with the version of `pyproject.toml`. `readme_images.py --check` fails while a picture shows another version.
+- A unit test (`backend/tests/test_readme_images.py`) keeps the set in one render pass and keeps the scene scripts free of typed-in release versions.
+
+### Fixed
+- **Every README picture shows the current version.** Pictures 01 to 17 and 20 to 25 still showed an older version chip because no script in the repository could render them; the updates walk-through also carried a typed-in version.
+- **The "check for updates" row on a phone now lines up with the page content.** From 720 px down the page content uses a narrower side margin; the update row kept the wide one, so its left edge sat 2 px to the right of the page title (found by the company walk-through).
+- The Chief home walk-through takes its slots, running tasks and open questions from the demo world, and no longer reports the hidden idle update row as visible.
+
 ## 0.72.1 — 2026-12-08
 
 ### Fixed

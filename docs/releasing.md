@@ -20,9 +20,13 @@ Nothing else defines the version. Everything downstream reads it from here.
 2. **Add a matching changelog section.** `CHANGELOG.md` must contain a
    `## X.Y.Z` heading for that exact version. The release pipeline requires it —
    there is no release without a changelog entry.
-3. **Refresh the README screenshots** if the interface changed since the last
-   release. They must show the current version, use neutral sample data only,
-   and keep their file names and pairwise sizes (see the README tables).
+3. **Re-render the README pictures.** All of them come from one script and one demo world:
+   `cd frontend && npm run build`, then `python3 scripts/readme_images.py` (writes `docs/screenshots/01`–`25`, phone
+   variants included, and stamps every PNG with the version of `pyproject.toml`). Nothing in a picture is typed in by hand
+   (`scripts/demo_world.py` holds the version source, slots, tasks and questions). `python3 scripts/readme_images.py --check`
+   fails while any picture shows another version than `pyproject.toml`; run it right after the render and before tagging.
+   The unit test `backend/tests/test_readme_images.py` runs in every CI pass and guards the rest: all pictures exist, come
+   from one render pass, are never newer than the project version, and no scene script types a released version in.
 4. **Merge to the default branch** with CI green (see below).
 5. **Tag `vX.Y.Z`** and push the tag.
 

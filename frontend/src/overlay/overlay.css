@@ -81,6 +81,7 @@
   .hdr .brand small { font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wrap { padding-left: max(.85rem, env(safe-area-inset-left)); padding-right: max(.85rem, env(safe-area-inset-right)); }
   .banner { padding: .5rem max(.85rem, env(safe-area-inset-left)); font-size: .82rem; }
+  .updcheck { padding-left: max(.85rem, env(safe-area-inset-left)); padding-right: max(.85rem, env(safe-area-inset-right)); }   /* same edge as .wrap */
 }
 @media (max-width: 360px) {
   .hdr .brand small { display: none; }       /* 320 px: the name alone, the tagline would wrap */

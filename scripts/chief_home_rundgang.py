@@ -31,6 +31,7 @@ import chat_rundgang as cr  # noqa: E402  (messages, chat view, dist lookup)
 import errors_rundgang as base  # noqa: E402
 import layout_check  # noqa: E402
 import update_rundgang as upd  # noqa: E402
+import demo_world as world  # noqa: E402  (one demo world for all pictures)
 
 RAW_MODEL = "claude-sonnet-5-5"     # an id that has a label: the page must show the label, never this id
 PHONE_H = {320: 568, 375: 667}       # the small phones of the acceptance; other phone widths get 844
@@ -72,15 +73,15 @@ def messages():
 
 
 def work_view(mode="leading"):
-    return {"slots": {"max": 3, "busy": 2, "waiting": 1, "runs": [
-        {"slot": 1, "thread": 42, "project": "demo-app", "project_name": "Demo app", "title": "Translate the checkout",
-         "model": RAW_MODEL, "model_label": "Sonnet 5.5", "role": "build", "started_at": cr.ts(-12)},
-        {"slot": 2, "thread": 44, "project": "demo-app", "project_name": "Demo app", "title": "Keep the sketch colours in the theme",
-         "model": "claude-opus-5-5", "model_label": "Opus 5.5", "role": "review", "started_at": cr.ts(-4)}]},
-        "recent": [dict(work(44, "Keep the sketch colours in the theme", "demo-app", "Demo app", "review", 2, "hard", "Opus 5.5"), message=4),
-                   dict(work(43, "Check the German texts of the shop", "blog", "Team blog", "queued", None, "trivial", "Haiku 5.5", "low"), message=3),
-                   dict(work(42, "Translate the checkout", "demo-app", "Demo app", "working", 1), message=3)],
-        "waiting": {"questions": 1, "proposals": 0, "messages": 1}, "mode": mode, "budget": {"daily": 20, "left": 17}}
+    """The work panel of the Chief home, from the demo world: the same slots, tasks and open questions as the company page."""
+    runs = [{"slot": i + 1, "thread": r[0], "project": "demo-shop", "project_name": r[2], "title": r[1], "model": r[3],
+             "model_label": r[4], "role": r[5], "started_at": cr.ts(-r[6])} for i, r in enumerate(world.RUNS)]
+    tiers = {"build": "standard", "review": "hard"}
+    recent = [dict(work(r[0], r[1], "demo-shop", r[2], "review" if r[5] == "review" else "working", i + 1, tiers[r[5]], r[4]), message=3 + (i == 2))
+              for i, r in reversed(list(enumerate(world.RUNS)))]
+    return {"slots": {"max": world.SLOTS_MAX, "busy": world.BUSY, "waiting": world.WAITING_FOR_SLOT, "runs": runs},
+            "recent": recent, "waiting": {"questions": world.OPEN_QUESTIONS, "proposals": world.OPEN_PROPOSALS, "messages": world.OPEN_MESSAGES},
+            "mode": mode, "budget": {"daily": 20, "left": 17}}
 
 
 # the page lock of the shared overlay stack (frontend/src/overlay/stack.ts, docs/phone-layout.md): <html> overflow hidden,
@@ -265,7 +266,7 @@ def main():
                 if not seen:
                     problems.append("home %d %s: the last message is not visible on the first screen (%r, composer %r, header %r)"
                                     % (b, farbe, lastb, comp, hdr))
-                if p.locator(".updcheck").count():
+                if p.locator(".updcheck:not(.hush)").count():
                     problems.append("home %d %s: the idle update line stands on the Chief's page" % (b, farbe))
                 if p.evaluate("(() => { const h = document.querySelector('.hdr'); const c = getComputedStyle(h); return h.classList.contains('solid') && (c.backdropFilter || c.webkitBackdropFilter || 'none') === 'none' })()") is not True:
                     problems.append("home %d %s: the header is not opaque on the Chief's page" % (b, farbe))

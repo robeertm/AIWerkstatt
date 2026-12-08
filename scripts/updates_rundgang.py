@@ -24,6 +24,7 @@ import company_rundgang as co  # noqa: E402  (company fixture)
 import errors_rundgang as base  # noqa: E402  (fixtures)
 import layout_check  # noqa: E402
 import update_rundgang as upd  # noqa: E402  (static server, dist lookup)
+import demo_world as world  # noqa: E402  (the version shown is the current one)
 
 
 
@@ -73,7 +74,7 @@ def watch(empty=False, kill=False):
              apply_now={"pending": False, "blocker": "there is no newer version to apply"}),
     ]
     items.append({"id": "own1", "key": "compose:aiwerkstatt/web", "kind": "own", "name": "aiwerkstatt-web", "project": "aiwerkstatt", "service": "web",
-                  "image": "ghcr.example/org/aiwerkstatt:0.62.0", "status": "running", "health": "healthy", "present": True, "state": "own",
+                  "image": "ghcr.example/org/aiwerkstatt:" + world.VERSION, "status": "running", "health": "healthy", "present": True, "state": "own",
                   "mode": "observe", "settings": {}, "effective": {"maturity_days": 3, "window": "x", "probe": ""}, "check": {}, "current_digest": None,
                   "candidate_digest": None, "candidate_seen": None, "mature_at": None, "newer_tag": None, "blocked_digest": None,
                   "apply_blocker": "own", "active_run": None, "detail": "", "last_seen": NOW, "hold": {"on": False, "until": None, "by": None},
@@ -81,7 +82,7 @@ def watch(empty=False, kill=False):
     runs = [] if empty else [dict(RUN_OK, item_id="i-ok", key="k"), dict(RUN_BAD, item_id="i-bad", key="k"),
                               dict(run("c" * 16, "done", 200, sample(), dict(sample(), image_ok=True)), item_id="i-ready", key="k")]
     return {"items": items, "runs": runs, "projects": [{"project": "media", "added_by": "demo", "added": NOW - 9e5}], "registries": [],
-            "kill_switch": kill, "own": {"version": "0.62.0", "managed_by": "updater"},
+            "kill_switch": kill, "own": {"version": world.VERSION, "managed_by": "updater"},
             "defaults": {"maturity_days": 3, "window": "02:00-06:00", "check_hours": 6, "settle_s": 600}}
 
 
@@ -145,7 +146,7 @@ def main():
                     elif path.startswith("/api/firm/update-watch/runs/"):
                         st, data = 200, protocol(seg[-1])
                     elif path == "/api/update":
-                        st, data = 200, {"current": "0.62.0", "latest": "0.62.0", "update_available": False, "url": "https://example.org/r"}
+                        st, data = 200, {"current": world.VERSION, "latest": world.VERSION, "update_available": False, "url": "https://example.org/r"}
                     elif path.startswith("/api/firm/update-watch/items/") and m == "POST" and len(seg) == 7 and seg[5] in items:
                         body = json.loads(r.request.post_data or "{}")
                         state["calls"].append((seg[6], body))
