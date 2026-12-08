@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from urllib.parse import urlsplit
 from unittest import mock
 
 _TMP_DATA = tempfile.mkdtemp(prefix="aiw-sec-data-")
@@ -48,7 +49,9 @@ class Browser:
 
     def cookie(self, name):
         if hasattr(self.c, "get_cookie"):
-            x = self.c.get_cookie(name)
+            # Werkzeug 3 keeps cookies per domain and looks in "localhost" unless told otherwise: ask for the
+            # host the page was loaded from (a LAN origin such as box.lan would never be found)
+            x = self.c.get_cookie(name, domain=urlsplit(self.origin).hostname or "localhost")
             return x.value if x else None
         for x in self.c.cookie_jar:
             if x.name == name:
