@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.71.1 — 2026-12-08
+
 ### Security
 - **Security review of the company features** (entry A1, `docs/security.md`, section "Company features"): a threat model
   for the Chief token, the never list, issue text, forge tokens, the update watch, the Docker proxy, the second factor,
