@@ -33,6 +33,11 @@ CANARY = "gh" + "p_" + "A1canary" + "x" * 30
 class SecurityOutlivesTheMasterSwitch(FreshStore):
     env = {"AIWERKSTATT_FIRM": "on", "AIWERKSTATT_FIRM_SECURITY": "on"}
 
+    def setUp(self):
+        super().setUp()
+        # the stored choice is a file beside the database: never leave it behind for the next module
+        self.addCleanup(switches.store_choice, master="clear")
+
     def test_master_off_in_the_app_keeps_security(self):
         self.assertTrue(switches.enabled("security"))
         switches.store_choice(master="off", by="ann")
@@ -56,6 +61,19 @@ class SecurityOutlivesTheMasterSwitch(FreshStore):
 class EmergencyStopRoute(SecurityCase):
     def setUp(self):
         super().setUp()
+        # the stop writes two files beside the shared database (stored choice and wizard state): put both back
+        from firm import setup
+        path = setup.state_path()
+        before = open(path, "rb").read() if os.path.exists(path) else None
+
+        def restore():
+            if before is None:
+                if os.path.exists(path):
+                    os.unlink(path)
+            else:
+                with open(path, "wb") as f:
+                    f.write(before)
+        self.addCleanup(restore)
         self.addCleanup(switches.store_choice, master="clear")
 
     def test_after_the_stop_a_critical_write_still_needs_csrf_and_a_confirmation(self):
