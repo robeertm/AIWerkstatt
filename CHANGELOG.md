@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Company documentation (entry A2).** README section "Your AI company" with the function list, setup and honest limits, and the overview pages `docs/company.md`, `docs/chief.md` (modes, never list, events, token profile), `docs/knowledge.md` and `docs/night-report.md`; they link to the detailed pages. A row in `docs/parity-inventory.md`.
+
 ### Fixed
 - The test browser helper now looks up the CSRF cookie for the host the page was loaded from. With Werkzeug 3 (as in CI) it
   only searched `localhost`, so the passkey secure-context test, which loads the page from a LAN address, failed there.

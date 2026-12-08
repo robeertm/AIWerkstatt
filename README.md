@@ -389,7 +389,29 @@ advertises: declared files and signatures, checksums, updater manifest, containe
 a download page. Gaps are waited out, healed through declared ways, and only then reported through an operator hook. See
 [docs/release-check.md](docs/release-check.md).
 
-## 🗺 Roadmap: company features
+## 🏢 Your AI company
+
+With the company switch on, AIWerkstatt is more than a workshop: it becomes a small self-hosted AI company.
+
+- **Chief** — one chat that turns a sentence into distributed work. It observes and proposes, or leads within a daily budget. [docs/chief.md](docs/chief.md)
+- **Build and Review departments** with a live company view and an emergency stop per service. [docs/firm-view.md](docs/firm-view.md)
+- **Knowledge** — plain markdown memory, lessons, handovers and project documents with search, history and restore. [docs/knowledge.md](docs/knowledge.md)
+- **Plans** that carry larger goals across several tasks. [docs/chain.md](docs/chain.md)
+- **Issue watch** for your repositories: trusted reporters, analysis, reply drafts, every post needs a click by default. [docs/issue-watch.md](docs/issue-watch.md)
+- **Release train**: gate, tag, pre-release, verification of the published archive. [docs/release-train.md](docs/release-train.md)
+- **Update watch** for containers you opted in, with a before/after check and rollback. [docs/update-watch.md](docs/update-watch.md)
+- **Night report** from every part, tickable in the app. [docs/night-report.md](docs/night-report.md)
+- **Accounts and quota**: a budget per credential and a controller that keeps the spend on a target curve. [docs/quota-controller.md](docs/quota-controller.md)
+
+**Setup:** admins open the setup wizard (and later the switch page under *Settings*) and pick `off`, `simple` or `full`. Safe
+defaults apply everywhere (Chief observes, quota controller observes, issue posts need a click, update watch observes). A demo
+company is available to look around. See [docs/firm-setup.md](docs/firm-setup.md) and the overview in [docs/company.md](docs/company.md).
+
+**Limits, honestly:** the Chief can never release, publish, approve a plan, change settings, users, providers or secrets, or
+install an update. The update watch only touches your own stack (shown, never applied), containers labelled
+`aiwerkstatt.watch=1` and compose projects an admin registered. The threat model is in [docs/security.md](docs/security.md).
+
+## 🗺 Company features: blueprint and building blocks
 
 AIWerkstatt is growing from a workshop into a self-hosted AI company: a Chief agent, Build and Review departments,
 watchers, shared knowledge and a night report, all behind switches with safe defaults (observer first). The blueprint with
