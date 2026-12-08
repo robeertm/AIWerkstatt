@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.72.1 — 2026-12-08
+
 ### Fixed
 - **README pictures of the company view and the Chief chat show one consistent demo company.** The version chip and the update line now carry the version from `pyproject.toml` (read when the picture is rendered, not typed in), and every picture shows the same five slots, the same three running tasks, no waiting task and the same two open questions. The demo numbers live in one place (`scripts/demo_world.py`); `scripts/readme_images.py` re-renders the four pictures from it.
 
