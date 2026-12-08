@@ -403,6 +403,46 @@ With the company switch on, AIWerkstatt is more than a workshop: it becomes a sm
 - **Night report** from every part, tickable in the app. [docs/night-report.md](docs/night-report.md)
 - **Accounts and quota**: a budget per credential and a controller that keeps the spend on a target curve. [docs/quota-controller.md](docs/quota-controller.md)
 
+### The company at a glance
+
+Demo data only; every picture shows the real pages.
+
+**Company** — the Chief, the Build and Review departments with their busy and free slots, and the watchers with an emergency stop each
+
+<p align="center"><img src="docs/screenshots/18-company.png" alt="Company view: the Chief card with mode, model and open questions, the Build department with two busy slots, the Review department with one busy slot, and the watchers with an emergency stop" width="640"></p>
+
+**Chief chat** — one conversation; the Chief asks a question or proposes a task, and nothing starts without a click
+
+<p align="center"><img src="docs/screenshots/19-chat.png" alt="Chief chat with messages and attachments, a question with two answer buttons, a task proposal with Approve and Reject, and the At work now panel" width="640"></p>
+
+**Knowledge** — plain markdown notes with search, kinds, history and restore
+
+<p align="center"><img src="docs/screenshots/20-knowledge.png" alt="Knowledge page: the list of notes by kind on the left and one open note with its text, a table and a code block on the right" width="640"></p>
+
+**Plans** — larger goals as plans with a reserve, priority, pause and approval
+
+<p align="center"><img src="docs/screenshots/21-plans.png" alt="Plans page: a reserve figure, filters by state, and four plan cards with progress bars" width="640"></p>
+
+**Issues** — cases from your repositories with analysis, trust level and answer deadline
+
+<p align="center"><img src="docs/screenshots/22-issues.png" alt="Issues page: counters for open, overdue and waiting cases and four case cards with stage, reporter trust and deadline" width="640"></p>
+
+**Releases** — one train per repository with its gate steps and an approval button
+
+<p align="center"><img src="docs/screenshots/23-releases.png" alt="Releases page: two repositories with main version, latest release, a train with seven steps, gate results and the Approve release and Cancel train buttons" width="640"></p>
+
+**Updates** — your own containers kept current with care
+
+<p align="center"><img src="docs/screenshots/24-updates.png" alt="Updates page: update watch status with an emergency stop, the own-stack card, filters and container cards with installed and available versions" width="640"></p>
+
+**Night report** — one tickable report per night
+
+<p align="center"><img src="docs/screenshots/25-report.png" alt="Reports page: the list of nightly reports and one open report with sections of overdue decisions and tasks, each item with a checkbox" width="640"></p>
+
+**On a phone**
+
+<p align="center"><img src="docs/screenshots/18-company-phone.png" alt="Company view on a phone: the Chief card and the Build department above a bottom navigation" width="300"> <img src="docs/screenshots/19-chat-phone.png" alt="Chief chat on a phone with a question, a proposal and the message field above a bottom navigation" width="300"></p>
+
 **Setup:** admins open the setup wizard (and later the switch page under *Settings*) and pick `off`, `simple` or `full`. Safe
 defaults apply everywhere (Chief observes, quota controller observes, issue posts need a click, update watch observes). A demo
 company is available to look around. See [docs/firm-setup.md](docs/firm-setup.md) and the overview in [docs/company.md](docs/company.md).
