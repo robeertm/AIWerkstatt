@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.75.0 — 2026-12-09
+
 ### Added
 - **A follow-up inherits the priority of its order.** The queue priority file now also remembers urgent and manual rank per thread (newest 200). A task that follows an order (return from review, added note, restart) has a new task id and takes over the predecessor's priority until the order is set to normal; a task's own entry still wins.
 - **Switching the quota controller to "off" releases the slots.** The pool is set back to its maximum (unless the call names `active`); "observe" and "on" leave the slots and say so. `POST /api/quota` answers `slots_after` with the effective count and a sentence.
