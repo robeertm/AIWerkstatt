@@ -283,5 +283,46 @@ class Endpoint(unittest.TestCase):
         self.assertFalse(os.path.exists(orchestrator.PRIORITY_FILE))
 
 
+class Inherit(unittest.TestCase):
+    """A follow-up task of an order (new task id, same thread) inherits the priority of its predecessor."""
+
+    def setUp(self):
+        reset()
+
+    def _gone(self, tid):
+        os.remove(os.path.join(orchestrator.TASK_QUEUE, "%d.json" % tid))
+
+    def test_followup_keeps_urgent_until_normal(self):
+        for t in (1, 2):
+            drop(t)
+        mv(2, "urgent")
+        self._gone(2)                                  # order ran, returned from review as a new task
+        drop(3, thread=200, kind="followup")
+        drop(4)
+        self.assertEqual(start_order(), [3, 1, 4])
+        mv(1, "front")                                 # another change must not forget the thread
+        self.assertEqual(start_order()[0], 3)
+        mv(2, "normal")
+        self.assertEqual(start_order(), [1, 3, 4])
+
+    def test_own_entry_beats_the_thread(self):
+        drop(1)
+        mv(1, "urgent")
+        self._gone(1)
+        drop(2, thread=100, kind="followup")
+        drop(3)
+        self.assertEqual(start_order(), [2, 3])
+        qp.change(orchestrator.PRIORITY_FILE, orchestrator.TASK_QUEUE, 100, "normal", "t")
+        self.assertEqual(start_order(), [2, 3])
+        self.assertNotIn("100", qp.load(orchestrator.PRIORITY_FILE)["threads"])
+
+    def test_thread_memory_is_bounded(self):
+        for t in range(1, qp.THREADS_MAX + 5):
+            drop(t)
+            mv(t, "urgent")
+            self._gone(t)
+        self.assertLessEqual(len(qp.load(orchestrator.PRIORITY_FILE)["threads"]), qp.THREADS_MAX)
+
+
 if __name__ == "__main__":
     unittest.main()

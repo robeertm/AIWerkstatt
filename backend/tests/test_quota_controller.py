@@ -597,6 +597,25 @@ class Api(unittest.TestCase):
         self.assertEqual(c.post("/api/quota", json={"param": {"target_pct": 5}}).status_code, 400)
         self.assertEqual(qc.read_jsonl(os.path.join(config.DATA, qc.FILE_LOG))[-1]["by"], "quota-admin")
 
+    def test_off_releases_the_slots(self):
+        import pool_slots
+        import orchestrator as orch
+        mx = orch.MAX_PARALLEL_RUNS
+        if mx < 2:
+            self.skipTest("pool not limited")
+        self.addCleanup(lambda: pool_slots.set_active(mx, mx, "test"))
+        c = self.client("quota-admin", "4711")
+        c.post("/api/quota", json={"mode": "on"})
+        pool_slots.set_active(1, mx, "controller")
+        r = c.post("/api/quota", json={"mode": "observe"}).get_json()
+        self.assertEqual((pool_slots.limit(mx), r["slots_after"]["active"]), (1, 1))     # observe leaves the slots
+        r = c.post("/api/quota", json={"mode": "off"}).get_json()
+        self.assertEqual((pool_slots.limit(mx), r["slots_after"]["active"]), (mx, mx))
+        pool_slots.set_active(1, mx, "hand")
+        c.post("/api/quota", json={"mode": "on"})
+        r = c.post("/api/quota", json={"mode": "off", "active": 2}).get_json()
+        self.assertEqual(pool_slots.limit(mx), 2)                                       # an explicit value wins
+
 
 
 # ================================================================ per provider account (Q2, docs/quota-accounts.md)

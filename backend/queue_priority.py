@@ -15,12 +15,15 @@ Rules:
     plus follow-ups of the same thread) moves as one block.
   * Priority acts on waiting orders only: a running order is never touched, the priority only decides who gets the
     next free slot. Entries of orders that no longer wait are dropped by every change.
+  * A priority is also remembered per thread (``threads``, newest 200): a follow-up of the same order (return from
+    review, added note, restart) has a new task id and inherits urgent/rank of its predecessor until the order is
+    explicitly set to normal. An own entry of the task beats the thread entry.
   * A manual rank is a number between the new neighbours (default rank = task id), so only the moved block gets a
     new rank and everybody else keeps their FIFO place.
 
 File ``<data>/queue-priority.json``:
     {"format": "queue-priority/1", "stand": <unix>, "orders": {"<task_id>": {"urgent": bool,
-     "rank": float|null, "by": "<name>", "at": "<iso>"}}}
+     "rank": float|null, "by": "<name>", "at": "<iso>"}}, "threads": {"<thread_id>": {same fields}}}
 """
 import fcntl
 import json
@@ -64,10 +67,20 @@ def _tid(d):
     return int(t) if t.isdigit() else NO_ID
 
 
+def _thread_entry(d, prio):
+    """The remembered priority of the descriptor's thread (a follow-up has a new task id but the same thread)."""
+    th = str((d or {}).get("thread_id") or "")
+    e = ((prio or {}).get("threads") or {}).get(th) if th else None
+    return e if isinstance(e, dict) else None
+
+
 def entry(d, prio):
-    """-> (urgent, rank) of a descriptor. The file entry beats the descriptor field ``urgent``."""
+    """-> (urgent, rank) of a descriptor. Own file entry, else the remembered priority of the thread (a follow-up of an
+    order inherits urgent/rank until the order is set to normal explicitly), else the descriptor field ``urgent``."""
     e = ((prio or {}).get("orders") or {}).get(str((d or {}).get("id", "")))
-    e = e if isinstance(e, dict) else {}
+    e = e if isinstance(e, dict) else None
+    if e is None:
+        e = _thread_entry(d, prio) or {}
     urgent = bool(e["urgent"]) if "urgent" in e else bool((d or {}).get("urgent"))
     rank = e.get("rank")
     if not isinstance(rank, (int, float)) or isinstance(rank, bool):
@@ -159,6 +172,25 @@ def orders_view(descs, prio):
     return rows
 
 
+THREADS_MAX = 200
+
+
+def _threads_after(prio, orders, ids, target, action, thread_id, by, now):
+    """Thread memory after a change: normal forgets the thread, everything else stores urgent and the manual rank."""
+    threads = {k: v for k, v in ((prio or {}).get("threads") or {}).items() if isinstance(v, dict)}
+    th = str(thread_id)
+    if action == "normal":
+        threads.pop(th, None)
+    else:
+        first = orders.get(str(min(ids)), {})
+        threads[th] = {"urgent": bool(first.get("urgent", is_urgent(target[0], prio))), "rank": first.get("rank"),
+                       "by": by, "at": now}
+    if len(threads) > THREADS_MAX:
+        keep = sorted(threads.items(), key=lambda kv: str(kv[1].get("at")), reverse=True)[:THREADS_MAX]
+        threads = dict(keep)
+    return threads
+
+
 def change(path, queue_dir, thread_id, action, by, slug=None, log=None, position=None):
     """Change the priority of a waiting order. -> dict {ok, unchanged, before, after, urgent, task_ids, ...}.
     Raises LookupError when the order does not wait (any more), ValueError for an unknown action or position."""
@@ -230,7 +262,8 @@ def change(path, queue_dir, thread_id, action, by, slug=None, log=None, position
                 for k, d in enumerate(block, 1):
                     orders[str(_tid(d))] = {"urgent": entry(d, prio)[0], "rank": r_before + k * step,
                                             "by": by, "at": now}
-        new_prio = {"format": FORMAT, "stand": int(time.time()), "orders": orders}
+        threads = _threads_after(prio, orders, ids, target, action, thread_id, by, now)
+        new_prio = {"format": FORMAT, "stand": int(time.time()), "orders": orders, "threads": threads}
         rows_new = order(alle, new_prio)
         after = _position(rows_new, ids)
         unchanged = (after == before and is_urgent(target[0], new_prio) == urgent_before)

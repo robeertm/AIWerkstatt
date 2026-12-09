@@ -1413,7 +1413,34 @@ def quota_set():
                                                   reason=d.get("reason"))
     except ValueError as e:
         return jsonify(error=str(e)), 400
-    return jsonify(ok=True, change=change, **quota_controller.view())
+    slots = _quota_slots_after_mode(d, change)
+    return jsonify(ok=True, change=change, slots_after=slots, **quota_controller.view())
+
+
+def _quota_slots_after_mode(body, change):
+    """Switching the controller to "off" hands the slots back: the controller may have switched the pool down, and with it off
+    nobody would ever switch it up again. Sets the pool to its maximum unless the call names ``active`` itself; "observe" and
+    "on" leave the slots as they are and the text says so. -> {"active": n|None, "text": str}"""
+    mx = max(orch.MAX_PARALLEL_RUNS, 0)
+    if not mx:
+        return {"active": None, "text": "The pool is unlimited."}
+    cur = pool_slots.limit(mx)
+    if change.get("changed") and change.get("after") == "off" and change.get("before") != "off":
+        if body.get("active") is None and cur is not None and cur < mx:
+            try:
+                pool_slots.set_active(mx, mx, current_user()["name"])
+                cur = mx
+                return {"active": cur, "text": "Controller off: all %d slots released." % mx}
+            except ValueError:
+                pass
+        elif body.get("active") is not None:
+            try:
+                pool_slots.set_active(body.get("active"), mx, current_user()["name"])
+                cur = pool_slots.limit(mx)
+            except ValueError as e:
+                return {"active": cur, "text": "Slots unchanged: %s." % e}
+    text = "Slots unchanged: %s of %d active." % (cur if cur is not None else mx, mx)
+    return {"active": cur, "text": text}
 
 
 @app.get("/api/model-usage")
