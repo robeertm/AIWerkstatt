@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.76.0 — 2026-12-09
+
 ### Added
 - **The Chief steers the slots end to end.** A slot can ask the Chief: every task the Chief files tells the slot to end its reply with a line `QUESTION TO THE CHIEF:` instead of guessing; that reply is reported as `task.question`, wakes the Chief at once, shows as *Asks the Chief* under the message, and the Chief answers with a follow-up in the same task (accepting waits until then).
 - **End-to-end probe of the Chief chain** (`scripts/chief_chain_probe.py`, `tests/test_chief_chain.py`): a fresh instance without a key or a Docker daemon, the real web app, queue, orchestrator and session driver with the demo provider as the stand-in model; it checks wake, own seat, one task per request with a tier, replies, the slot's question and the answer, results back, acceptance and the chat view, and writes a protocol.
