@@ -3,6 +3,7 @@ import type { UpdateInfo, UpdateWatchView, WatchItem, WatchProtocol, WatchSample
 import * as api from '../api'
 import { ErrMsg } from '../ui'
 import { Overlay } from '../overlay/Overlay'
+import { UpdateSettings } from '../update/UpdateSettings'
 import { t, fmtNum, fmtDateTime, fmtAgo } from '../i18n'
 import {
   FILTERS, HOLD_CHOICES, OPEN_UPDATER_EVENT, applyFilter, canApplyNow, canHold, canSkip, canSwitchMode, compareRows, countOf, hasWorse, healthKey,
@@ -38,6 +39,7 @@ function OwnCard({ version, isAdmin }: { version: string; isAdmin: boolean }) {
       <p className="orgnote"><b className="tnum">{t('updates.own.version', { version })}</b>{u && <> · <span className={available ? '' : 'muted'}>{available ? t('updates.own.available', { latest: String(u.latest) }) : t('updates.own.current')}</span></>}</p>
       <p className="muted orgnote">{t('updates.own.note')}</p>
       {isAdmin && <div className="row plactrow"><button type="button" className={`btn${available ? ' primary' : ''}`} data-action="open-updater" onClick={open}>{t('updates.own.open')}</button></div>}
+      {isAdmin && <UpdateSettings />}
     </section>
   )
 }

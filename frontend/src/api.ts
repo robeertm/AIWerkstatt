@@ -243,18 +243,36 @@ export const setReviewSettings = (settings: { review_slots?: number; rounds_max?
   req('/api/review/runner/mode', 'POST', settings).then(j<{ mode: string; review_slots: number; rounds_max: number }>)
 export const getLimit = () => fetch('/api/limit').then(j<LimitStatus>)
 export const getUpdate = (force?: boolean) => fetch('/api/update' + (force ? '?force=1' : '')).then(j<UpdateInfo>)
-/** Start the update (`now`) or arm it for after the running tasks. A 409 "busy" comes back as a value, not as an
- *  error: the dialog then offers "Update after current tasks". */
-export const installUpdate = async (when: 'now' | 'after_tasks' = 'now'):
-  Promise<{ ok: true; scheduled?: boolean } | { ok: false; busy: true; message: string; running: number; waiting: number }> => {
-  const r = await req('/api/update/install', 'POST', { when })
+/** What a refused start looks like: busy (tasks work: offer "after current tasks"), no updater (offer the set-up
+ *  click) or held (the admin keeps this version). Refusals come back as values, not as errors. */
+export type UpdateRefusal =
+  | { ok: false; kind: 'busy'; message: string; running: number; waiting: number }
+  | { ok: false; kind: 'no_updater' | 'held' | 'no_previous'; message: string }
+async function startRequest(url: string, when: 'now' | 'after_tasks'):
+  Promise<{ ok: true; scheduled?: boolean; target?: string } | UpdateRefusal> {
+  const r = await req(url, 'POST', { when })
   if (r.status === 409) {
     const d = await r.clone().json().catch(() => ({} as Record<string, unknown>))
     if (d.code === 'busy')
-      return { ok: false, busy: true, message: String(d.error || ''), running: Number(d.running || 0), waiting: Number(d.waiting || 0) }
+      return { ok: false, kind: 'busy', message: String(d.error || ''), running: Number(d.running || 0), waiting: Number(d.waiting || 0) }
+    if (d.code === 'no_updater' || d.code === 'held' || d.code === 'no_previous')
+      return { ok: false, kind: d.code, message: String(d.error || '') }
   }
-  const d = await j<{ ok: boolean; scheduled?: boolean }>(r)
-  return { ok: true, scheduled: !!d.scheduled }
+  const d = await j<{ ok: boolean; scheduled?: boolean; target?: string }>(r)
+  return { ok: true, scheduled: !!d.scheduled, target: d.target }
+}
+/** Start the update (`now`) or arm it for after the running tasks. */
+export const installUpdate = (when: 'now' | 'after_tasks' = 'now') => startRequest('/api/update/install', when)
+/** Go back to the previous version (same guard as an update). */
+export const rollbackUpdate = (when: 'now' | 'after_tasks' = 'now') => startRequest('/api/update/rollback', when)
+export const getUpdateSettings = () => fetch('/api/update/settings').then(j<import('./types').UpdateSettings>)
+export const putUpdateSettings = (patch: { auto?: boolean; hold?: boolean }) =>
+  req('/api/update/settings', 'PUT', patch).then(j<import('./types').UpdateSettings>)
+/** Add the update sidecar to an install that lacks it (one click). */
+export const setupUpdater = async (): Promise<{ ok: boolean; result?: string; message?: string }> => {
+  const r = await req('/api/update/setup-updater', 'POST')
+  const d = await r.json().catch(() => ({} as Record<string, unknown>))
+  return r.ok ? { ok: true, result: String(d.result || '') } : { ok: false, message: String((d as { error?: string }).error || '') }
 }
 export const cancelUpdate = () => req('/api/update/install', 'DELETE').then(j<{ ok: boolean }>)
 export const getUpdateStatus = () => fetch('/api/update/status').then(j<import('./types').UpdateGuard>)

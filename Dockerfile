@@ -23,6 +23,8 @@ COPY scripts/chain/chain.py scripts/chain/projectplan.py ./chainlib/
 # The version single-source: config.py reads it at runtime so the self-update
 # check always reports the version the build actually shipped.
 COPY pyproject.toml ./
+# The recipe of the update sidecar: "Set up the updater" builds it for an install that lacks it (backend/updater_setup.py).
+COPY updater/Dockerfile ./updater/Dockerfile
 # Licence and third-party notices travel with the image.
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
 COPY --from=build /fe/dist ./dist

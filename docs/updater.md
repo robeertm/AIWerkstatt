@@ -31,6 +31,25 @@ or you install an older version by hand, re-enter the provider keys and tokens t
 authenticator app again (the sign-in cookie key and the authenticator secrets are encrypted the same way). Keep `<data>/secret.key` in every
 backup of the data volume.
 
+## Going back
+
+`sh scripts/self-update.sh --previous` only asks: it prints the version one could go back to (nothing when there is
+none), takes no lock and writes nothing. A git checkout offers the version at `refs/aiwerkstatt/pre-update` when that
+commit is a real ancestor of the running one; a zip install offers the version recorded in `.update/previous`. It is
+never the running version.
+
+`sh scripts/self-update.sh --rollback` goes back to it with the same guarantees as an update: one run at a time (exit 7),
+a pre-check that changes nothing (exit 5 nothing to go back to, exit 2 local changes in tracked files of a git
+checkout, exit 8 a `docker-compose.yml` edited in place of a zip install, or an old compose file that does not work with
+the install's `.env` / `docker-compose.override.yml`), then the swap (git: the branch moves back to the recorded commit,
+a detached checkout moves detached; zip: the running files go to `.update/backup`, the files of `.update/previous` move
+in), build, recreate and the health check with the old version. If any of that fails, the version from before the
+attempt is restored (exit 10; exit 11 when even that fails). Services the old version does not know are removed once it
+is healthy, volumes never. Afterwards there is no further step back (the recorded state is dropped, the file list and
+the compose checksum of a zip install describe the old tree again); the next update works as usual. The files of the
+version left stay in `.update/backup` until the next update or the next way back. The warning about encrypted secrets
+above applies. After a way back the app holds the version (it does not offer the newer one again by itself).
+
 ## Compose changes travel with the update
 
 A release may change `docker-compose.yml`: a new container (such as the `firm` company worker), a new variable with a default,
@@ -72,11 +91,11 @@ updater container and shows a failed or rolled-back update in the banner.
 | 2 | local changes in tracked files (git) |
 | 3 | release information, download or remote not reachable |
 | 4 | the tag is not a fast-forward of the checkout (git) |
-| 5 | version problem (not newer, no valid tag, version inside differs from the label) |
+| 5 | version problem (not newer, no valid tag, version inside differs from the label); `--rollback`: nothing to go back to |
 | 6 | checksum file missing or wrong, archive unreadable or with paths outside its folder |
 | 7 | another update is running |
-| 8 | compose problem: the new file does not fit `.env` / `docker-compose.override.yml`, or `docker-compose.yml` was edited in place |
-| 10 | rolled back to the previous version |
+| 8 | compose problem: the new file does not fit `.env` / `docker-compose.override.yml`, or `docker-compose.yml` was edited in place; `--rollback`: the same for the old file |
+| 10 | rolled back to the previous version (also: the way back failed and the version from before the attempt is back) |
 | 11 | rollback incomplete (old files stay in `.update/backup`; run `docker compose up -d --build`) |
 
 ## Never during running tasks
@@ -93,6 +112,48 @@ starts, or at the latest after `AIWERKSTATT_UPDATE_HOLD_MAX_S` (default 3600 s).
 `update-state.json` on the data volume; `GET /api/update/status` shows phase, running and waiting tasks and the last
 result.
 
+## Automatic update at night
+
+Off by default; an admin switches it on in **Updates** (`PUT /api/update/settings` with `{"auto": true}`, audit entry
+`update.auto_switch`). Once on, the web app looks every minute at the window **02:00–05:00 local time of the web
+container** (`TZ`). Inside it the stable version installs by itself with exactly the run of a click: the same
+guard (new tasks wait, running ones finish first), the same updater script with its pre-check, backup, health check and
+automatic way back. It stands back, and says why on the page, when:
+
+- the admin holds a version (below),
+- the update search is switched off (`AIWERKSTATT_UPDATE_CHECK=off`) — it never contacts GitHub for the sake of it,
+- an update is already scheduled or running, or there is no updater,
+- the new version has been published for less than a day (`published_at`; without a date this rule is skipped),
+- that version was already tried automatically — one try per version, so a rolled-back version is never retried by
+  itself; a newer version is a new chance and a click is always possible.
+
+An automatic update that is still waiting for running tasks when the window ends is cancelled. Every automatic start
+writes the audit entry `update.auto` (actor `auto`).
+
+## Hold this version
+
+**Hold** keeps the running version: the banner and update notices disappear, an install request is refused with
+`409 held`, and the night update does not start. The hold is a version number in `update-settings.json` on the data
+volume; release it on the same page. After a way back through the app the version is held automatically.
+
+## Back from the app
+
+The Updates page offers **Back to X.Y.Z** when `self-update.sh --previous` names a version (see "Going back" above).
+It asks first (what stays, the warning about encrypted secrets), then `POST /api/update/rollback` with the same guard as
+an update (`409 busy` while tasks run, **after current tasks** possible) starts `self-update.sh --rollback` in the
+sidecar. The page follows the health URL and reloads when the old version answers.
+
+## Set up the updater (installs without the sidecar)
+
+The `updater` service is in the compose file, so a normal install has it from the first start. An install that was
+started some other way can lack it. Then the update dialog and the Updates page show **Set up the updater**
+(`POST /api/update/setup-updater`, admin): the app builds the sidecar image from the recipe shipped in its own image if it
+is missing and creates the container through the same hardened Docker proxy, with the install folder mounted at its
+host path and the compose labels of the install, so a later `docker compose up -d` adopts it instead of making a
+second one. It needs the app to run from a compose project (the labels name the folder); otherwise it says so in
+plain words and the launcher in the install folder adds the updater on its next start. A command is never shown as the
+main path.
+
 ## Release notes
 
 `GET /api/update` carries the body of the release (the CHANGELOG section of the tag, which `release.yml` uses as the
@@ -101,7 +162,8 @@ release text) as `notes`. The dialog shows it as plain text blocks; no HTML from
 ## Switch
 
 `AIWERKSTATT_UPDATE_CHECK=off` stops the automatic check; the "Check for updates" button still asks on an admin's
-click. Without the `updater` service there is no one-click update; update by hand (README, "Update").
+click. Without the `updater` service there is no one-click update; the dialog and the Updates page then offer
+**Set up the updater** (see below), and the README's "Update" section remains the manual fallback.
 
 ## Test bench
 
@@ -113,6 +175,15 @@ click. Without the `updater` service there is no one-click update; update by han
   changed proxy is reported, an in-place edit is refused. Also: tag instead of branch head, not promoted = not taken, older or mislabelled
   release refused, archive with wrong or missing checksum / foreign paths / wrong version changes nothing, rollback
   on build failure and on a silent health URL (old tree restored byte for byte), data and `.env` kept.
+- `backend/tests/test_self_update_rollback.py` — `--previous` and `--rollback` for git and zip installs: the old version is named and
+  comes back (data, `.env`, override kept, no second step back, update works again), nothing to go back to changes nothing, a
+  silent health URL or failing build falls back to the version before the attempt (files byte for byte), a service the old
+  version does not know is removed, a running update locks it out, local or compose edits and an unusable old compose file
+  are refused.
+- `backend/tests/test_update_auto.py` — the night decision (off by default, window incl. midnight, hold, search off, busy,
+  young version, one try per version, cancel at the end of the window), settings endpoints (admin only, audit), hold
+  refuses the install, rollback endpoint (flag, hold afterwards, busy, nothing to go back to, scheduled), plain no-updater
+  answer, and "Set up the updater" (labels, install folder, network, build when the image is missing, stopped one started).
 - `backend/tests/test_update_guard.py` — 409 while a run works, scheduled update holds new runs and starts once the
   runs are done, cancel, hold during the install and its end, release notes in the check.
 - `frontend/tests/releaseNotes.test.mjs` — notes become plain blocks.

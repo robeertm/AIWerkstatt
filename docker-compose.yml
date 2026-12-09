@@ -134,6 +134,8 @@ services:
       # Chief on the native tool loop (account runtime "api", docs/chief-runtime.md): optional limits, empty = defaults
       AIWERKSTATT_CHIEF_API_CONTEXT: ${AIWERKSTATT_CHIEF_API_CONTEXT:-}
       AIWERKSTATT_CHIEF_API_MAX_STEPS: ${AIWERKSTATT_CHIEF_API_MAX_STEPS:-}
+      # Local time zone of the night window of the automatic update (docs/updater.md), a zone name such as Europe/Berlin.
+      TZ: ${TZ:-UTC}
     volumes:
       # SQLite, provider credentials (0600), queues, journal — persists across redeploys.
       - data:/data
@@ -294,6 +296,7 @@ services:
   #       volumes:
   #         - /srv/stacks/media:/srv/stacks/media:ro
   # (docs/update-watch.md). Without such a mount the watch only observes.
+  # An install that runs without this service gets it with one click ("Set up the updater", docs/updater.md).
   updater:
     build:
       context: ./updater

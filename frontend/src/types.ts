@@ -183,11 +183,18 @@ export type UpdateResult = { code: string; text: string; at: number }
 /** Update guard: drain = waits for the running tasks, install = the updater works; new tasks wait in both. */
 export type UpdateGuard = {
   phase: 'drain' | 'install' | null; since?: number | null; by?: string | null; target?: string | null
+  kind?: 'update' | 'rollback'
   last?: UpdateResult | null; running: number; waiting: number
+}
+/** Admin settings of the updater: automatic night update (off by default), hold, the version one can go back to. */
+export type UpdateSettings = {
+  auto: boolean; hold: string | null; current: string; window: string; check_enabled: boolean; updater: boolean
+  previous: string | null; last_auto: { version: string; at: number } | null
 }
 export type UpdateInfo = {
   current: string; latest: string | null; update_available: boolean; url: string
   notes?: string; published_at?: string | null; check_disabled?: boolean; guard?: UpdateGuard
+  held?: string | null
 }
 export type GithubStatus = { connected: boolean; login: string | null }
 export type ActivityItem = {

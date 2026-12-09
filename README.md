@@ -191,6 +191,17 @@ and merged, and checked before anything is swapped. Keep your own compose change
 an edited `docker-compose.yml` is never overwritten, the update then stops and says so.
 Details: [docs/updater.md](docs/updater.md).
 
+More on the **Updates** page (admins), all of it one click, nothing to copy:
+
+- **Update automatically at night** — off until you switch it on. The stable version then installs by itself
+  between 02:00 and 05:00 (server time) with exactly the same checked steps as a click, only when it has been out for
+  a day, nothing is held, no task runs and the update search is on. A version that failed is never retried by itself.
+- **Hold this version** — no update notices and no automatic update until you release it.
+- **Back to the previous version** — asks first, runs the same checks and keeps your data; afterwards that version
+  is held.
+- **Set up the updater** — shown when an install runs without its update container (the `updater` service is part of
+  the compose file, so a normal install has it from the start): one click adds it, no command.
+
 **One-time step for installs older than this updater.** The updater that runs is the one of the installed version,
 so older installs need one hand step to get the new one:
 

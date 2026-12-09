@@ -41,12 +41,28 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
   const [busy, setBusy] = useState<Busy | null>(null)
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // the install has no updater yet: one click adds it (no command to copy)
+  const [noUpdater, setNoUpdater] = useState(false)
+  const [setupDone, setSetupDone] = useState(false)
   const go = async (when: 'now' | 'after_tasks') => {
     setSending(true); setErr(null)
     try {
       const r = await api.installUpdate(when)
-      if (!r.ok) { setBusy({ message: r.message, running: r.running, waiting: r.waiting }); return }
+      if (!r.ok) {
+        if (r.kind === 'busy') setBusy({ message: r.message, running: r.running, waiting: r.waiting })
+        else if (r.kind === 'no_updater') { setNoUpdater(true); setSetupDone(false) }
+        else setErr(t('update.heldRefused', { version: u.held || u.current }))
+        return
+      }
       if (when === 'after_tasks') onScheduled(); else onStarted()
+    } catch (e) { setErr(String((e as Error).message)) }
+    finally { setSending(false) }
+  }
+  const setup = async () => {
+    setSending(true); setErr(null)
+    try {
+      const r = await api.setupUpdater()
+      if (r.ok) { setNoUpdater(false); setSetupDone(true) } else setErr(r.message || t('update.setupFailed'))
     } catch (e) { setErr(String((e as Error).message)) }
     finally { setSending(false) }
   }
@@ -66,9 +82,13 @@ export function UpdateDialog({ u, onClose, onStarted, onScheduled }: {
             {busy.waiting > 0 && <> {t('update.busyQueue', { n: busy.waiting })}</>}
           </div>
         )}
+        {noUpdater && <div className="update-busy"><b>{t('update.noUpdaterTitle')}</b> {t('update.noUpdaterBody')}</div>}
+        {setupDone && <div className="muted" style={{ fontSize: '.82rem' }} role="status">✓ {t('update.setupDone')}</div>}
         {err && <div style={{ color: 'var(--bad)', fontSize: '.82rem' }}>{err}</div>}
         <div className="update-actions">
-          {busy
+          {noUpdater
+            ? <button className="btn primary" disabled={sending} onClick={setup} data-action="setup-updater">🧩 {t('update.setupUpdater')}</button>
+            : busy
             ? <button className="btn primary" disabled={sending} onClick={() => go('after_tasks')}>⏳ {t('update.afterTasks')}</button>
             : <button className="btn primary" disabled={sending} onClick={() => go('now')}>⤴️ {t('update.now')}</button>}
           <button className="btn" onClick={onClose}>{t('update.cancel')}</button>
@@ -133,7 +153,7 @@ export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; 
     api.getUpdateStatus().then(setGuard).catch(() => setGuard(null))
   }
   if (state === 'updating')
-    return <div className="banner info"><Working color="var(--accent)" /><span>{t('update.updating', { version: target.current || u?.latest })}</span></div>
+    return <div className="banner info"><Working color="var(--accent)" /><span>{guard?.kind === 'rollback' ? t('update.goingBack', { version: target.current || u?.latest }) : t('update.updating', { version: target.current || u?.latest })}</span></div>
   if (guard?.phase === 'drain')
     return (
       <div className="banner info" data-layout-ok="the cancel button sits at the right edge of the banner on purpose (flex spacer)">
@@ -143,7 +163,7 @@ export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; 
       </div>
     )
   const failNote = failed && <span style={{ color: 'var(--bad)' }}>{t('update.failNote', { text: failed })}</span>
-  if (!hidden && u?.update_available)
+  if (!hidden && u?.update_available && !u.held)
     return (
       <>
         <div className="banner info" data-layout-ok="dismiss sits at the right edge of the banner on purpose (flex spacer)">
@@ -176,7 +196,7 @@ export function UpdateBanner({ firm = false, quiet = false }: { firm?: boolean; 
         ? <span style={{ color: 'var(--bad)' }}>{t('update.errGithub')}</span>
         : checked && u && !u.update_available
           ? <span style={{ color: 'var(--good)' }}>✓ {u.current ? t('update.latestVersion', { version: u.current }) : t('update.latest')}</span>
-          : u?.current ? <span style={{ color: 'var(--muted)' }}>{t('update.running', { version: u.current })}</span> : null}
+          : u?.current ? <span style={{ color: 'var(--muted)' }}>{u.held ? t('update.heldNote', { version: u.held }) : t('update.running', { version: u.current })}</span> : null}
       {failNote}
     </div>
   )

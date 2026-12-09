@@ -19,6 +19,7 @@ import time
 
 import config
 import db
+import update_settings
 
 STATE_FILE = os.path.join(config.DATA, "update-state.json")
 RESULT_IN_UPDATER = "/project/.update/last-result"
@@ -96,16 +97,16 @@ def counts(live_runs):
 def status(live_runs):
     d = read()
     out = {"phase": phase(), "since": d.get("since"), "by": d.get("by"), "target": d.get("target"),
-           "last": d.get("last")}
+           "kind": d.get("kind") or "update", "last": d.get("last")}
     out.update(counts(live_runs))
     return out
 
 
-def schedule(by, target, from_version):
-    """Arm "update after current tasks". Returns False when an install already runs."""
+def schedule(by, target, from_version, kind="update"):
+    """Arm "update after current tasks" (``kind`` "rollback": go back to ``target``). False when an install runs."""
     if phase() == "install":
         return False
-    _set_phase("drain", by=by, target=target, **{"from": from_version})
+    _set_phase("drain", by=by, target=target, kind=kind, **{"from": from_version})
     return True
 
 
@@ -117,8 +118,8 @@ def cancel():
     return True
 
 
-def begin_install(by, target, from_version):
-    _set_phase("install", by=by, target=target, **{"from": from_version})
+def begin_install(by, target, from_version, kind="update"):
+    _set_phase("install", by=by, target=target, kind=kind, **{"from": from_version})
 
 
 def parse_result(text):
@@ -141,6 +142,8 @@ def take_result(text):
     r = parse_result(text)
     if not r or r["code"] == "running" or r["at"] < float(d.get("since") or 0) - 5:
         return False
+    if d.get("kind") == "rollback" and r["code"] == "0" and d.get("target"):
+        update_settings.set_hold(d.get("target"))   # after going back the app keeps that version until released
     clear(r)
     return True
 
@@ -150,7 +153,11 @@ def on_startup(version):
     went through — new runs may start again."""
     d = read()
     if d.get("phase") == "install" and d.get("from") and d.get("from") != version:
-        clear({"code": "0", "text": "updated %s -> %s" % (d.get("from"), version)})
+        if d.get("kind") == "rollback":
+            update_settings.set_hold(version)
+            clear({"code": "0", "text": "went back %s -> %s" % (d.get("from"), version)})
+        else:
+            clear({"code": "0", "text": "updated %s -> %s" % (d.get("from"), version)})
 
 
 _last_poll = {"at": 0.0}
@@ -168,8 +175,9 @@ def tick(live_runs, start_fn, read_result_fn, now=None):
         if counts(live_runs)["running"] > 0:
             return "draining"
         d = read()
-        begin_install(d.get("by"), d.get("target"), d.get("from"))
-        err = start_fn()
+        kind = d.get("kind") or "update"
+        begin_install(d.get("by"), d.get("target"), d.get("from"), kind)
+        err = start_fn(kind) if kind != "update" else start_fn()
         if err:
             clear({"code": "error", "text": err})
             return "error"

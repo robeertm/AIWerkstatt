@@ -276,7 +276,7 @@ class Harness(unittest.TestCase):
                                                  "prerelease": False}, indent=2))
 
     # --- running the updater ---
-    def run_update(self, proj, health="ok", **extra_env):
+    def run_update(self, proj, health="ok", args=(), **extra_env):
         cmd = {"ok": "echo '{\"version\": \"'$(sed -n 's/^version *= *\"\\(.*\\)\"/\\1/p' %s/pyproject.toml)'\"}'" % proj,
                "down": "false"}[health]
         env = dict(os.environ, UPDATE_PROJECT=proj, DOCKER_BIN=os.path.join(self.bin, "docker"),
@@ -285,7 +285,7 @@ class Harness(unittest.TestCase):
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
                    HOME=self.t, PATH=os.environ["PATH"])
         env.update(extra_env)
-        return subprocess.run(["sh", SCRIPT], env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run(["sh", SCRIPT, *args], env=env, capture_output=True, text=True, timeout=60)
 
     def dockerlog(self):
         return open(self.log).read()

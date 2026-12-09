@@ -145,6 +145,9 @@ def main():
                         st, data = (200, state["view"]) if state["role"] == "admin" else (403, {"error": "Admins only."})
                     elif path.startswith("/api/firm/update-watch/runs/"):
                         st, data = 200, protocol(seg[-1])
+                    elif path == "/api/update/settings":
+                        st, data = 200, {"auto": False, "hold": None, "current": world.VERSION, "window": "02:00-05:00", "check_enabled": True,
+                                         "updater": True, "previous": None, "last_auto": None}
                     elif path == "/api/update":
                         st, data = 200, {"current": world.VERSION, "latest": world.VERSION, "update_available": False, "url": "https://example.org/r"}
                     elif path.startswith("/api/firm/update-watch/items/") and m == "POST" and len(seg) == 7 and seg[5] in items:

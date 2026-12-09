@@ -6,6 +6,7 @@ ingest loop (folds agent events into SQLite and deploys the app the agent built)
 """
 import json
 import mimetypes
+import re
 import os
 import stat
 import subprocess
@@ -41,6 +42,8 @@ import review_flow
 import review_jobs
 import review_runner
 import update_guard
+import update_settings
+import updater_setup
 import orchestrator as orch
 from firm import (accounts as firm_accounts, audit as firm_audit, book as firm_book, capacity as firm_capacity, events as firm_events,
                   flow as firm_flow, night_report as firm_report, notify as firm_notify, plans as firm_plans, register as firm_register,
@@ -1570,21 +1573,17 @@ _update_cache = {"at": 0, "data": None}
 NOTES_MAX = 20000   # characters of release notes shipped to the update dialog
 
 
-@app.get("/api/update")
-@login_required
-def update_check():
+def _release_info(force=False):
+    """The release check (1 h cache). ``force`` asks GitHub right now. Also used by the automatic night update."""
     now = time.time()
-    # `?force=1` bypasses the 1-hour cache so the "Check for updates" button always
-    # asks GitHub live (a plain reload keeps using the cache — that's the fast path).
-    force = request.args.get("force")
     if not force and _update_cache["data"] and now - _update_cache["at"] < 3600:
-        return jsonify(_with_guard(_update_cache["data"]))
+        return _update_cache["data"]
     data = {"current": config.VERSION, "latest": None, "update_available": False,
             "url": "https://github.com/%s/releases" % config.REPO_SLUG, "notes": ""}
     if not force and not config.UPDATE_CHECK:
         # AIWERKSTATT_UPDATE_CHECK=off: the automatic check never contacts GitHub.
         # Only the "Check for updates" button (force=1) asks, on the admin's own click.
-        return jsonify(_with_guard(dict(data, check_disabled=True)))
+        return dict(data, check_disabled=True)
     try:
         # releases/latest only ever names a promoted release — the same target the updater installs.
         r = requests.get("https://api.github.com/repos/%s/releases/latest" % config.REPO_SLUG,
@@ -1603,7 +1602,15 @@ def update_check():
     except (requests.RequestException, ValueError):
         pass
     _update_cache.update(at=now, data=data)
-    return jsonify(_with_guard(data))
+    return data
+
+
+@app.get("/api/update")
+@login_required
+def update_check():
+    # `?force=1` bypasses the 1-hour cache so the "Check for updates" button always
+    # asks GitHub live (a plain reload keeps using the cache — that's the fast path).
+    return jsonify(_with_guard(_release_info(bool(request.args.get("force")))))
 
 
 def _live_runs():
@@ -1618,6 +1625,7 @@ def _live_runs():
 def _with_guard(data):
     out = dict(data)
     out["guard"] = update_guard.status(_live_runs())
+    out["held"] = update_settings.held()   # the version an admin keeps: no banner, no update until released
     return out
 
 
@@ -1631,15 +1639,18 @@ def _updater():
         return None
 
 
-def _start_updater():
-    """Exec the self-update script in the updater sidecar (detached). Returns an error text or None."""
+NO_UPDATER_TEXT = ("The updater isn't set up on this install yet. Choose “Set up the updater”, then update again.")
+
+
+def _start_updater(kind="update"):
+    """Exec the self-update script in the updater sidecar (detached). Returns an error text or None.
+    ``kind`` "rollback" goes back to the previous version instead (``self-update.sh --rollback``)."""
     c = _updater()
     if c is None:
-        return ("The updater isn't running. Recreate the stack once with `docker compose up -d` "
-                "to enable one-click updates.")
+        return NO_UPDATER_TEXT
+    cmd = ["sh", "/project/scripts/self-update.sh"] + (["--rollback"] if kind == "rollback" else [])
     try:
-        c.exec_run(["sh", "/project/scripts/self-update.sh"], detach=True,
-                   environment={"UPDATE_REPO": config.REPO_SLUG})
+        c.exec_run(cmd, detach=True, environment={"UPDATE_REPO": config.REPO_SLUG})
     except Exception as e:
         return "Could not start the update: %s" % e
     return None
@@ -1678,10 +1689,11 @@ def update_install():
     if when not in ("now", "after_tasks"):
         return jsonify(error="`when` must be `now` or `after_tasks`."), 400
     if _updater() is None:
-        return jsonify(error="The updater isn't running. Recreate the stack once with "
-                             "`docker compose up -d` to enable one-click updates.", code="no_updater"), 409
+        return jsonify(error=NO_UPDATER_TEXT, code="no_updater"), 409
     if update_guard.phase() == "install":
         return jsonify(error="An update is already running.", code="installing"), 409
+    if update_settings.held():
+        return jsonify(error="Version %s is held. Release the hold first." % update_settings.held(), code="held"), 409
     user = current_user()["name"]
     target = (_update_cache.get("data") or {}).get("latest")
     st = update_guard.status(_live_runs())
@@ -1716,11 +1728,156 @@ def update_status():
     return jsonify(update_guard.status(_live_runs()))
 
 
+def _previous_version():
+    """The version the updater could go back to (``self-update.sh --previous``), or None."""
+    c = _updater()
+    if c is None:
+        return None
+    try:
+        res = c.exec_run(["sh", "/project/scripts/self-update.sh", "--previous"])
+        out = getattr(res, "output", None)
+        if out is None and isinstance(res, tuple):
+            out = res[1]
+        text = out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out or "")
+    except Exception:
+        return None
+    v = text.strip().splitlines()[-1].strip() if text.strip() else ""
+    return v if re.fullmatch(r"\d+\.\d+\.\d+", v) else None
+
+
+def _audit_update(actor, action, detail=""):
+    try:
+        firm_audit.append(actor, action, "update", detail)
+    except Exception:   # the audit must never break the update
+        pass
+
+
+def _update_settings_view():
+    st = update_settings.read()
+    la = update_settings.last_auto()
+    return {"auto": bool(st.get("auto")), "hold": update_settings.held(), "current": config.VERSION,
+            "window": "%02d:%02d-%02d:%02d" % (update_settings.WINDOW[0] // 60, update_settings.WINDOW[0] % 60,
+                                               update_settings.WINDOW[1] // 60, update_settings.WINDOW[1] % 60),
+            "check_enabled": bool(config.UPDATE_CHECK), "updater": _updater() is not None,
+            "previous": _previous_version(), "last_auto": la}
+
+
+@app.get("/api/update/settings")
+@admin_required
+def update_settings_get():
+    return jsonify(_update_settings_view())
+
+
+@app.put("/api/update/settings")
+@admin_required
+def update_settings_put():
+    """Body ``{"auto": bool}`` switches the automatic night update, ``{"hold": bool}`` keeps (or releases) the running version."""
+    d = request.get_json(silent=True) or {}
+    user = current_user()["name"]
+    if "auto" in d:
+        if not isinstance(d["auto"], bool):
+            return jsonify(error="`auto` must be true or false."), 400
+        update_settings.set_auto(d["auto"])
+        _audit_update(user, "update.auto_switch", "on" if d["auto"] else "off")
+    if "hold" in d:
+        if not isinstance(d["hold"], bool):
+            return jsonify(error="`hold` must be true or false."), 400
+        update_settings.set_hold(config.VERSION if d["hold"] else None)
+        _audit_update(user, "update.hold", config.VERSION if d["hold"] else "released")
+    return jsonify(_update_settings_view())
+
+
+@app.post("/api/update/rollback")
+@admin_required
+def update_rollback():
+    """Go back to the previous version with the same care as an update (same guard: never during running tasks).
+
+    Body ``{"when": "now" | "after_tasks"}``. Afterwards the app holds that version until an admin releases it."""
+    if ORCH._client is None:
+        return jsonify(error="Docker is unavailable."), 503
+    body = request.get_json(silent=True) or {}
+    when = body.get("when") or "now"
+    if when not in ("now", "after_tasks"):
+        return jsonify(error="`when` must be `now` or `after_tasks`."), 400
+    if _updater() is None:
+        return jsonify(error=NO_UPDATER_TEXT, code="no_updater"), 409
+    if update_guard.phase() == "install":
+        return jsonify(error="An update is already running.", code="installing"), 409
+    prev = _previous_version()
+    if not prev:
+        return jsonify(error="There is no previous version to go back to.", code="no_previous"), 409
+    user = current_user()["name"]
+    _audit_update(user, "update.rollback", "%s -> %s" % (config.VERSION, prev))
+    st = update_guard.status(_live_runs())
+    if when == "after_tasks":
+        update_guard.schedule(user, prev, config.VERSION, kind="rollback")
+        return jsonify(ok=True, scheduled=True, guard=update_guard.status(_live_runs())), 202
+    if st["running"] > 0:
+        return jsonify(error=_busy_text(st["running"]), code="busy", running=st["running"],
+                       waiting=st["waiting"], can_schedule=True), 409
+    update_guard.begin_install(user, prev, config.VERSION, kind="rollback")
+    err = _start_updater("rollback")
+    if err:
+        update_guard.clear({"code": "error", "text": err})
+        return jsonify(error=err), 500
+    return jsonify(ok=True, target=prev), 202
+
+
+@app.post("/api/update/setup-updater")
+@admin_required
+def update_setup_updater():
+    """Add the update sidecar to an install that lacks it (one click; see backend/updater_setup.py)."""
+    if ORCH._client is None:
+        return jsonify(error="Docker is unavailable."), 503
+    try:
+        result = updater_setup.setup(ORCH._client)
+    except updater_setup.SetupError as e:
+        return jsonify(error=str(e)), 409
+    _audit_update(current_user()["name"], "update.setup_updater", result)
+    return jsonify(ok=True, result=result)
+
+
+_auto_tick = {"at": 0.0}
+
+
+def _auto_update_tick(now=None):
+    """Background: install the stable version by itself at night when an admin switched that on.
+
+    Same checked run as a click (the updater sidecar); stands back for a hold, a switched-off update search, running
+    work, a version that is younger than a day and a version that was already tried. A scheduled automatic update
+    that is still waiting for tasks when the window ends is cancelled."""
+    now = now if now is not None else time.time()
+    st = update_settings.read()
+    if not st.get("auto"):
+        return None
+    g = update_guard.read()
+    if g.get("phase") == "drain" and g.get("by") == "auto" and not update_settings.in_window(now):
+        update_guard.cancel()
+        return "cancelled"
+    if now - _auto_tick["at"] < 60:
+        return None
+    _auto_tick["at"] = now
+    if not update_settings.in_window(now) or not config.UPDATE_CHECK:
+        return None
+    info = _release_info()
+    ok, why = update_settings.auto_decision(info, config.VERSION, update_guard.phase(now), _updater() is not None,
+                                            st, now, config.UPDATE_CHECK)
+    if not ok:
+        return why
+    latest = info.get("latest")
+    update_settings.record_auto(latest, now)
+    if update_guard.schedule("auto", latest, config.VERSION):
+        _audit_update("auto", "update.auto", "%s -> %s" % (config.VERSION, latest))
+        return "scheduled"
+    return None
+
+
 def _update_tick():
     """Background: start a scheduled update once the runs are done; finish the install hold on the updater's result."""
     if ORCH._client is None:   # no Docker (tests, broken setup): nothing to start, nothing to read
         return
     update_guard.tick(_live_runs(), _start_updater, _read_update_result)
+    _auto_update_tick()
 
 
 def _newer(a, b):

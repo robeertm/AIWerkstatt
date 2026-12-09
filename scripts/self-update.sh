@@ -43,10 +43,25 @@
 # The outcome of every run is written to .update/last-result ("<code> <epoch> <text>"),
 # where the web app reads it through the updater container.
 #
+# Going back (second and third way to call the script, both without a release lookup):
+#   sh self-update.sh --previous   only reads: prints the version one could go back to
+#                                  (git: pyproject.toml at refs/aiwerkstatt/pre-update, when that
+#                                  is a real ancestor of HEAD; zip: .update/previous), nothing
+#                                  when there is none. Takes no lock, writes nothing, exit 0.
+#   sh self-update.sh --rollback   goes back to that version with the guarantees of an update:
+#                                  lock, pre-check without any change (nothing to go back to,
+#                                  local changes, old compose file not usable with .env/override),
+#                                  swap, build, verify on the health URL, automatic fall back to
+#                                  the version before the attempt on failure. Services the old
+#                                  version does not know are removed once it is healthy. Afterwards
+#                                  no further "previous" exists. Files of the version left are kept
+#                                  in .update/backup (zip) until the next update or going back.
+#
 # Exit codes: 0 updated or nothing to do · 2 local changes · 3 release/remote not reachable
-# · 4 not a fast-forward · 5 version problem · 6 checksum or archive problem · 7 another
-# update runs · 8 compose problem (new file invalid with .env/override, or edited in place)
-# · 10 rolled back · 11 rollback incomplete.
+# · 4 not a fast-forward · 5 version problem (--rollback: nothing to go back to) · 6 checksum or
+# archive problem · 7 another update runs · 8 compose problem (new file invalid with
+# .env/override, or edited in place; --rollback: the same for the old file) · 10 rolled back ·
+# 11 rollback incomplete.
 #
 # Talks to Docker via the hardened proxy (DOCKER_HOST=tcp://dockerproxy:2375).
 # The classic builder is forced (DOCKER_BUILDKIT=0) because BuildKit's session
@@ -72,28 +87,17 @@ HEALTH_CMD="${HEALTH_CMD:-wget -q -O - http://web:8095/api/health}"
 # Never moved, replaced or deleted, whatever a release archive contains.
 PROTECTED=".env .git .update data docker-compose.override.yml docker-compose.override.yaml"
 OVERRIDES="docker-compose.override.yml docker-compose.override.yaml"
-cd "$PROJECT" || exit 1
+# --previous only reads: no work folder, no lock, nothing written (and never an error).
+MODE=update
+case "${1:-}" in --previous) MODE=previous ;; --rollback) MODE=rollback ;; esac
+cd "$PROJECT" || { [ "$MODE" = previous ] && exit 0; exit 1; }
 WORK="$PROJECT/.update"
 CHECK="$WORK/check"
 COMPOSE_NOTE=""
-mkdir -p "$WORK" || exit 1
 
 say() { echo "[updater] $(date -u +%FT%TZ) $*"; }
 result() { printf '%s %s %s\n' "$1" "$(date +%s)" "$2" > "$WORK/last-result.tmp" && mv -f "$WORK/last-result.tmp" "$WORK/last-result"; }
 die() { say "$1" >&2; result "${2:-1}" "$1"; exit "${2:-1}"; }
-
-printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || die "pre-check failed: invalid repository name; nothing changed" 1
-
-# One run at a time. A lock older than two hours is left over from a killed run.
-if ! mkdir "$WORK/lock" 2>/dev/null; then
-  if [ -n "$(find "$WORK/lock" -maxdepth 0 -mmin +120 2>/dev/null)" ]; then
-    rm -rf "$WORK/lock"; mkdir "$WORK/lock" || die "another update is running; nothing changed" 7
-  else
-    say "another update is running; nothing changed" >&2; exit 7
-  fi
-fi
-trap 'rm -rf "$WORK/lock" "$WORK/stage" "$CHECK"' EXIT
-result running "update started"
 
 fetch() {  # fetch <url> <file>
   case "$1" in
@@ -203,6 +207,169 @@ finish() {  # finish <old services> <new services> <old compose copy>: after a h
   say "done, now running $NEWV$note"; result 0 "updated $OLDV -> $NEWV$note"
   exit 0
 }
+
+# ---- going back to the previous version ----
+git_trust() {  # the mounted project dir is owned by the host user; allow git to operate on it
+  git config --global --get-all safe.directory 2>/dev/null | grep -qxF "$PROJECT" \
+    || git config --global --add safe.directory "$PROJECT" 2>/dev/null || true
+}
+
+previous_version() {  # prints the version one could go back to; nothing when there is none. Only reads.
+  _pv_cur=$(version_in "$PROJECT/pyproject.toml")
+  _pv_v=""
+  if [ -d .git ]; then
+    git_trust
+    if git rev-parse -q --verify "refs/aiwerkstatt/pre-update^{commit}" >/dev/null 2>&1 \
+       && git merge-base --is-ancestor refs/aiwerkstatt/pre-update HEAD 2>/dev/null; then
+      _pv_v=$(version_of refs/aiwerkstatt/pre-update)
+    fi
+  elif [ -d "$WORK/previous" ]; then
+    _pv_v=$(tr -d '\n\r\t ' < "$WORK/previous/.aiwerkstatt-version" 2>/dev/null)
+  fi
+  printf '%s' "$_pv_v" | grep -Eq '^[0-9A-Za-z._+-]+$' || return 0
+  [ "$_pv_v" != "$_pv_cur" ] && printf '%s\n' "$_pv_v"
+  return 0
+}
+
+if [ "$MODE" = previous ]; then
+  previous_version
+  exit 0
+fi
+
+go_back_names() {  # go_back_names: top-level names of the previous tree that may be moved (never protected)
+  for _gn_n in $(ls -A "$WORK/previous" 2>/dev/null); do
+    case "$_gn_n" in ""|.|..|*/*|.aiwerkstatt-version) continue ;; esac
+    is_protected "$_gn_n" || printf '%s\n' "$_gn_n"
+  done
+}
+
+go_back_fail() {  # go_back_fail <reason>: put the version from before the attempt back
+  say "ROLLBACK to $GB_CUR: $1" >&2
+  _gf_ok=1
+  # shellcheck disable=SC2046
+  remove_services "$CHECK/target-compose.yml" $(minus "$(minus "$GB_TGTSVC" "$GB_CURSVC")" "$KEEP")
+  if [ -d .git ]; then
+    if [ "$GB_BRANCH" = "HEAD" ]; then git checkout -q -f --detach "$GB_CURC" >/dev/null 2>&1 || _gf_ok=0
+    else git reset -q --hard "$GB_CURC" >/dev/null 2>&1 || git checkout -q -f "$GB_CURC" >/dev/null 2>&1 || _gf_ok=0; fi
+  else
+    # what came from .update/previous goes back there, the running files come back from .update/backup
+    while IFS= read -r _gf_n; do
+      [ -n "$_gf_n" ] && { mv "$PROJECT/$_gf_n" "$WORK/previous/$_gf_n" || _gf_ok=0; }
+    done < "$WORK/moved-in"
+    for _gf_p in "$GB_BACKUP"/* "$GB_BACKUP"/.[!.]* "$GB_BACKUP"/..?*; do
+      [ -e "$_gf_p" ] || [ -L "$_gf_p" ] || continue
+      _gf_n=${_gf_p##*/}
+      [ "$_gf_n" = ".aiwerkstatt-version" ] && continue
+      mv "$_gf_p" "$PROJECT/$_gf_n" || _gf_ok=0
+    done
+  fi
+  if [ "$_gf_ok" = 1 ] && deploy; then say "rolled back, version $GB_CUR restored" >&2; result 10 "rolled back to $GB_CUR: $1"
+  else say "rollback incomplete — run: docker compose up -d --build (files of the run before are in .update/backup)" >&2
+       result 11 "rollback incomplete after: $1"; exit 11; fi
+  exit 10
+}
+
+mkdir -p "$WORK" || exit 1
+
+printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || die "pre-check failed: invalid repository name; nothing changed" 1
+
+# One run at a time. A lock older than two hours is left over from a killed run.
+if ! mkdir "$WORK/lock" 2>/dev/null; then
+  if [ -n "$(find "$WORK/lock" -maxdepth 0 -mmin +120 2>/dev/null)" ]; then
+    rm -rf "$WORK/lock"; mkdir "$WORK/lock" || die "another update is running; nothing changed" 7
+  else
+    say "another update is running; nothing changed" >&2; exit 7
+  fi
+fi
+trap 'rm -rf "$WORK/lock" "$WORK/stage" "$CHECK"' EXIT
+if [ "$MODE" = rollback ]; then result running "going back to the previous version"
+else result running "update started"; fi
+
+# ================= --rollback: go back to the previous version =================
+if [ "$MODE" = rollback ]; then
+  GB_CUR=$(version_in "$PROJECT/pyproject.toml")
+  GB_PREV=$(previous_version)
+  [ -n "$GB_PREV" ] || die "pre-check failed: nothing to go back to (no previous version, or it is the running one); nothing changed" 5
+  rm -rf "$CHECK" && mkdir -p "$CHECK" || die "pre-check failed: cannot create the check folder; nothing changed" 1
+  cp "$PROJECT/docker-compose.yml" "$CHECK/cur-compose.yml" 2>/dev/null \
+    || die "pre-check failed: this install has no docker-compose.yml; nothing changed" 8
+  GB_CURSVC=$(active_services "$CHECK/cur-compose.yml")
+  GB_BRANCH=""; GB_CURC=""; GB_BACKUP="$WORK/backup"
+  if [ -d .git ]; then
+    git_trust
+    if [ -n "$(git status --porcelain --untracked-files=no -- docker-compose.yml)" ]; then
+      die "pre-check failed: docker-compose.yml was changed in this checkout. Move your changes into docker-compose.override.yml and restore the file with: git checkout -- docker-compose.yml; nothing changed" 2
+    fi
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+      die "pre-check failed: local changes in tracked files; nothing changed" 2
+    fi
+    GB_TARGET=$(git rev-parse "refs/aiwerkstatt/pre-update^{commit}") \
+      || die "pre-check failed: the recorded previous state is gone; nothing changed" 5
+    GB_CURC=$(git rev-parse HEAD)
+    GB_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    git show "$GB_TARGET:docker-compose.yml" > "$CHECK/target-compose.yml" 2>/dev/null \
+      || die "pre-check failed: the previous version has no docker-compose.yml; nothing changed" 8
+  else
+    GB_SHIPPED=$(cat "$WORK/compose.sha256" 2>/dev/null || true)
+    if [ -n "$GB_SHIPPED" ] && [ "$GB_SHIPPED" != "$(sha_of "$PROJECT/docker-compose.yml")" ]; then
+      die "pre-check failed: docker-compose.yml was changed in this install. Move your changes into docker-compose.override.yml and put the original file back; nothing changed" 8
+    fi
+    [ -f "$WORK/previous/docker-compose.yml" ] \
+      || die "pre-check failed: the previous version is incomplete (no docker-compose.yml); nothing changed" 5
+    cp "$WORK/previous/docker-compose.yml" "$CHECK/target-compose.yml" \
+      || die "pre-check failed: cannot read the previous docker-compose.yml; nothing changed" 1
+  fi
+  # the old compose file must work with this install's .env and override, like a new one does
+  if ! GB_OUT=$(compose_file "$CHECK/target-compose.yml" config -q 2>&1); then
+    die "pre-check failed: the previous docker-compose.yml does not work with this install's .env / docker-compose.override.yml: $(printf '%s' "$GB_OUT" | tr '\n' ' ' | cut -c1-400); nothing changed" 8
+  fi
+  GB_TGTSVC=$(active_services "$CHECK/target-compose.yml")
+  say "going back $GB_CUR -> $GB_PREV"
+
+  # ---- swap ----
+  if [ -d .git ]; then
+    if [ "$GB_BRANCH" = "HEAD" ]; then git checkout -q --detach "$GB_TARGET" || go_back_fail "checkout failed"
+    else git reset -q --hard "$GB_TARGET" || go_back_fail "reset failed"; fi
+  else
+    GB_PNAMES=$(go_back_names)
+    GB_ONAMES=$(cat "$WORK/manifest" 2>/dev/null || true)
+    rm -rf "$GB_BACKUP"
+    mkdir -p "$GB_BACKUP" || die "pre-check failed: cannot create the backup folder; nothing changed" 1
+    echo "$GB_CUR" > "$GB_BACKUP/.aiwerkstatt-version"
+    : > "$WORK/moved-in"
+    for _gb_n in $(printf '%s\n%s\n' "$GB_PNAMES" "$GB_ONAMES" | sort -u); do
+      case "$_gb_n" in ""|.|..|*/*|.aiwerkstatt-version) continue ;; esac
+      is_protected "$_gb_n" && continue
+      if [ -e "$PROJECT/$_gb_n" ] || [ -L "$PROJECT/$_gb_n" ]; then
+        mv "$PROJECT/$_gb_n" "$GB_BACKUP/$_gb_n" || go_back_fail "could not move $_gb_n aside"
+      fi
+    done
+    for _gb_n in $GB_PNAMES; do
+      mv "$WORK/previous/$_gb_n" "$PROJECT/$_gb_n" || go_back_fail "could not move $_gb_n in"
+      echo "$_gb_n" >> "$WORK/moved-in"
+    done
+  fi
+  deploy || go_back_fail "build or recreate failed"
+
+  # ---- verify ----
+  healthy "$GB_PREV" || go_back_fail "the previous version did not answer on the health URL"
+  # services the old version does not know are removed now (the current compose file names them)
+  GB_GONE=$(minus "$(minus "$GB_CURSVC" "$GB_TGTSVC")" "$KEEP")
+  # shellcheck disable=SC2086
+  [ -n "$GB_GONE" ] && remove_services "$CHECK/cur-compose.yml" $GB_GONE
+  # no further "previous" after going back
+  if [ -d .git ]; then
+    git update-ref -d refs/aiwerkstatt/pre-update
+    rm -f .git/aiwerkstatt-update-previous
+  else
+    printf '%s\n' "$GB_PNAMES" | grep . > "$WORK/manifest"
+    rm -rf "$WORK/previous" "$WORK/moved-in"
+  fi
+  sha_of "$PROJECT/docker-compose.yml" > "$WORK/compose.sha256"
+  GB_NOTE=$(followup)
+  say "done, now running $GB_PREV$GB_NOTE"; result 0 "went back $GB_CUR -> $GB_PREV$GB_NOTE"
+  exit 0
+fi
 
 say "starting self-update"
 
