@@ -353,7 +353,7 @@ class Flow:
             return None
         project = self.h["get_project"](project_id)
         req = dict(req, thread_id=thread_id)
-        job, created, err = rj.hand_over(req, project, "builder", data=self.data)
+        job, created, err = rj.hand_over(req, project, "builder", data=self.data, now=self.clock())
         if err:
             self._event(thread_id, "⚠️ Hand-off not accepted: %s. The reply is delivered the usual way." % err)
             return None
