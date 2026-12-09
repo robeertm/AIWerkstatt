@@ -85,6 +85,11 @@ class Store(FreshStore):
 
 
 class AutoModeUsesThePolicy(unittest.TestCase):
+    def setUp(self):
+        # keep the hook the web app installed (another test file may have imported it first) and put it back after
+        saved = automode.policy_fn
+        self.addCleanup(setattr, automode, "policy_fn", saved)
+
     def tearDown(self):
         automode.policy_fn = None
 
@@ -128,6 +133,7 @@ class Api(FreshStore):
             import store as appstore
         except ModuleNotFoundError as e:   # pragma: no cover - CI installs Flask
             raise unittest.SkipTest("web dependencies not installed: %s" % e)
+        automode.policy_fn = wk._tier_policy_for   # the hook of the app, whatever an earlier test class left behind
         cls.admin = wk.app.test_client()
         cls.admin_name = [u for u in appstore.list_users() if u["role"] == "admin"][0]["name"]
         with cls.admin.session_transaction() as s:
