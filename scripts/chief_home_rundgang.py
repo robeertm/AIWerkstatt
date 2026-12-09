@@ -250,8 +250,11 @@ def main():
                 p.wait_for_selector(".workpanel .worksum")
                 if not p.locator(".chatpage").count():
                     problems.append("home %d %s: the empty hash did not open the Chief" % (b, farbe))
-                if p.locator(".worklist .workrow").count() != 4:
-                    problems.append("home %d %s: work rows under the messages: %d (want 4)" % (b, farbe, p.locator(".worklist .workrow").count()))
+                if p.locator(".worklist .workrow").count() != 5:
+                    problems.append("home %d %s: work rows under the messages: %d (want 5)" % (b, farbe, p.locator(".worklist .workrow").count()))
+                # a slot that asks the Chief shows its own state chip (docs/chief-central.md "Questions of a slot")
+                if p.locator(".worklist .workstate[data-state=question]").count() != 1:
+                    problems.append("home %d %s: the asking task has no question chip" % (b, farbe))
                 if "Accepted" not in p.inner_text("[data-id='1']"):
                     problems.append("home %d %s: acceptance not shown under message 1" % (b, farbe))
                 if not p.locator("[data-card=setup]").count():
