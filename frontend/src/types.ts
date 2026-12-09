@@ -479,3 +479,28 @@ export type UpdateWatchView = {
   defaults: { maturity_days: number; window: string; check_hours: number; settle_s: number }
 }
 export type WatchProtocol = WatchRunSummary & { key: string; image: string; steps: { at: number; kind: string; detail: string; reasons: string[] }[] }
+
+// ---- machines (docs/remote-machines.md) ----
+export type MachineLevel = 'read' | 'folders' | 'full'
+export type MachineKind = 'desktop' | 'laptop' | 'server' | 'nas'
+export type MachineSystem = 'linux' | 'macos' | 'windows'
+export type MachineState = 'pairing' | 'ready' | 'unreachable' | 'revoked'
+export type MachineGrant = { project_id: string; level: MachineLevel; folders: string[] }
+export type AuditLine = { id: number; ts: string; machine_id: string; actor: string; op: string; target: string; result: string; detail: string; ms: number }
+export type MachinePairing = {
+  code_expires_in: number
+  links: { linux: string; macos: string; windows: string; line_unix: string; line_windows: string }
+}
+export type Machine = {
+  id: string; name: string; kind: MachineKind; system: MachineSystem; state: MachineState
+  ceiling: MachineLevel | null; roots: string[]; address: string | null; port: number | null; user: string | null
+  fingerprints: string[]; created_by: string; created_at: string; paired_at: string | null; last_seen: string | null
+  last_error: string | null; revoked_at: string | null; remote_removed: string | null
+  info: { hostname?: string; os?: string; addresses?: string[] } | null
+  pairing_open: boolean; pair_expires: number | null; has_key: boolean
+  grants?: MachineGrant[]; audit?: AuditLine[]; pairing?: MachinePairing
+}
+export type MachineList = { machines: Machine[]; levels: MachineLevel[]; kinds: MachineKind[]; systems: MachineSystem[] }
+export type MachineChoice = { id: string; name: string; kind: MachineKind; system: MachineSystem; state: MachineState; level: MachineLevel; folders: string[] }
+export type MachineCreate = { name: string; kind: MachineKind; system: MachineSystem; level: MachineLevel; folders: string[]; projects?: string[]; origin: string }
+export type GrantBody = { project: string; level: MachineLevel; folders: string[] }

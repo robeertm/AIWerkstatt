@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Provider, Project, ThreadSummary, PublishStatus } from '../types'
+import type { Provider, Project, ThreadSummary, PublishStatus, MachineChoice } from '../types'
 import * as api from '../api'
 import { FileBrowser } from '../dialogs/FileBrowser'
 import { LiveLink } from '../project/Live'
@@ -7,6 +7,7 @@ import { ActivityStrip, PublishPanel, VaultPanel } from '../project/Panels'
 import { ErrMsg, OriginBadge, Pill, relTime } from '../ui'
 import { t } from '../i18n'
 import { useGuest } from '../security/role'
+import { defaultFolder, stateName } from '../machines'
 
 // ---------- Project view ----------
 export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string; isAdmin: boolean; onBack: () => void; onOpenThread: (tid: number) => void }) {
@@ -18,15 +19,21 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
   const [taskModel, setTaskModel] = useState('')   // '' = as the project setting
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [files, setFiles] = useState(false)
   const [pub, setPub] = useState<PublishStatus>({})
+  const [choices, setChoices] = useState<MachineChoice[]>([])
+  const [taskMachine, setTaskMachine] = useState('')   // '' = no machine
+  const [taskFolder, setTaskFolder] = useState('')
   useEffect(() => {
     let alive = true; let timer: ReturnType<typeof setTimeout>
     const tick = () => api.getProject(id).then((d) => { if (!alive) return; setProject(d.project); setThreads(d.threads); setPub(d.publish || {}); const busyP = !d.project.live_ready || d.threads.some((th) => th.status === 'working' || th.status === 'queued'); timer = setTimeout(tick, busyP ? 3500 : 10000) }).catch(() => { timer = setTimeout(tick, 10000) })
     tick(); return () => { alive = false; clearTimeout(timer) }
   }, [id])
   useEffect(() => { if (!guest) api.getProviders().then((r) => setProviders(r.providers)).catch(() => {}) }, [guest])
+  useEffect(() => { if (!guest) api.machineChoices(id).then((r) => setChoices(r.machines)).catch(() => setChoices([])) }, [id, guest])
+  const chosen = choices.find((c) => c.id === taskMachine)
+  const pickMachine = (mid: string) => { setTaskMachine(mid); setTaskFolder(defaultFolder(choices.find((c) => c.id === mid))) }
   const submit = async () => {
     if (!title.trim() || !body.trim()) return; setBusy(true); setErr(null)
-    try { const r = await api.createThread(id, title.trim(), body.trim(), isAdmin ? (taskModel || undefined) : undefined); setTitle(''); setBody(''); setTaskModel(''); setComposing(false); onOpenThread(r.id) }
+    try { const r = await api.createThread(id, title.trim(), body.trim(), isAdmin ? (taskModel || undefined) : undefined, chosen ? chosen.id : undefined, chosen ? taskFolder.trim() || undefined : undefined); setTitle(''); setBody(''); setTaskModel(''); setTaskMachine(''); setTaskFolder(''); setComposing(false); onOpenThread(r.id) }
     catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
   const changeSettings = async (provider: string, model: string, effort: string) => {
@@ -120,6 +127,26 @@ export function ProjectView({ id, isAdmin, onBack, onOpenThread }: { id: string;
                   {taskModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
               </label>
+            )}
+            {choices.length > 0 && (
+              <div className="stack" style={{ gap: '.5rem' }} data-machine-picker>
+                <label className="row" style={{ gap: '.5rem', alignItems: 'center' }}>
+                  <span className="muted" style={{ fontSize: '.85rem' }}>{t('machines.taskMachine')}</span>
+                  <select className="input" style={{ flex: 1, minWidth: 0 }} value={taskMachine} onChange={(e) => pickMachine(e.target.value)}>
+                    <option value="">{t('machines.taskNone')}</option>
+                    {choices.map((c) => <option key={c.id} value={c.id}>{c.state === 'ready' ? c.name : `${c.name} (${t(`machines.state.${stateName(c.state)}`)})`}</option>)}
+                  </select>
+                </label>
+                {chosen && (
+                  <>
+                    <label className="row" style={{ gap: '.5rem', alignItems: 'center' }}>
+                      <span className="muted" style={{ fontSize: '.85rem' }}>{t('machines.taskFolder')}</span>
+                      <input className="input" style={{ flex: 1, minWidth: 0 }} value={taskFolder} spellCheck={false} autoCapitalize="off" onChange={(e) => setTaskFolder(e.target.value)} placeholder={t('machines.taskFolderPlaceholder')} />
+                    </label>
+                    <span className="muted" style={{ fontSize: '.78rem' }}>{t('machines.taskHint', { level: t(`machines.level.${chosen.level}`) })}</span>
+                  </>
+                )}
+              </div>
             )}
             {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
             <div className="row">

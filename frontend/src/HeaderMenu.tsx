@@ -6,12 +6,12 @@ import { Overlay } from './overlay/Overlay'
 
 type Props = {
   user: User; version: string; isAdmin: boolean; guest?: boolean
-  onProviders: () => void; onUsage: () => void; onUsers: () => void; onSettings?: () => void; onAccount: () => void; onHelp: () => void; onSignOut: () => void
+  onProviders: () => void; onUsage: () => void; onUsers: () => void; onMachines?: () => void; onSettings?: () => void; onAccount: () => void; onHelp: () => void; onSignOut: () => void
 }
 
 /** Phone header (the sheet is an Overlay, rendered into <body>): only the help symbol and a menu button stay in the bar; everything else sits in this sheet.
  *  Wide screens keep the full row of buttons (CSS: `.hdrwide` / `.hdrphone`). */
-export function HeaderMenu({ user, version, isAdmin, guest = false, onProviders, onUsage, onUsers, onSettings, onAccount, onHelp, onSignOut }: Props) {
+export function HeaderMenu({ user, version, isAdmin, guest = false, onProviders, onUsage, onUsers, onMachines, onSettings, onAccount, onHelp, onSignOut }: Props) {
   const [open, setOpen] = useState(false)
   const pick = (fn: () => void) => () => { setOpen(false); fn() }
   return (
@@ -30,6 +30,7 @@ export function HeaderMenu({ user, version, isAdmin, guest = false, onProviders,
               {!guest && <button type="button" className="navitem menuitem" onClick={pick(onProviders)}><span className="navicon" aria-hidden>⚙️</span><span>{t('app.providers')}</span></button>}
               <button type="button" className="navitem menuitem" onClick={pick(onUsage)}><span className="navicon" aria-hidden>📊</span><span>{t('app.usage')}</span></button>
               {isAdmin && <button type="button" className="navitem menuitem" onClick={pick(onUsers)}><span className="navicon" aria-hidden>👥</span><span>{t('app.users')}</span></button>}
+              {onMachines && <button type="button" className="navitem menuitem" onClick={pick(onMachines)}><span className="navicon" aria-hidden>🖥️</span><span>{t('machines.link')}</span></button>}
               {onSettings && <button type="button" className="navitem menuitem" onClick={pick(onSettings)}><span className="navicon" aria-hidden>🎚️</span><span>{t('settings.link')}</span></button>}
               <div className="navitem menuitem menurow"><span className="navicon" aria-hidden>🌐</span><span>{t('lang.label')}</span><span className="spacer" /><LangSwitch /></div>
               <button type="button" className="navitem menuitem" onClick={pick(onSignOut)}><span className="navicon" aria-hidden>↩︎</span><span>{t('app.signOut')}</span></button>

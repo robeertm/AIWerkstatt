@@ -51,6 +51,8 @@ import knowledge_api
 import chat_api
 import chief_api
 import setup_api
+import machines_api
+import machines as machines_core
 import release_api
 import security_api
 from firm import auth as firm_auth
@@ -940,6 +942,16 @@ def thread_create(pid):
         return jsonify(error="Title and request are required."), 400
     if not provider_connected(p["provider"]):
         return jsonify(error="Connect this project's AI provider first."), 409
+    machine = (d.get("machine") or "").strip() if isinstance(d.get("machine"), str) else ""
+    folder = (d.get("folder") or "").strip() if isinstance(d.get("folder"), str) else ""
+    if machine:
+        # a target machine (docs/remote-machines.md): people only, and only one this project has a grant for
+        if current_user().get("api"):
+            return jsonify(error="Service tokens cannot name a machine."), 403
+        try:
+            machines_core.validate_attach(pid, machine, folder)
+        except machines_core.Error as e:
+            return jsonify(error=str(e)), e.status
     if _restricted_origin():
         err = _snapshot_or_none(pid)
         if err:
@@ -949,6 +961,8 @@ def thread_create(pid):
                                origin=_origin(),
                                profile=engine.COORDINATOR if _chain_unreviewed()
                                else current_user().get("profile"))
+    if machine:
+        machines_core.attach_thread(res["thread_id"], pid, machine, folder, current_user()["name"])
     return jsonify(number=res["thread_id"], id=res["thread_id"]), 201
 
 
@@ -2434,6 +2448,12 @@ knowledge_api.install(app, admin_required, current_user)
 
 # ---- setup wizard, switch page, demo company (docs/firm-setup.md): admins only, reachable while the company is off ----
 setup_api.install(app, admin_required, current_user, _connected_providers)
+
+# ---- your own machines (docs/remote-machines.md): admins manage, members pick one in the task form; the setup file and
+# agent runs call their own routes without a session ----
+machines_api.install(app, admin_required, login_required, current_user,
+                     lambda: store.get_user(session.get("user")) if session.get("user") else None,
+                     lambda pid: bool(engine.get_project(pid)))
 
 # ---- Chief runtime (docs/chief-runtime.md): the chief token's positive list = reads of the company + its own routes ----
 def _chief_slots():

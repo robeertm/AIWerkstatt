@@ -10,8 +10,9 @@ RUN npm run build
 FROM python:3.12-slim
 WORKDIR /app
 # gosu: drop from root (volume setup) to the app user at startup.
-# gosu: drop root→app at startup. git: push a project to GitHub on "Publish".
-RUN apt-get update && apt-get install -y --no-install-recommends gosu git \
+# gosu: drop root→app at startup. git: push a project to GitHub on "Publish". openssh-client: your own machines
+# (docs/remote-machines.md), the web app runs their operations over SSH.
+RUN apt-get update && apt-get install -y --no-install-recommends gosu git openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -u 10001 app
 COPY backend/requirements.txt ./

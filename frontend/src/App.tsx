@@ -29,6 +29,7 @@ import { Updates } from './views/Updates'
 import { Settings } from './views/Settings'
 import { SetupWizard } from './dialogs/SetupWizard'
 import { settingsOffered, wizardDue } from './setup'
+import { Machines } from './views/Machines'
 import { flowTabFromSub } from './flow'
 import { ProvidersModal, RenewBanner } from './dialogs/ProvidersModal'
 import { UsageModal, LimitBanner } from './dialogs/Usage'
@@ -70,9 +71,10 @@ export default function App() {
   // the Chief is the home of the company (docs/chief-central.md): company on, Chief area on, not a guest
   const chiefHome = !!(me && me.logged_in && me.firm?.on && me.firm.features.some((f) => f.key === 'chief' && f.enabled) && me.user.role !== 'guest')
   const settingsOn = !!(me && me.logged_in && me.user.role === 'admin' && settingsOffered(me.setup))
-  const route = visibleRoute(rawRoute, firm, chiefHome, settingsOn)
+  const machinesOn = !!(me && me.logged_in && me.user.role === 'admin')
+  const route = visibleRoute(rawRoute, firm, chiefHome, settingsOn, machinesOn)
   // A new page starts at the top (the hash changes, the browser would keep the old scroll position).
-  useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : route.page === 'settings' ? 'settings' : ''])
+  useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : route.page === 'settings' ? 'settings' : route.page === 'machines' ? 'machines' : ''])
 
   if (!me) return down
     ? <div className="center"><div className="card pad stack" style={{ maxWidth: 420, textAlign: 'center' }} role="alert"><div style={{ fontSize: '1.6rem' }}>📡</div><ErrMsg text={offlineText()} /></div></div>
@@ -107,6 +109,7 @@ export default function App() {
   const openThread = (tid: number) => go({ page: 'thread', tid })
   const view = (
     <>
+      {route.page === 'machines' && <Machines isAdmin={isAdmin} />}
       {route.page === 'settings' && <Settings isAdmin={isAdmin} setup={me.setup} onWizard={() => setShowWizard(true)} onChanged={refreshMe} />}
       {route.page === 'gallery' && <Gallery isAdmin={isAdmin} perAccountQuota={firm && !!me.firm?.features.some((f) => f.key === 'quota' && f.enabled)} onOpen={(id) => go({ page: 'project', id })} onOpenThread={openThread} />}
       {route.page === 'project' && <ProjectView id={route.id} isAdmin={isAdmin} onBack={toGallery} onOpenThread={openThread} />}
@@ -137,6 +140,7 @@ export default function App() {
           {!guest && <button className="chip" onClick={() => setShowProviders(true)}>⚙️ {t('app.providers')}</button>}
           <button className="chip" onClick={() => setShowUsage(true)}>📊 {t('app.usage')}</button>
           {isAdmin && <button className="chip" onClick={() => setShowUsers(true)}>👥 {t('app.users')}</button>}
+          {machinesOn && <a className="chip" href="#/machines" data-hdr="machines">🖥️ {t('machines.link')}</a>}
           {settingsOn && <a className="chip" href="#/settings" data-hdr="settings">🎚️ {t('settings.link')}</a>}
           {!guest && <button className="chip" title={t('app.help')} aria-label={t('app.help')} onClick={() => setShowHelp(true)}>❔</button>}
           <button className="chip" title={t('app.account')} onClick={() => setShowAccount(true)}>{user.emoji} {user.name}</button>
@@ -146,6 +150,7 @@ export default function App() {
         </div>
         <HeaderMenu user={user} version={version} isAdmin={isAdmin} guest={guest}
           onProviders={() => setShowProviders(true)} onUsage={() => setShowUsage(true)} onUsers={() => setShowUsers(true)}
+          onMachines={machinesOn ? () => go({ page: 'machines' }) : undefined}
           onSettings={settingsOn ? () => go({ page: 'settings', sub: [] }) : undefined}
           onAccount={() => setShowAccount(true)} onHelp={() => setShowHelp(true)} onSignOut={() => api.logout().then(refreshMe)} />
       </div>

@@ -84,6 +84,8 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 
 <p align="center"><img src="docs/screenshots/17-quota-controller.png" alt="The Quota card: mode buttons Off, Observe and On, one sentence about the state, four figures (used, target now, gap, build slots), and the week chart with the target curve, the used line, the forecast and the goal marker" width="640"></p>
 
+**Your own machines** — let agents reach a desktop, laptop, server or NAS: add it on the Machines page, run the downloaded setup once, choose read, folders or full rights per project; every access is audited and one click revokes it ([details](docs/remote-machines.md))
+
 **Inside a project**
 
 <p align="center"><img src="docs/screenshots/03-project.png" alt="Project view with per-project provider and model" width="640"></p>

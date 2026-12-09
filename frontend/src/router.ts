@@ -7,6 +7,7 @@
  *   #/project/<id>       one project
  *   #/thread/<id>        one task
  *   #/settings           company settings (switch page, setup wizard); admins, also while the company is off
+ *   #/machines           your own computers (remote machines); admins, also while the company is off
  *   #/company  #/chat  #/knowledge  #/plans  #/issues  #/releases  #/updates  #/reports   firm areas
  *                        (optional sub paths such as #/company/flow); shown only with AIWERKSTATT_FIRM=on
  */
@@ -21,6 +22,7 @@ export type Route =
   | { page: 'thread'; tid: number }
   | { page: 'firm'; area: FirmArea; sub: string[] }
   | { page: 'settings'; sub: string[] }       // company settings: the switch page and the way back into the wizard (admins)
+  | { page: 'machines' }                       // remote machines (admins)
   | { page: 'unknown'; hash: string }
 
 export const GALLERY: Route = { page: 'gallery' }
@@ -44,6 +46,7 @@ export function parseRoute(hash: string): Route {
   if (seg[0] === 'project' && seg.length === 2 && seg[1]) return { page: 'project', id: seg[1] }
   if (seg[0] === 'thread' && seg.length === 2 && /^\d+$/.test(seg[1])) return { page: 'thread', tid: Number(seg[1]) }
   if (seg[0] === 'settings') return { page: 'settings', sub: seg.slice(1) }
+  if (seg.length === 1 && seg[0] === 'machines') return { page: 'machines' }
   if (isArea(seg[0])) return { page: 'firm', area: seg[0], sub: seg.slice(1) }
   return { page: 'unknown', hash: String(hash) }
 }
@@ -57,6 +60,7 @@ export function formatRoute(r: Route): string {
     case 'thread': return `#/thread/${r.tid}`
     case 'firm': return '#/' + [r.area, ...r.sub.map(encodeURIComponent)].join('/')
     case 'settings': return '#/' + ['settings', ...r.sub.map(encodeURIComponent)].join('/')
+    case 'machines': return '#/machines'
     default: return '#/gallery'
   }
 }
@@ -65,7 +69,8 @@ export function formatRoute(r: Route): string {
  * Without the firm switch a firm route is not available: the page shows the gallery instead. The home (empty hash) is
  * the Chief while `chiefHome` is true (company on, Chief area on, not a guest), else the gallery.
  */
-export function visibleRoute(r: Route, firm: boolean, chiefHome = false, settings = false): Route {
+export function visibleRoute(r: Route, firm: boolean, chiefHome = false, settings = false, machines = false): Route {
+  if (r.page === 'machines') return machines ? r : GALLERY       // admins, also while the company is off
   if (r.page === 'settings') return settings ? r : GALLERY       // reachable while the company is off (it switches it on)
   if (r.page === 'home') return firm && chiefHome ? CHIEF_HOME : GALLERY
   if (r.page === 'firm' && !firm) return GALLERY
@@ -76,6 +81,7 @@ export function visibleRoute(r: Route, firm: boolean, chiefHome = false, setting
 /** Which navigation entry is "here"? One rule for sidebar, bottom bar and More sheet. */
 export function activeNavId(r: Route): string {
   if (r.page === 'firm') return r.area
+  if (r.page === 'machines') return 'machines'      // no navigation entry: the page is opened from the header
   if (r.page === 'settings') return 'settings'      // no navigation entry: the page is opened from the header
   return 'gallery'     // gallery, project and thread all belong to "Projects"
 }

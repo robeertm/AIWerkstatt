@@ -69,3 +69,13 @@ test('one navigation list: every target once, every firm area present, only Proj
   assert.equal(navItems(true).length, NAV.length)
   assert.ok(NAV.filter((n) => n.phone === 'bar').length <= 3, 'bottom bar: at most 3 entries plus "More"')
 })
+
+test('#/machines is an admin page, reachable also while the company is off, with no navigation entry', () => {
+  assert.deepEqual(parseRoute('#/machines'), { page: 'machines' })
+  assert.equal(formatRoute({ page: 'machines' }), '#/machines')
+  assert.equal(parseRoute('#/machines/x').page, 'unknown')
+  assert.deepEqual(visibleRoute(parseRoute('#/machines'), false, false, false, true), { page: 'machines' })
+  assert.deepEqual(visibleRoute(parseRoute('#/machines'), true, true, true, false), { page: 'gallery' }, 'not for non-admins')
+  assert.equal(activeNavId({ page: 'machines' }), 'machines')
+  assert.ok(!NAV.some((n) => n.id === 'machines'))
+})

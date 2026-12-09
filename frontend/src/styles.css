@@ -1261,3 +1261,65 @@ span.chatmode { cursor: default; }
   .settingspage .swrow { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .settingspage .swchips { grid-column: 3; justify-content: flex-end; align-self: center; }
 }
+
+/* machines (#/machines): cards, the add and detail dialogs, audit table */
+.mach .mach-grid { align-items: stretch; }
+.mach-card { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
+.mach-card.revoked, .mach-modal.revoked { opacity: .72; }
+.mach-cardhead, .mach-head { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.mach-title { overflow-wrap: anywhere; min-width: 0; font-size: 1.05rem; }
+.mach-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.mach-chips .chip, .mach-tbl .chip { cursor: default; }
+.mach-cardfoot { margin-top: auto; padding-top: .2rem; }
+.mach-cardfoot .btn { min-height: 44px; }
+.mach-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .8rem; margin: 0; font-size: .9rem; }
+.mach-facts dt { color: var(--muted); }
+.mach-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: .15rem; }
+.mach-path, .mach-code, .mach-tbl code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; word-break: break-all; }
+.mach-path { font-size: .82rem; }
+.mach-code { display: block; background: var(--tint-3); padding: .55rem .7rem; border-radius: 8px; font-size: .85rem; user-select: all; max-width: 100%; box-sizing: border-box; }
+.mach-modal { max-width: 560px; }
+.mach-modal.wide { max-width: 760px; }
+.mach-modal .btn, .mach-modal .chip, .mach-modal .input, .mach-modal select.input { min-height: 44px; }
+.mach-modal .chip { padding-top: .45rem; padding-bottom: .45rem; justify-content: center; }
+.mach-modal .btn.linkbtn { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.mach-sub { font-size: .9rem; }
+.mach-field { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.mach-field > span:first-child { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.mach-hint { font-size: .78rem; }
+.mach-mono { font-family: ui-monospace, monospace; font-size: .9rem; }
+.mach-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+@media (max-width: 420px) { .mach-two { grid-template-columns: minmax(0, 1fr); } }
+.mach-opts { display: flex; flex-direction: column; gap: .5rem; }
+.mach-opt { display: flex; align-items: flex-start; gap: .7rem; min-height: 44px; padding: .75rem .85rem; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; background: var(--surface-2); }
+.mach-opt.on { border-color: var(--accent); background: #7c6cf01f; }
+.mach-opt input, .mach-check input { width: 22px; height: 22px; flex: 0 0 22px; margin: .1rem 0 0; accent-color: var(--accent); cursor: pointer; }
+.mach-check { display: flex; align-items: flex-start; gap: .6rem; min-height: 44px; padding: .4rem 0; cursor: pointer; overflow-wrap: anywhere; }
+.mach-projects { max-height: 14rem; overflow: auto; padding: .2rem .6rem; border: 1px solid var(--border); border-radius: 12px; }
+.mach-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+@media (max-width: 560px) { .mach-actions > .btn { flex: 1 1 100%; } .mach-download { width: 100%; } }
+.mach-sys { display: flex; flex-wrap: wrap; gap: .4rem; }
+.mach-sys .chip.mach-on { border-color: var(--accent); color: var(--ink-accent); background: #7c6cf01f; }
+.mach-live { padding: .6rem .8rem; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.mach-live.ready { border-color: var(--good); }
+.mach-live.unreachable { border-color: var(--bad); }
+.mach-live.pairing { border-color: var(--warn); }
+.mach-box { padding: .8rem; border: 1px solid var(--border); border-radius: 12px; }
+.mach-grant { display: flex; flex-direction: column; gap: .6rem; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.mach-addrow { display: flex; gap: .6rem; align-items: stretch; }
+.mach-addrow select.input { flex: 1 1 auto; width: auto; }
+@media (max-width: 420px) { .mach-addrow { flex-direction: column; } }
+.mach-danger { padding-top: .8rem; border-top: 1px solid var(--border); }
+.mach-tbl { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.mach-tbl th { text-align: left; color: var(--muted); font-weight: 600; padding: .3rem .5rem; border-bottom: 1px solid var(--border); }
+.mach-tbl td { padding: .4rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.mach-tbl .num { text-align: right; white-space: nowrap; }
+.mach-tbl .mach-target { font-family: ui-monospace, monospace; word-break: break-all; }
+@media (max-width: 640px) {
+  .mach-tbl, .mach-tbl tbody, .mach-tbl tr, .mach-tbl td { display: block; }
+  .mach-tbl thead { display: none; }
+  .mach-tbl tr { padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .mach-tbl td { border: 0; padding: .15rem 0; display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; }
+  .mach-tbl td::before { content: attr(data-label); color: var(--muted); font-weight: 600; }
+  .mach-tbl .num { text-align: left; }
+}

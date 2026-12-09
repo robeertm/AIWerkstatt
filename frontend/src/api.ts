@@ -2,6 +2,7 @@ import type {
   Me, User, Provider, Project, ThreadSummary, ThreadDetail, FileListing,
   UsageSummary, LimitStatus, UpdateInfo, GithubStatus, ActivityItem, ScanResult, PublishStatus,
   LiveFeed, Decision, BookRequest, Proposal, DecisionList, RequestList,
+  Machine, MachineList, MachineChoice, MachineCreate, MachineGrant, GrantBody, AuditLine,
 } from './types'
 import type { Classified, Credential, Signin } from './signin'
 import { explain } from './friendly'
@@ -165,8 +166,8 @@ export const setProjectSettings = (id: string, provider: string, model: string, 
   req(`/api/projects/${id}/settings`, 'POST', { provider, model, effort }).then(j<{ ok: boolean; project: Project }>)
 
 // threads
-export const createThread = (id: string, title: string, request: string, model?: string) =>
-  req(`/api/projects/${id}/threads`, 'POST', model ? { title, request, model } : { title, request }).then(j<{ id: number }>)
+export const createThread = (id: string, title: string, request: string, model?: string, machine?: string, folder?: string) =>
+  req(`/api/projects/${id}/threads`, 'POST', { title, request, ...(model ? { model } : {}), ...(machine ? { machine, ...(folder ? { folder } : {}) } : {}) }).then(j<{ id: number }>)
 export const getThread = (tid: number) => fetch(`/api/threads/${tid}`).then(j<ThreadDetail>)
 export const addComment = (tid: number, text: string) => req(`/api/threads/${tid}/comment`, 'POST', { text }).then(j<{ ok: boolean }>)
 export const compactThread = (tid: number) => req(`/api/threads/${tid}/compact`, 'POST').then(j<{ ok: boolean }>)
@@ -424,3 +425,24 @@ export const watchHold = (id: string, hold: boolean, days?: number) => req(wUrl(
 export const watchSkip = (id: string, skip: boolean) => req(wUrl(id, 'skip'), 'POST', { skip }).then(j<WatchItemAnswer>)
 export const watchMode = (id: string, mode: string) =>
   req(`/api/firm/update-watch/items/${encodeURIComponent(id)}`, 'PATCH', { mode }).then(j<WatchItemAnswer>)
+
+// machines (docs/remote-machines.md): admins add their own computers, grant projects, read the audit, remove access
+export const listMachines = () => fetch('/api/machines').then(j<MachineList>)
+export const createMachine = (body: MachineCreate) => req('/api/machines', 'POST', body).then(j<{ machine: Machine }>)
+export const getMachine = (id: string) => fetch(`/api/machines/${encodeURIComponent(id)}`).then(j<{ machine: Machine }>)
+export const updateMachine = (id: string, body: { name?: string; address?: string; port?: number }) =>
+  req(`/api/machines/${encodeURIComponent(id)}`, 'PATCH', body).then(j<{ machine: Machine }>)
+export const revokeMachine = (id: string) => req(`/api/machines/${encodeURIComponent(id)}`, 'DELETE').then(j<{ remote_removed: boolean; reason: string }>)
+export const machinePairing = (id: string, body: { level?: string; folders?: string[] } = {}) =>
+  req(`/api/machines/${encodeURIComponent(id)}/pairing`, 'POST', body).then(j<{ machine: Machine }>)
+export const machineReply = (id: string, reply: string) =>
+  req(`/api/machines/${encodeURIComponent(id)}/reply`, 'POST', { reply }).then(j<{ machine: Machine }>)
+export const checkMachine = (id: string) =>
+  req(`/api/machines/${encodeURIComponent(id)}/check`, 'POST').then(j<{ ok: boolean; error?: string; info?: unknown }>)
+export const setMachineGrants = (id: string, grants: GrantBody[]) =>
+  req(`/api/machines/${encodeURIComponent(id)}/grants`, 'PUT', { grants }).then(j<{ grants: MachineGrant[] }>)
+export const machineAudit = (id: string, limit = 200) =>
+  fetch(`/api/machines/${encodeURIComponent(id)}/audit?limit=${limit}`).then(j<{ lines: AuditLine[]; chain: { ok: boolean; count: number; first_bad: number | null } }>)
+export const machineChoices = (project: string) =>
+  fetch(`/api/machines/choices?project=${encodeURIComponent(project)}`).then(j<{ machines: MachineChoice[] }>)
+export const machineRemovalUrl = (id: string) => `/api/machines/${encodeURIComponent(id)}/removal`

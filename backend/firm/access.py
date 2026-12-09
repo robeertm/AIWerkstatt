@@ -120,6 +120,19 @@ RULES = {
     "firm_audit_verify": _r("admin", "read", area="audit"),
     "security_settings_get": _r("admin", "read", area="security"),
     "security_settings_set": _r("admin", "write", "settings", "security"),
+    # your own machines (docs/remote-machines.md): not a company area, they work in every installation. Removing access
+    # needs no confirmation (it never adds power); adding a machine, a new pairing code and grants do.
+    "machines_list": ADMIN_READ, "machine_get": ADMIN_READ, "machine_audit_get": ADMIN_READ,
+    "machine_removal": ADMIN_READ,
+    "machines_create": _r("admin", "write", "secrets"),
+    "machine_pairing": _r("admin", "write", "secrets"),
+    "machine_update": _r("admin", "write", "settings"),
+    "machine_grants_set": _r("admin", "write", "settings"),
+    "machine_revoke": ADMIN_WRITE, "machine_reply": ADMIN_WRITE, "machine_check": ADMIN_WRITE,
+    "machines_choices": MEMBER_READ,
+    # called without a session (setup file on the machine, agent runs with a run token); signed-in people are refused
+    # by the routes, the admin line keeps guests and members out before that
+    "machine_setup_file": ADMIN_READ, "machine_pair_report": ADMIN_WRITE, "machine_run": ADMIN_WRITE,
 }
 
 

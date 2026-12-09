@@ -42,6 +42,7 @@ from firm import chief as chief_runtime
 from firm import issue_flow
 import db
 import engine
+import machines
 import update_guard
 from scrub.scan import scan_tree
 
@@ -165,6 +166,7 @@ def _log(msg):
 
 CHIEF_HOME = "/home/runner"                 # exists in the runner image (useradd -m)
 CHIEF_TOKEN_FILE = CHIEF_HOME + "/.aiw/token"
+MACHINE_TOKEN_FILE = CHIEF_HOME + "/.aiw/machine-token"   # run token of a task with a target machine (remote-machines.md)
 # Claude Code tool list of a Chief run: the aiw command and reading, nothing that edits files (docs/chief-runtime.md)
 CHIEF_TOOLS = "Bash(aiw:*),Bash(aiw *),Read,Grep,Glob,TodoWrite,TaskCreate,TaskUpdate"
 
@@ -206,8 +208,8 @@ def chief_stopped():
         return False
 
 
-def chief_token_archive(token):
-    """A tar with ``.aiw/`` (0700) and ``.aiw/token`` (0600), both owned by the runner user."""
+def chief_token_archive(token, name="token"):
+    """A tar with ``.aiw/`` (0700) and ``.aiw/<name>`` (0600), both owned by the runner user."""
     import io
     import tarfile
     buf = io.BytesIO()
@@ -217,7 +219,7 @@ def chief_token_archive(token):
         d.type, d.mode, d.uid, d.gid, d.mtime = tarfile.DIRTYPE, 0o700, uid, uid, int(time.time())
         tar.addfile(d)
         data = (token + "\n").encode("ascii")
-        f = tarfile.TarInfo(".aiw/token")
+        f = tarfile.TarInfo(".aiw/" + name)
         f.size, f.mode, f.uid, f.gid, f.mtime = len(data), 0o600, uid, uid, int(time.time())
         tar.addfile(f, io.BytesIO(data))
     return buf.getvalue()
@@ -443,6 +445,9 @@ class Orchestrator:
             reading_text, reading_env = self._reading_proof(slug, title, thread_id)
             first_text = (self._vault_preamble(vault_path) + reading_text
                           + self._context_pack(slug, title, vault_path, thread_id) + first_text)
+        machine = self._machine_of(slug, thread_id) if not system else None
+        if machine and d.get("kind") == "new":
+            first_text = machine["text"] + first_text
         first = self._write_first(thread_id, first_text)
         env = {
             "WK_SLUG": slug,
@@ -529,6 +534,8 @@ class Orchestrator:
                       pids_limit=PIDS_LIMIT, mem_limit=MEM_LIMIT)
         if slug == chief_runtime.PROJECT:
             container = self._launch_chief(name, env, common)
+        elif machine and machine.get("grant"):
+            container = self._launch_with_machine(name, env, common, slug, thread_id, machine)
         else:
             container = self._client.containers.run(
                 config.AGENT_RUNNER_IMAGE, detach=True, name=name,
@@ -558,6 +565,53 @@ class Orchestrator:
             container.put_archive(CHIEF_HOME, chief_token_archive(token))
             container.start()
         except Exception:
+            try:
+                container.remove(force=True)
+            except Exception:   # noqa: BLE001
+                pass
+            raise
+        return container
+
+    @staticmethod
+    def _machine_of(slug, thread_id):
+        """The target machine of a task (docs/remote-machines.md): {"grant", "text"} or None. A machine whose grant is gone
+        (access removed or changed) is named in the text so the agent says so instead of searching for it."""
+        try:
+            tm = machines.thread_machine(thread_id)
+        except Exception as e:   # noqa: BLE001 - never stops a run
+            _log("machine lookup skipped for %s/%s: %r" % (slug, thread_id, e))
+            return None
+        if not tm:
+            return None
+        grant = machines.grant_for(tm["machine_id"], slug)
+        if not grant:
+            return {"grant": None, "text": "## Target machine\n\nThis task named a machine that this project may no longer "
+                                           "use (access was removed or changed). Do not look for another way to reach "
+                                           "it; say so in your answer.\n\n"}
+        from machines import gateway
+        return {"grant": grant, "folder": tm.get("folder") or "",
+                "text": gateway.describe(grant, tm.get("folder") or "")}
+
+    def _launch_with_machine(self, name, env, common, slug, thread_id, machine):
+        """A task with a target machine: a fresh run token (0600 file put into the container before it starts, never in
+        argv, the environment or a shared volume) and the network that reaches the web app (never the Docker proxy)."""
+        token = machines.run_token_create(thread_id, machine["grant"]["machine"]["id"], slug)
+        env.update({"AIW_MACHINE_API": os.environ.get("AIWERKSTATT_CHIEF_API", "http://web:8095").strip(),
+                    "AIW_MACHINE_TOKEN_FILE": MACHINE_TOKEN_FILE,
+                    "AIW_MACHINE_NAME": machine["grant"]["machine"]["name"]})
+        net = chief_network()
+        try:
+            self._client.networks.get(net)
+        except Exception:   # noqa: BLE001 - source checkout without the network: aiw-machine reports it cannot connect
+            _log("network %s not found - the run cannot reach the machine gateway" % net)
+            net = "bridge"
+        container = self._client.containers.create(config.AGENT_RUNNER_IMAGE, detach=True, name=name,
+                                                   network=net, **common)
+        try:
+            container.put_archive(CHIEF_HOME, chief_token_archive(token, "machine-token"))
+            container.start()
+        except Exception:
+            machines.run_tokens_drop(thread_id)
             try:
                 container.remove(force=True)
             except Exception:   # noqa: BLE001
@@ -657,6 +711,11 @@ class Orchestrator:
             info = self._running.get(slug)
             if info and info["container"].id == container.id:
                 self._running.pop(slug, None)
+        if info and info["container"].id == container.id:
+            try:
+                machines.run_tokens_drop(info["thread_id"])   # a run token never outlives its run
+            except Exception:   # noqa: BLE001
+                pass
         _log("run for %s finished" % slug)
 
     # ---- queue poll -------------------------------------------------------
