@@ -9,7 +9,8 @@ expected shape is derived from the documented rules (docs/sign-in-security.md, d
 
 * anonymous: 401 everywhere except the few open routes (health, who-am-I, the page and its assets, sign-in, sign-out);
 * guest: read only. Reads from a short list, writes only to their own account (second factor) and the read marker;
-* member: no write reaches an admin-only route (403); the only 2xx writes are the same own-account/read-marker ones;
+* member: no write reaches an admin-only route (403); a 2xx write only on the own-account/read-marker ones or on a
+  route the access table opens to members (its status then depends on the shared database: 202 for a stop of task 1);
 * admin: never 401, and no route ends in a server error (the one 502 is the notifier test without a target);
 * the emergency stop of the switch page is the one write that changes the world under the walk: the stored choice is
   removed after every call so the later routes are walked with the company part still on.
@@ -38,6 +39,14 @@ OWN_ACCOUNT = {"totp_begin", "totp_finish", "passkey_begin", "passkey_finish", "
 MEMBER_2XX_WRITES = {"totp_begin", "passkey_begin", "thread_seen"}
 # A route that tries to deliver something to a target the demo instance does not have answers 502 on purpose
 ADMIN_BAD_GATEWAY = {"firm_notify_test"}
+
+
+def member_policy(endpoint):
+    """True when the access table (firm/access.py) lets a member write to the route: such a write may end in a 2xx
+    that depends on what an earlier test left in the shared database (e.g. a task with id 1 exists or not)."""
+    from firm import access
+    r = access.rule(endpoint)
+    return r is not None and r.role == "member"
 
 
 class AllRoutes(sb.SecurityCase):
@@ -107,10 +116,16 @@ class AllRoutes(sb.SecurityCase):
             else:
                 if ep not in OWN_ACCOUNT:
                     self.assertEqual(c["guest"], 403, where)
-                    self.assertIn(c["member"], (200, 400, 403, 404, 409), where)
+                    if member_policy(ep):
+                        self.assertIn(c["member"], (200, 202, 400, 403, 404, 409), where)
+                    else:
+                        self.assertIn(c["member"], (200, 400, 403, 404, 409), where)
             # --- member: a 2xx write only on the own-account list
             if method != "GET" and 200 <= c["member"] < 300:
-                self.assertIn(ep, MEMBER_2XX_WRITES, where)
+                if member_policy(ep):
+                    self.assertEqual(c["guest"], 403, where)       # the table says member and up: never a guest
+                else:
+                    self.assertIn(ep, MEMBER_2XX_WRITES, where)
             # --- a role never sees more than the role above it
             if 200 <= c["guest"] < 300:
                 self.assertTrue(200 <= c["member"] < 300 and 200 <= c["admin"] < 300, where)

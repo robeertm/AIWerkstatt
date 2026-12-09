@@ -11,6 +11,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - The role matrix test no longer depends on test order or machine: the guest read list now names every read the access policy allows guests (a task read answered 200 once an earlier test had created task 1), the module imports under pytest, and the test setup tolerates a machine that has the container SDK but no daemon. The README picture script no longer carries a fixed interpreter path (set `AIW_PLAYWRIGHT_PYTHON` when playwright lives elsewhere).
+- The role matrix test also accepts the 2xx a member write ends in when the access table opens that route to members (a stop of task 1 answers 202 once an earlier test has created the task); such a write is still never open to guests, and every other write stays on the own-account list.
 - The tier policy tests no longer depend on the order of the test files: a test class that cleared the auto mode hook left the next test without the app's hook, so the first API test saw the built-in ladder. The hook is saved and restored. Parity inventory: three rows for the merge helper's migration renumbering, red-on-main fix tasks and NAS test stages (no public counterpart, with reasons).
 - The per-account quota notice on the project gallery no longer grows into a box several hundred pixels tall (a column flex layout gave its text a 16 rem height); it is one row again.
 - The walk-through scripts take a fresh authenticator code per attempt and wait for the navigation to follow the emergency stop, so they no longer fail on a slow machine.
