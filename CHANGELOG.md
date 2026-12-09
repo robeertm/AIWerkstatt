@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.74.0 — 2026-12-09
+
 ### Added
 - **Company release note (entry A5).** The company features ship in this version and stay off by default: set `AIWERKSTATT_FIRM=on` or open the setup assistant (`docs/firm-setup.md`) as an admin to switch them on; nothing is mandatory and an existing installation behaves exactly as before until then. Updating from an earlier release keeps all data; zip installations older than v0.55.0 need one manual reinstall (`docs/acceptance-a4.md`).
 - **Full acceptance of the company features (entry A4, `docs/acceptance-a4.md`).** Role matrix over every route for anonymous, guest, member and admin (`tests/test_role_matrix_all_routes.py`) and the existing-user upgrade probe (`scripts/upgrade_probe.py`): an older release is installed with data, updated to the candidate (data, rollback, the real updater script for git and zip installs) and nothing may be lost. All test series, the click walk-throughs (WebKit 390, Chromium 1512, light and dark, en and de), the first-start walk-through and the switch-off comparison were run on the candidate.
