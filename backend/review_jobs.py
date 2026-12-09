@@ -18,6 +18,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import threading
 import time
 
@@ -323,24 +325,55 @@ def runner_order(jobs):
     return sorted(jobs, key=lambda j: (0 if int(j.get("round") or 1) > 1 else 1, int(j.get("handed_over") or 0), j.get("id")))
 
 
+def syntax_error(cmd):
+    """Self-test of one check command: does the shell the runner uses (``sh -c``) accept it? -> error text or None.
+
+    The check is ``sh -n`` (parse only, nothing runs). Prose in brackets behind a command, an unclosed quote or a
+    stray ``)`` would otherwise only fail inside the runner container, after the builder was freed. A missing shell
+    on this machine means "cannot tell", never an error."""
+    sh = shutil.which("sh")
+    if not sh:
+        return None
+    try:
+        r = subprocess.run([sh, "-n", "-c", cmd], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode == 0:
+        return None
+    msg = " ".join((r.stderr or "syntax error").split())
+    return msg[:160]
+
+
 def _clean_checks(checks, targets):
+    """Validate the check list. All faults are collected and reported in ONE error (a builder fixes the whole list in
+    one round, not one command per round)."""
     if not isinstance(checks, list) or not checks:
         return None, "checks: at least one check command is required"
     if len(checks) > MAX_STEPS:
         return None, "checks: at most %d steps" % MAX_STEPS
-    out = []
+    out, errors = [], []
     for i, c in enumerate(checks, 1):
         if isinstance(c, str):
             c = {"cmd": c}
         if not isinstance(c, dict):
-            return None, "checks[%d]: a command string or {cmd, target}" % (i - 1)
+            errors.append("checks[%d]: a command string or {cmd, target}" % (i - 1))
+            continue
         cmd = str(c.get("cmd") or "").strip()
         if not cmd or len(cmd) > MAX_CMD or "\x00" in cmd:
-            return None, "checks[%d].cmd: 1-%d characters" % (i - 1, MAX_CMD)
+            errors.append("checks[%d].cmd: 1-%d characters" % (i - 1, MAX_CMD))
+            continue
         target = str(c.get("target") or "local").strip()
         if target not in targets:
-            return None, "checks[%d].target: unknown target %r (known: %s)" % (i - 1, target[:32], ", ".join(sorted(targets)))
+            errors.append("checks[%d].target: unknown target %r (known: %s)" % (i - 1, target[:32], ", ".join(sorted(targets))))
+            continue
+        bad = syntax_error(cmd)
+        if bad:
+            errors.append("checks[%d].cmd is not a valid shell command (%s); a check is a plain command, put "
+                          "explanations into the hint" % (i - 1, bad))
+            continue
         out.append({"nr": i, "cmd": cmd, "target": target})
+    if errors:
+        return None, "; ".join(errors)
     return out, None
 
 

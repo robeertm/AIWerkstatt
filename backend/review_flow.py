@@ -193,16 +193,47 @@ def _step_lines(job):
     return out or ["(no steps ran)"]
 
 
-def reviewer_brief(job, settings, builder_title, task_text):
+def workspace_has_remote(ws_root, slug):
+    """Does the project's workspace git have a network remote at all? -> True / False / None (cannot tell).
+    A local-only repository has none: its main branch IS the delivered state, there is nothing to push to."""
+    path = os.path.join(ws_root, slug)
+    if not os.path.isdir(os.path.join(path, ".git")):
+        return None
+    try:
+        r = subprocess.run(["git", "-C", path, "remote"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    return bool(r.stdout.strip())
+
+
+def merge_text(commit, branch, has_remote=None):
+    """The merge instruction of the reviewer brief. Same fast-forward rule with or without a remote; the delivery
+    step differs: with a remote the project's own push rule applies, without one the local main branch is the
+    result and the proof is a local ancestor check (a missing remote is never a failure)."""
+    if not branch or branch in ("main", "master"):
+        merge = "the commit is already on %s, nothing to merge." % (branch or "the checked-out branch")
+    else:
+        merge = ("bring exactly this commit onto the main branch (main or master, whichever exists) with a fast-forward: "
+                 "`git fetch . %s:<main branch>` updates it without a checkout; if the main branch is checked out, use "
+                 "`git merge --ff-only %s`. Never force. If it is not a fast-forward, decide rework with a finding "
+                 "instead." % (commit, commit))
+    if has_remote is False:
+        merge += (" This repository has no network remote: do not push and do not treat that as a problem; the local "
+                  "main branch is the delivered state. Prove it with `git merge-base --is-ancestor %s <main branch>` "
+                  "(exit 0) and name that line in your summary." % commit)
+    elif has_remote:
+        merge += " The repository has a remote: after the fast-forward push the main branch (never force)."
+    return merge
+
+
+def reviewer_brief(job, settings, builder_title, task_text, has_remote=None):
     jid, rnd = job.get("id"), int(job.get("round") or 1)
     commit = job.get("commit") or ""
     branch = job.get("branch") or ""
     release = job.get("release") or "none"
-    merge = ("bring exactly this commit onto the main branch (main or master, whichever exists) with a fast-forward: "
-             "`git fetch . %s:<main branch>` updates it without a checkout; if the main branch is checked out, use "
-             "`git merge --ff-only %s`. Never force. If it is not a fast-forward, decide rework with a finding instead."
-             % (commit, commit)) if branch and branch not in ("main", "master") else \
-        "the commit is already on %s, nothing to merge." % (branch or "the checked-out branch")
+    merge = merge_text(commit, branch, has_remote)
     lines = [
         "🔍 You are the REVIEWER of review job %s (round %d of at most %d) for the task \"%s\" (task #%s)."
         % (jid, rnd, int(settings.get("rounds_max") or rj.ROUNDS_MAX_DEFAULT), builder_title, job.get("thread_id")),
@@ -413,7 +444,8 @@ class Flow:
         rj.update_run(job["id"], claim, self.data)
         if not claimed:
             return None
-        body = reviewer_brief(job, settings, title, self.h["task_text"](job["thread_id"]))
+        body = reviewer_brief(job, settings, title, self.h["task_text"](job["thread_id"]),
+                              has_remote=workspace_has_remote(self.ws_root, job.get("project") or ""))
         short = title if len(title) <= 60 else title[:59].rstrip() + "…"
         try:
             tid = self.h["create_thread"](project, "🔍 Review · %s · round %s" % (short, job.get("round")), body,
