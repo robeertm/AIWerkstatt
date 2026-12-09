@@ -40,7 +40,7 @@ def browser_python():
         import playwright  # noqa: F401
         return sys.executable
     except ImportError:
-        return "/srv/wk/venv/ui-tests/bin/python" if os.path.exists("/srv/wk/venv/ui-tests/bin/python") else sys.executable
+        return sys.executable      # no playwright here: point AIW_PLAYWRIGHT_PYTHON at an interpreter that has it
 
 
 def save(img, path):

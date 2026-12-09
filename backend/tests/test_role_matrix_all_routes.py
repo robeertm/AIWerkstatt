@@ -16,9 +16,11 @@ expected shape is derived from the documented rules (docs/sign-in-security.md, d
 """
 import os
 import re
+import sys
 import unittest
 
-from tests import security_base as sb
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # `tests` is importable under pytest too
+from tests import security_base as sb  # noqa: E402
 
 PIN = "4821"
 
@@ -26,7 +28,10 @@ OPEN_FOR_ANONYMOUS = {"health", "me", "index", "static_proxy", "login", "login_s
 # What a guest may read (docs/sign-in-security.md: projects, tasks, usage, update state, the company overview)
 GUEST_READS = {"health", "me", "me_factors", "planlimit_status", "providers_list", "projects_list", "usage", "model_usage",
                "limit", "update_check", "github_status", "firm_view_get", "firm_related_get", "firm_flow_get",
-               "firm_capacity_get", "index", "static_proxy"}
+               "firm_capacity_get", "index", "static_proxy",
+               # guest reads by policy (firm/access.py GUEST_READ); the walk only sees a 2xx for them when the id it
+               # uses exists, which depends on what an earlier test left in the shared database
+               "project_detail", "thread_get", "project_activity", "app_wish_list", "app_wish_get"}
 # Writes that do not need more than a signed-in session because they only touch the caller's own account or the read marker
 OWN_ACCOUNT = {"totp_begin", "totp_finish", "passkey_begin", "passkey_finish", "confirm_begin", "confirm_finish",
                "thread_seen", "login", "login_second", "logout"}

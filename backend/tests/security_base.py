@@ -26,12 +26,30 @@ ON = {"AIWERKSTATT_FIRM": "on", "AIWERKSTATT_FIRM_SECURITY": "on", "AIWERKSTATT_
 OFF = {"AIWERKSTATT_FIRM": "off"}
 
 
+def _docker_optional():
+    """The app builds its container client on import. A test machine can have the SDK without a daemon (the NAS test
+    runner): the walk never starts a container, so a client that cannot reach a daemon is replaced by a stand-in."""
+    try:
+        import docker
+    except ImportError:
+        return mock.patch.dict(os.environ, {})
+    real = docker.from_env
+
+    def from_env(*a, **kw):
+        try:
+            return real(*a, **kw)
+        except docker.errors.DockerException:
+            return mock.MagicMock(name="docker-without-daemon")
+    return mock.patch.object(docker, "from_env", from_env)
+
+
 def load():
     """Import the app without changing the environment of the whole test process: other modules in the same run
     (e.g. the update-check switch test) read their variables at import time. Only while ``app`` is imported here for
     the first time are its background threads kept off; the variable is restored right after."""
     try:
-        with mock.patch.dict(os.environ, {"AIWERKSTATT_BACKGROUND": os.environ.get("AIWERKSTATT_BACKGROUND", "off")}):
+        with mock.patch.dict(os.environ, {"AIWERKSTATT_BACKGROUND": os.environ.get("AIWERKSTATT_BACKGROUND", "off")}), \
+                _docker_optional():
             import app as wk
             import store
             from firm import auth
