@@ -112,7 +112,7 @@ def make_executor(engine, db, queue_priority, orch_ref):
             if not p or closed(p["id"]):
                 raise chief.Invalid("no project %s" % payload["project"])
             model, effort, tier = resolve_tier(p, payload)
-            res = engine.create_thread(p, payload["title"], payload["text"], chief.AUTHOR, model=model,
+            res = engine.create_thread(p, payload["title"], payload["text"] + chief.TASK_FOOTER, chief.AUTHOR, model=model,
                                        effort=effort, origin=chief.ORIGIN, profile=engine.COORDINATOR)
             out = {"thread": int(res["thread_id"]), "project": p["id"]}
             out.update({k: v for k, v in (("model", model), ("effort", effort), ("tier", tier)) if v})

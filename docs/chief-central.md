@@ -45,17 +45,41 @@ Direct task forms per project stay for admins; they are not the main way any mor
 | Accept a finished task | `aiw accept <task> "<what was checked>"` | a record, every mode except off |
 | See the tier policy | `aiw tiers [<project>]` | read |
 | Answer the person | `aiw reply <message> "<text>"` | every mode except off |
+| Answer a slot's question | `aiw followup <task> "<answer>"` | as a follow-up |
 
 * **Tier class.** `--class trivial|light|standard|hard|critical` picks model and effort from the tier policy of the
   project's provider (the admin's rules on the quota page, else the built-in ladder of auto mode). An explicit
   `--model/--effort` wins. The chat keeps class, model, effort and the reason.
-* **Which message.** `--for` names the chat message(s) an action is for. Without it, the messages of the wake the Chief
-  handles right now are taken (the newest filed wake with a person's message, at most six hours old). A proposal keeps
+* **Which message.** `--for` names the chat message(s) an action is for. Without it, an action on an existing task
+  (follow-up, priority, stop) belongs to the messages that task was made for; a new task belongs to the messages of the
+  wake the Chief handles right now (the newest filed wake, only when it carried a person's message, at most six hours old).
+  An action out of an event-only wake (a finished task, a question of a slot) is never pinned on an older message. A proposal keeps
   the message numbers; the link appears once a person approves it.
 * **Quota brake.** While the quota controller allows no run on the account a task or follow-up would use, leading mode
   files it as a proposal with that reason instead (it does not use the budget). Priority changes and stops are not held.
 * **Never.** Release, publish, plan approval, settings, users, providers, secrets and updates stay out of reach in
   every mode, not even as a proposal.
+
+## Questions of a slot
+
+Every task the Chief files carries a short footer: finish it, say how you checked it, and when a decision is needed, do not
+guess but end the reply with one line `QUESTION TO THE CHIEF: <question>`. When a reply ends like that, the engine reports
+`task.question` instead of `task.done` (project, task, the question cut to 200 characters). It wakes the Chief at once (no
+debounce; a busy Chief gets it in its next wake), the wake line reads `- question of task N (project P): "…"` and the wake
+tells the Chief to answer with `aiw followup <task> "<answer>"` (or ask a person first with `aiw ask`). The chat shows the
+task as *Asks the Chief* until the answer arrives; accepting it waits until then. The slot continues with the answer in the
+same task.
+
+## End-to-end chain
+
+`python3 scripts/chief_chain_probe.py [--out DIR]` walks the whole chain on a fresh instance without a key, without a Docker
+daemon and without a real model: the web app runs for real (routes over HTTP, the Chief token, executor, queue,
+orchestrator, engine), only the container start is a local process running the real session driver with the demo provider
+as the stand-in model. Links: the only build slot is busy with other work; two messages wake the Chief at once; the Chief
+starts on its own seat; it files one task per request with a tier class and answers each message naming its task; the tasks
+run on the slot; one slot asks, the Chief answers with a follow-up; the results come back as events; the Chief reads and
+accepts them; the chat shows every task under its message with tier, state and acceptance. It prints the protocol as JSON
+(`protocol.json` and `protocol.md` with `--out`); exit 0 = every link holds. The test `tests/test_chief_chain.py` runs it.
 
 ## Routes
 

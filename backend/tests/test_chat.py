@@ -372,8 +372,11 @@ class DemoChiefReplies(unittest.TestCase):
         p = subprocess.run([sys.executable, os.path.join(ROOT, "agent-runner", "session.py")], env=env, cwd=ws,
                            capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
-        got = [(path, b["reply_to"], ok) for path, b, ok in _ReplyApi.posted]
+        got = [(path, b["reply_to"], ok) for path, b, ok in _ReplyApi.posted if path == "/api/firm/chief/reply"]
         self.assertEqual(got, [("/api/firm/chief/reply", 4, True), ("/api/firm/chief/reply", 6, True)])
+        # the demo Chief steers (docs/chief-central.md): it tries one task per message before it replies
+        acts = [b for path, b, ok in _ReplyApi.posted if path == "/api/firm/chief/act"]
+        self.assertEqual([(a["action"], a["payload"]["for"]) for a in acts], [("task", [4]), ("task", [6])])
         self.assertNotIn(tok, p.stdout + p.stderr)
 
 

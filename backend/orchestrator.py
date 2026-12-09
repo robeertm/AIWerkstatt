@@ -169,6 +169,9 @@ CHIEF_TOKEN_FILE = CHIEF_HOME + "/.aiw/token"
 CHIEF_TOOLS = "Bash(aiw:*),Bash(aiw *),Read,Grep,Glob,TodoWrite,TaskCreate,TaskUpdate"
 
 
+CHIEF_ROLE = "chief"   # the Chief's run: its own seat outside the build/review pool (docs/chief-runtime.md "Own seat")
+
+
 def chief_network():
     return os.environ.get("AIWERKSTATT_CHIEF_NETWORK", "aiwerkstatt-chief").strip() or "aiwerkstatt-chief"
 
@@ -257,7 +260,7 @@ class Orchestrator:
 
     # ---- helpers ----------------------------------------------------------
     def _thread_inbox(self, thread_id) -> str:
-        p = os.path.join("/inbox", str(thread_id))
+        p = os.path.join(INBOX_BIND, str(thread_id))
         os.makedirs(p, exist_ok=True)
         return p
 
@@ -418,7 +421,7 @@ class Orchestrator:
         # heard it); the vault path is still exported for every run.
         vault_path = self._ensure_vault(slug)
         first_text = d.get("text", "")
-        role = d.get("role") or "build"
+        role = CHIEF_ROLE if slug == chief_runtime.PROJECT else (d.get("role") or "build")
         # system projects (the Chief, the issue analysis) bring a complete first message: no build block, vault or pack
         system = slug.startswith("_")
         if d.get("kind") == "new" and role == "build" and not system:
@@ -673,6 +676,8 @@ class Orchestrator:
         for slug in list(self._running):
             info = self._alive(slug)
             if info:
+                if info.get("role") == CHIEF_ROLE:
+                    continue          # the Chief's seat is outside the pool (docs/chief-runtime.md "Own seat")
                 if info.get("role") == "review":
                     review += 1
                 else:
@@ -691,7 +696,7 @@ class Orchestrator:
         out: dict = {}
         for slug in list(self._running):
             info = self._alive(slug)
-            if info and info.get("role") != "review" and info.get("account"):
+            if info and info.get("role") not in ("review", CHIEF_ROLE) and info.get("account"):
                 out[info["account"]] = out.get(info["account"], 0) + 1
         return out
 
@@ -734,7 +739,7 @@ class Orchestrator:
                 continue
             if d.get("kind") == "followup" and live_threads.get(d.get("slug")) == int(d.get("thread_id") or 0):
                 continue
-            if review_flow.role_of(d.get("thread_id"), index) == "review":
+            if review_flow.role_of(d.get("thread_id"), index) == "review" or d.get("slug") == chief_runtime.PROJECT:
                 continue
             yield d, age
 
@@ -772,7 +777,7 @@ class Orchestrator:
         """Reviewer tasks run in the reviewer slot class; the role comes from the reviewer index, so a retried or
         re-queued reviewer order keeps it."""
         d = dict(d)
-        d["role"] = review_flow.role_of(d.get("thread_id"), index)
+        d["role"] = CHIEF_ROLE if d.get("slug") == chief_runtime.PROJECT else review_flow.role_of(d.get("thread_id"), index)
         return d
 
     def quota_plant(self, urgent_wait_s=90.0) -> dict:
@@ -795,12 +800,16 @@ class Orchestrator:
         and never wait). ``max`` 0 = unlimited."""
         runs = []
         live_threads = {}
+        chief_seat = {"busy": False, "thread_id": None}
         for slug in list(self._running):
             info = self._alive(slug)
             if not info:
                 continue
             tid = int(info["thread_id"])
             live_threads[slug] = tid
+            if info.get("role") == CHIEF_ROLE:
+                chief_seat = {"busy": True, "thread_id": tid}
+                continue                      # the Chief's own seat is not a slot of the pool
             row = None
             try:
                 if info.get("task_id"):
@@ -849,11 +858,14 @@ class Orchestrator:
                 continue   # compact / stop are control messages, not work
             if kind == "followup" and live_threads.get(d.get("slug")) == int(d.get("thread_id") or 0):
                 continue
+            if d.get("slug") == chief_runtime.PROJECT:
+                continue                      # a Chief wake starts on its own seat, it never waits for a slot
             waiting += 1
             waiting_orders.append(d)
         prio = queue_priority.load(PRIORITY_FILE)
         waiting_orders = queue_priority.order(waiting_orders, prio)    # start order (priority, else FIFO)
-        snap = {"max": max(MAX_PARALLEL_RUNS, 0), "busy": len(runs), "waiting": waiting, "runs": runs}
+        snap = {"max": max(MAX_PARALLEL_RUNS, 0), "busy": len(runs), "waiting": waiting, "runs": runs,
+                "chief": chief_seat}
         snap.update(pool_slots.view(MAX_PARALLEL_RUNS))
         # build/review split, part 2 (additive): reviewer slot class
         snap["review_slots"] = self.review_slots()
@@ -973,6 +985,7 @@ class Orchestrator:
         if slug == chief_runtime.PROJECT and not alive and kind in ("new", "followup") and chief_stopped():
             self._requeue(d)                  # kill switch OFF-chief: no Chief run starts; the order waits, never lost
             return "requeued_pool"
+        seat = slug == chief_runtime.PROJECT  # the coordinator's own seat: never waits for a build slot or an account
         if kind in ("followup", "compact", "stop"):
             if alive and alive["thread_id"] == thread_id:
                 self._drop_inbox(thread_id, {"kind": kind, "id": d.get("id"),
@@ -988,10 +1001,10 @@ class Orchestrator:
                     # An update waits for the running tasks (or is being installed): no new run starts meanwhile.
                     self._requeue(d)
                     return "requeued_pool"
-                if pool_full or self._pool_full(role, settings):
+                if not seat and (pool_full or self._pool_full(role, settings)):
                     self._requeue(d)
                     return "requeued_pool"
-                if self._account_full(d):
+                if not seat and self._account_full(d):
                     self._requeue(d)          # only this account is at its limit: later orders of other accounts go on
                     return "requeued_account"
                 self._launch(d)   # resume via session_id if present
@@ -1002,10 +1015,13 @@ class Orchestrator:
             # project busy with another thread → requeue this descriptor for later
             self._requeue(d)
             return None
-        if update_guard.hold_new_runs() or pool_full or self._pool_full(role, settings):
+        if update_guard.hold_new_runs():
             self._requeue(d)
             return "requeued_pool"
-        if self._account_full(d):
+        if not seat and (pool_full or self._pool_full(role, settings)):
+            self._requeue(d)
+            return "requeued_pool"
+        if not seat and self._account_full(d):
             self._requeue(d)
             return "requeued_account"
         self._launch(d)
@@ -1081,7 +1097,8 @@ class Orchestrator:
             items.append((n, p, d))
         # Priority (0.48.0): urgent before normal, a manual rank inside the class; without any priority this is the
         # old strict FIFO by task id. sorted() is stable, so equal keys keep the order of the listing above.
-        items.sort(key=lambda it: queue_priority.sort_key(it[2], prio))
+        # The Chief's wake goes first: it is the coordinator, a short run on its own seat (docs/chief-runtime.md).
+        items.sort(key=lambda it: (it[2].get("slug") != chief_runtime.PROJECT,) + tuple(queue_priority.sort_key(it[2], prio)))
         index = review_flow.reviewer_index()
         settings = self._review_settings()
         full = set()              # roles whose slots are full in this pass
@@ -1094,7 +1111,8 @@ class Orchestrator:
                 d = self._with_role(d, index)
                 # Once the slots of a role are full, every later order of that role waits too (no overtaking inside
                 # the class); reviewer orders never wait behind builders and the other way round.
-                if self._handle(d, pool_full=d["role"] in full, settings=settings) == "requeued_pool":
+                if self._handle(d, pool_full=d["role"] in full, settings=settings) == "requeued_pool" \
+                        and d["role"] != CHIEF_ROLE:
                     full.add(d["role"])
             except Exception as e:
                 _log("handle error for %s: %s" % (n, e))

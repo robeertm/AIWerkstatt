@@ -1836,6 +1836,7 @@
   "chief.work.state.review": "In Prüfung",
   "chief.work.state.waiting": "Geplant",
   "chief.work.state.retrying": "Neuer Versuch",
+  "chief.work.state.question": "Rückfrage an den Chef",
   "chief.work.state.done": "Fertig",
   "chief.work.state.failed": "Fehlgeschlagen",
   "chief.work.state.stopped": "Gestoppt",

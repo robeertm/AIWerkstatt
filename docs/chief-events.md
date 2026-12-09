@@ -26,6 +26,7 @@ a later source (release train, issue watch, update watch, night report) calls `r
 | Kind | When | Source |
 | --- | --- | --- |
 | `task.done` | a task ends with its reply | engine (ingest) |
+| `task.question` | a task's reply ends with `QUESTION TO THE CHIEF:` (the question, cut); wakes the Chief at once | engine (ingest) |
 | `task.failed` | a run reports failure (short reason) | engine (ingest) |
 | `task.gave_up` | the self-healing retry stops for good | engine (`_give_up`) |
 | `task.rework` | the review sends a task back to its builder | review flow |
@@ -99,7 +100,7 @@ lesson hint). Rows untouched for seven days are removed with the daily handover 
 
 ## Demo provider
 
-With the demo provider the Chief writes a plain handover on the handover wake (project count, mode, open questions and
+With the demo provider the Chief steers like a real one (see [chief-runtime.md](chief-runtime.md#the-demo-provider)) and writes a plain handover on the handover wake (project count, mode, open questions and
 proposals, "look at the queue first"), so a fresh install can watch the whole day without an API key.
 
 ## Tests

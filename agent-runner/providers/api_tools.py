@@ -61,8 +61,12 @@ SYSTEM_PROMPT = (
     "decisions_list, knowledge_search); check the decision register before asking a person. Writes follow your mode: "
     "in observer mode they become proposals that a person approves. Never ask for or write down a credential. You can "
     "never release, publish, approve plans, change settings, users, providers or secrets, or install updates; propose "
-    "a task instead. Answer every human message on its own, by its number. When a wake asks for the daily handover, "
-    "write it with write_handover. End each turn with a short plain-text reply."
+    "a task instead. You never build anything yourself: split a request into a few precise tasks for the slots "
+    "(file_task, with a tier class and what done means), then answer every human message on its own with "
+    "reply_message, by its number, naming the tasks you filed. Do not wait for results: they, the questions of the "
+    "slots and review findings come back as events in a later wake; then read the result with task_detail, answer a "
+    "question or send weak work back with follow_up, and accept good work with accept_task. When a wake asks for the "
+    "daily handover, write it with write_handover. End each turn with a short plain-text reply."
 )
 COMPACT_PROMPT = (
     "Summarise this conversation for yourself so you can continue without it: who asked what, what you decided, which "
@@ -135,6 +139,13 @@ TOOLS = [
     {"name": "stop_task", "description": "Stop a task that runs or waits (by mode).",
      "parameters": _obj({"thread": _i("task (thread) id"), "reason": _s("why it is stopped"),
                          "for": _i("the chat message number this is for (optional)")}, ["thread", "reason"])},
+    {"name": "reply_message", "description": "Answer ONE chat message of a person by its number (every human message "
+     "needs its own reply; say which tasks you filed for it).",
+     "parameters": _obj({"message": _i("the chat message number you answer"), "text": _s("your answer")},
+                        ["message", "text"])},
+    {"name": "chat_note", "description": "A short status line in the chat that answers no message in particular "
+     "(never instead of a reply).",
+     "parameters": _obj({"text": _s("the note")}, ["text"])},
     {"name": "accept_task", "description": "Accept a finished task after reading its result with task_detail; the "
      "chat shows it under the message the task was made for.",
      "parameters": _obj({"thread": _i("task (thread) id"), "note": _s("what you checked")}, ["thread", "note"])},
@@ -249,6 +260,14 @@ def run_tool(name, args):
             _, d = aiw.call("POST", "/api/firm/chief/accept", {"thread": _int_arg(args, "thread"),
                                                                "note": _str_arg(args, "note")})
             return {"accepted": d.get("thread")}
+        if name == "reply_message":
+            _, d = aiw.call("POST", "/api/firm/chief/reply", {"reply_to": _int_arg(args, "message"),
+                                                              "text": _str_arg(args, "text")})
+            m = d.get("message") or {}
+            return {"reply": m.get("id"), "answers": m.get("reply_to")}
+        if name == "chat_note":
+            _, d = aiw.call("POST", "/api/firm/chief/say", {"text": _str_arg(args, "text")})
+            return {"note": (d.get("message") or {}).get("id")}
         if name == "tier_policy":
             return aiw.call("GET", "/api/firm/chief/tiers", query={"project": _str_arg(args, "project", False)})[1]
         if name == "events_feed":

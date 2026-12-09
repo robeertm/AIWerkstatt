@@ -2441,6 +2441,15 @@ def _chief_slots():
     return firm_chief_work.slots(ORCH.pool_snapshot(), _firm_project_name, firm_chief.PROJECT)
 
 
+def _chief_thread_status(tid):
+    """Live state of a task for the Chief: ``question`` while its newest reply asks the Chief something (accepting
+    waits until the Chief answered it with a follow-up)."""
+    status = engine._thread_status(tid)
+    if status == "done" and engine.thread_asks_chief(tid):
+        return "question"
+    return status
+
+
 def _chief_task_info(snapshot=None):
     """``info(thread) -> {status, title, project, project_name, slot}`` for the work rows of the chat (live)."""
     slot = firm_chief_work.slot_of(snapshot if snapshot is not None else ORCH.pool_snapshot(), firm_chief.PROJECT)
@@ -2449,7 +2458,7 @@ def _chief_task_info(snapshot=None):
         th = db.query_one("SELECT title, project_id FROM threads WHERE id=?", (tid,))
         if not th or str(th["project_id"]).startswith("_"):
             return None
-        return {"status": engine._thread_status(tid), "title": (th["title"] or "")[:120], "project": th["project_id"],
+        return {"status": _chief_thread_status(tid), "title": (th["title"] or "")[:120], "project": th["project_id"],
                 "project_name": _firm_project_name(th["project_id"]), "slot": slot.get(tid)}
     return info
 
@@ -2484,7 +2493,7 @@ def _chief_tiers(project=None):
 
 API_ENDPOINTS["chief"] = API_ENDPOINTS["chief"] | set(chief_api.install(
     app, admin_required, current_user, chief_api.make_executor(engine, db, queue_priority, lambda: orch),
-    alive_fn=lambda: ORCH._alive(firm_chief.PROJECT) is not None, status_fn=engine._thread_status,
+    alive_fn=lambda: ORCH._alive(firm_chief.PROJECT) is not None, status_fn=_chief_thread_status,
     slots_fn=_chief_slots, brake_fn=_chief_brake, tiers_fn=_chief_tiers))
 API_ENDPOINTS["chief"] |= {"firm_decisions_list", "firm_decision_get", "firm_requests_list", "firm_request_get",
                            "firm_proposals_list", "firm_issues_get", "firm_issue_case_get"}

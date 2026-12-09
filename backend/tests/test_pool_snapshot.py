@@ -180,7 +180,7 @@ class PoolEndpoint(unittest.TestCase):
         d = r.get_json()
         self.assertTrue({"max", "busy", "waiting", "runs"} <= set(d))          # existing fields stay
         self.assertTrue(set(d) <= {"max", "busy", "waiting", "runs", "waiting_list", "eta_runs", "test_runner", "active", "configurable", "waiting_reason", "queue",
-                                    "review_slots", "busy_review"})
+                                    "review_slots", "busy_review", "chief"})
         self.assertIsInstance(d["runs"], list)
 
     def test_member_is_refused(self):

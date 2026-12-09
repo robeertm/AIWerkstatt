@@ -34,6 +34,29 @@ Events that wake the Chief: `task.*`, `review.*`, `release.train.*`, `issue.*`, 
 replaces the list (comma separated prefixes; the human kinds are always added). With the mode `off` the Chief sees nothing:
 pending events are dropped, not handed in later.
 
+## Own seat
+
+The Chief is the coordinator, not a worker. Its run has **its own seat outside the build and review pool**, like the
+coordinator of the private control plane that sits outside its build places:
+
+- a Chief wake starts at once, also while every build slot is busy, while the slots are switched down (also to 0) and while
+  the account of a build is at its limit; it never queues behind the builds it filed;
+- a live Chief run is not counted as a busy build slot, so the work it files can start next to it;
+- in the queue a Chief wake goes first;
+- the pool snapshot (`/api/pool`) lists the Chief apart (`chief: {busy, thread_id}`), not under `runs` or `busy`;
+- the kill switch `OFF-chief` and a waiting update still hold it (the order waits, never lost); a braked Chief account
+  holds the wake in the worker (see "The wake cycle").
+
+## Coordinator rules
+
+A Chief run on an agent CLI gets the coordinator rules (`CHIEF_RULES` in `agent-runner/providers/claude_code.py`) instead of
+the builder rules: it never builds, edits, tests or reviews itself and has no subagents; it splits a request into a few
+precise tasks with `aiw task`, answers every human message with `aiw reply`, ends its turn instead of waiting, and handles
+results, questions of the slots and review findings in a later wake (`aiw show`, `aiw followup`, `aiw accept`). The run gets
+exactly its tool list (no Agent tool is added), the tools `Agent`, `Edit`, `Write`, `NotebookEdit`, `WebFetch` and
+`WebSearch` are denied by name, and the permission mode is `default` (a tool outside the list is refused). The session driver
+reads `AIW_CHIEF=1` and passes it to the adapter. The native tool loop has its own system prompt with the same rules.
+
 ## Nightly compaction
 
 After `AIWERKSTATT_CHIEF_COMPACT_HOUR` (local time, default 4) the next idle moment of the Chief thread clears its session
@@ -195,7 +218,7 @@ not an API key: `runtime: "api"` is refused for subscription accounts.
 
 | Topic | Behaviour |
 | --- | --- |
-| tools | The Chief API only: `company_status`, `project_detail`, `task_detail`, `events_feed`, `plans_list`, `plan_detail`, `file_task`, `follow_up`, `change_priority`, `propose`, `ask_person`, `knowledge_search`, `knowledge_read`, `decisions_list`, `decision_propose`, `requests_list`, `request_propose`, `write_handover`, `propose_lesson`, plus `update_todo_list` for the live plan line. Each one calls the same route as the matching `aiw` command with the same chief token file, so the positive list, the modes, the daily budget and the NEVER list apply unchanged. |
+| tools | The Chief API only: `company_status`, `project_detail`, `task_detail`, `events_feed`, `plans_list`, `plan_detail`, `file_task`, `follow_up`, `change_priority`, `stop_task`, `accept_task`, `tier_policy`, `reply_message`, `chat_note`, `propose`, `ask_person`, `knowledge_search`, `knowledge_read`, `decisions_list`, `decision_propose`, `requests_list`, `request_propose`, `write_handover`, `propose_lesson`, plus `update_todo_list` for the live plan line. Each one calls the same route as the matching `aiw` command with the same chief token file, so the positive list, the modes, the daily budget and the NEVER list apply unchanged. |
 | no shell | There is no shell, no file access and no code execution. An unknown tool name (`bash`, `read_file`, ...) or arguments that are not JSON come back to the model as an error result and nothing runs. Knowledge is reachable only through the API. |
 | live view | Answers are streamed from the API; each finished text block appears in the live view, every tool call and its result as their own lines, in the same shapes the CLI produces. |
 | usage | Every turn reports input tokens (fresh plus cache writes, cache reads are not counted) and output tokens; the session's usage file names the account, so the account's budget and the quota controller see the Chief's spend. No cost is computed (no built-in prices). |
@@ -270,10 +293,13 @@ The cursor, the mode, the thread id and the last compaction day live in the comp
 
 ## The demo provider
 
-With the demo provider (no key, no model) the Chief run sets `AIW_CHIEF=1` and answers every turn from `aiw status`: it names
-the first line of the batch, the mode, the number of projects, open questions and waiting proposals, and goes back to sleep.
-So a fresh install can watch a full wake: event batch in, answer out, run ends on its idle timeout. If `aiw` cannot read
-the company, the answer says so.
+With the demo provider (no key, no model) the Chief run sets `AIW_CHIEF=1` and **really steers**, so a fresh install sees the
+whole chain without a key: it reads the company with `aiw status`, files **one task per person's message** (class `light`,
+for the project the message names, else the newest one) and answers the message naming the task; it answers a question of a
+slot with a follow-up; for a finished task it reads the result with `aiw show` and accepts it. In observer mode the same
+writes become proposals (the server decides). Without any project it says so in the reply. On the daily handover wake it
+writes a plain handover. If `aiw` cannot read the company, the answer says so. The demo builder asks the Chief once when its
+task contains the words "ask the chief" (to show and test the way back).
 
 ## With the switch off
 

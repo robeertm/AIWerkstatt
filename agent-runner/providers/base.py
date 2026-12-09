@@ -39,6 +39,9 @@ class RunContext:
     allowed_tools: str = ""
     # entry I2 (issue analysis): the run may only read. Adapters that cannot guarantee it refuse to start.
     read_only: bool = False
+    # a Chief wake (AIW_CHIEF=1, docs/chief-runtime.md): the coordinator steers the slots through `aiw`; it builds
+    # nothing itself and has no subagents
+    chief: bool = False
 
 
 class AgentAdapter:

@@ -48,41 +48,114 @@ background:#6e56cf;color:#fff}}
 </div></body></html>""".format(req=(request or "a little demo").replace("<", "&lt;")[:300], n=n)
 
 
-def chief_turn(content):
-    """Demo Chief (AIW_CHIEF=1): no model, no key. It reads the company through `aiw status` and answers with what it
-    saw, so a fresh install can watch a full wake: event batch in, answer out, run ends on its idle timeout."""
-    import subprocess
+QUESTION_MARK = "QUESTION TO THE CHIEF:"   # same marker as backend/firm/chief.py (a test compares)
+
+
+def _aiw_argv():
     aiw = os.environ.get("AIW_CLI") or "aiw"
-    argv = [aiw] if os.path.sep not in aiw else [sys.executable, aiw]
+    return [aiw] if os.path.sep not in aiw else [sys.executable, aiw]
+
+
+def _aiw(*args):
+    """Run one `aiw` command; (exit code, parsed JSON or None, stderr)."""
+    import subprocess
     try:
-        r = subprocess.run(argv + ["status"], capture_output=True, text=True, timeout=60)
-        st = json.loads(r.stdout) if r.returncode == 0 else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        st, r = None, None
-    first = str(content).strip().splitlines()[0][:120] if str(content).strip() else ""
-    if st is None:
-        err = (r.stderr.strip() if r is not None else "aiw not found")[:200]
-        return "Demo Chief: woke up for %s but could not read the company (%s)." % (first or "a batch", err)
-    c = st.get("chief") or {}
-    note = ""
-    if "daily handover" in first or "aiw handover" in str(content):
-        # the daily handover wake (docs/chief-events.md): the demo writes a plain one from what it can see
-        facts = "%d project(s), mode %s." % (len(st.get("projects") or []), c.get("mode"))
-        h = subprocess.run(argv + ["handover", "--state", "Demo day: " + facts, "--open",
-                                   "%d open question(s), %d proposal(s) waiting." % (
-                                       c.get("open_questions") or 0, c.get("pending_proposals") or 0),
-                                   "--next", "Look at the queue first."], capture_output=True, text=True, timeout=60)
-        note = " Handover written." if h.returncode == 0 else " Could not write the handover."
-    # every human message gets its own chat reply (the real Chief does the same with `aiw reply`)
+        r = subprocess.run(_aiw_argv() + [str(a) for a in args], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, None, str(e)[:200]
+    try:
+        data = json.loads(r.stdout) if r.stdout.strip() else None
+    except ValueError:
+        data = None
+    return r.returncode, data, (r.stderr or "").strip()[:200]
+
+
+def _pick_project(projects, text):
+    """The project a request names (id or name), else the newest one; None without any project."""
+    low = str(text).lower()
+    for p in projects:
+        for k in (p.get("id"), p.get("name")):
+            if k and str(k).lower() in low:
+                return p
+    return projects[0] if projects else None
+
+
+def chief_turn(content):
+    """Demo Chief (AIW_CHIEF=1): no model, no key, but it really steers, so a fresh install (and the end-to-end test)
+    sees the whole chain: every person's message becomes one task on a slot and a reply that names it; a question of
+    a slot gets an answer as a follow-up; a finished task is read and accepted. In observer mode the same writes
+    become proposals (the server decides, not the demo)."""
     import re
-    for num in re.findall(r"^- message #(\d+) from", str(content), re.M)[:20]:
-        subprocess.run(argv + ["reply", num, "Demo Chief: I read your message #%s. In the demo I do not act on it; "
-                               "connect a real provider for a real Chief." % num],
-                       capture_output=True, text=True, timeout=60)
-    return ("Demo Chief: woke up for %s. Mode %s, %d project(s), %d open question(s), %d proposal(s) waiting. "
-            "Nothing to decide in the demo; going back to sleep.%s" % (
-                first or "a batch", c.get("mode"), len(st.get("projects") or []), c.get("open_questions") or 0,
-                c.get("pending_proposals") or 0, note))
+    content = str(content)
+    code, st, err = _aiw("status")
+    first = content.strip().splitlines()[0][:120] if content.strip() else ""
+    if code != 0 or not isinstance(st, dict):
+        return "Demo Chief: woke up for %s but could not read the company (%s)." % (first or "a batch",
+                                                                                 err or "aiw not found")
+    c = st.get("chief") or {}
+    projects = [p for p in (st.get("projects") or []) if isinstance(p, dict) and not str(p.get("id", "")).startswith("_")]
+    done = []
+    if re.search(r"^\[wake \d+\][^\n]*daily handover", content, re.M):
+        # the daily handover wake (docs/chief-events.md): the demo writes a plain one from what it can see
+        facts = "%d project(s), mode %s." % (len(projects), c.get("mode"))
+        h, _, _ = _aiw("handover", "--state", "Demo day: " + facts, "--open",
+                       "%d open question(s), %d proposal(s) waiting." % (
+                           c.get("open_questions") or 0, c.get("pending_proposals") or 0),
+                       "--next", "Look at the queue first.")
+        done.append("Handover written." if h == 0 else "Could not write the handover.")
+    # 1. a person's message: one task for a slot, then one reply that names it
+    for num, raw in re.findall(r'^- message #(\d+) from [^:\n]*: (.*)$', content, re.M)[:20]:
+        try:
+            text = json.loads(raw)
+        except ValueError:
+            text = raw
+        text = str(text).strip()
+        proj = _pick_project(projects, text)
+        if not proj:
+            _aiw("reply", num, "Demo Chief: there is no project yet. Create one in the gallery and write to me again; "
+                               "I will file the work there.")
+            done.append("message #%s: no project" % num)
+            continue
+        title = (text.splitlines()[0] if text else "Demo task")[:80]
+        code, res, err = _aiw("task", proj["id"], title, text or title, "--class", "light", "--reason",
+                              "demo Chief: one small task per message", "--for", num)
+        name = proj.get("name") or proj["id"]
+        if code == 0 and isinstance(res, dict) and isinstance(res.get("done"), dict):
+            tid = res["done"].get("thread")
+            _aiw("reply", num, "Demo Chief: I filed task #%s in %s for a slot. I read the result and accept it when it "
+                               "is done." % (tid, name))
+            done.append("message #%s: task #%s" % (num, tid))
+        elif code == 0 and isinstance(res, dict) and res.get("proposal"):
+            _aiw("reply", num, "Demo Chief: I proposed a task for %s (proposal %s). It starts once a person approves "
+                               "it." % (name, res["proposal"]))
+            done.append("message #%s: proposal %s" % (num, res["proposal"]))
+        else:
+            _aiw("reply", num, "Demo Chief: I could not file a task for this message (%s)." % (err or "no answer"))
+            done.append("message #%s: not filed" % num)
+    # 2. a slot asks: answer it, the slot continues
+    for tid in re.findall(r"^- question of task (\d+) ", content, re.M)[:20]:
+        code, _, _ = _aiw("followup", tid, "Demo Chief: take the simplest option that fits the request and finish "
+                                           "the task.")
+        done.append("question of task #%s: %s" % (tid, "answered" if code == 0 else "not answered"))
+    # 3. a finished task: read the result, accept it when it says it is done
+    for tid in re.findall(r'^- event \d+ task\.done \{.*?"thread": (\d+)', content, re.M)[:20]:
+        code, show, _ = _aiw("show", tid)
+        replies = [m for m in ((show or {}).get("newest") or []) if m.get("type") == "reply"]
+        if code == 0 and replies:
+            a, _, _ = _aiw("accept", tid, "Demo Chief: read the newest reply of task #%s; it reports the work as "
+                                          "done." % tid)
+            done.append("task #%s: %s" % (tid, "accepted" if a == 0 else "read"))
+        else:
+            done.append("task #%s: no result to read" % tid)
+    return ("Demo Chief: woke up for %s. Mode %s, %d project(s), %d open question(s), %d proposal(s) waiting. %s" % (
+        first or "a batch", c.get("mode"), len(projects), c.get("open_questions") or 0,
+        c.get("pending_proposals") or 0, ("Did: " + "; ".join(done) + ".") if done else "Nothing to do; going back to "
+                                                                                       "sleep."))
+
+
+def asks_chief(request):
+    """The demo builder asks the Chief once when the task says so (to show and test the way back)."""
+    return "ask the chief" in str(request).lower()
 
 
 def analysis_turn(content):
@@ -127,7 +200,15 @@ def main():
             emit({"type": "result", "subtype": "success", "result": chief_turn(content),
                   "usage": {"output_tokens": 20}, "total_cost_usd": 0.0, "modelUsage": {"demo": {"contextWindow": 200000}}})
             continue
-        rev += 1
+        if rev == 0 and asks_chief(content):
+            rev = -1          # asked once; the next message (the Chief's answer) builds
+            emit({"type": "result", "subtype": "success",
+                  "result": "I looked at the request and need one decision first.\n" + QUESTION_MARK +
+                            " Should the page use a light or a dark colour scheme?",
+                  "usage": {"output_tokens": 20}, "total_cost_usd": 0.0,
+                  "modelUsage": {"demo": {"contextWindow": 200000}}})
+            continue
+        rev = max(rev, 0) + 1
         try:
             with open("index.html", "w", encoding="utf-8") as f:
                 f.write(page(content, rev))

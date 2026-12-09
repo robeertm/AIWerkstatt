@@ -5,7 +5,7 @@ import { SETUP_LATER_MS, allAccepted, defaultBudget, forYou, minutesSince, setup
 import { previewable } from '../src/chat.ts'
 
 test('task states are known ids; anything else is unknown, never a raw value', () => {
-  for (const s of ['queued', 'working', 'review', 'waiting', 'retrying', 'done', 'failed', 'stopped']) assert.equal(workStateId(s), s)
+  for (const s of ['queued', 'working', 'review', 'waiting', 'retrying', 'question', 'done', 'failed', 'stopped']) assert.equal(workStateId(s), s)
   for (const s of ['', null, undefined, 'weird', 'Done']) assert.equal(workStateId(s), 'unknown')
 })
 
@@ -20,6 +20,7 @@ test('tone: accepted and done are good, running is run, waiting is wait, failed 
   assert.equal(workTone('done', false), 'good')
   assert.equal(workTone('review', false), 'run')
   assert.equal(workTone('queued', false), 'wait')
+  assert.equal(workTone('question', false), 'wait')
   assert.equal(workTone('stopped', false), 'bad')
   assert.equal(workTone('unknown', false), 'idle')
 })

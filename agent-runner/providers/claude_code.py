@@ -135,6 +135,25 @@ _AGENT_RULES = (
 )
 
 
+# A Chief wake (docs/chief-runtime.md) gets these rules instead of the builder rules above: the builder rules tell an
+# agent to fan out to subagents and to finish everything inside its run, which is the opposite of what a coordinator
+# does. The Chief files work for the slots with `aiw`, ends its turn, and gets results and questions back as events.
+CHIEF_RULES = (
+    "You are the Chief of this company and run as one short, non-interactive wake. You never build, edit, test or "
+    "review anything yourself and you have no subagents: the work is done by the agents on the slots. Steer them with "
+    "the `aiw` command only: `aiw task` files a task for a slot (pick the tier class per task), `aiw followup` answers "
+    "a question of a slot or sends a task back, `aiw priority` and `aiw stop` steer the queue. Split a composite "
+    "request into a few precise tasks, for example the build and, once it is done, an independent check; say in each "
+    "task what done means and how the slot proves it. Do not wait for results: file the tasks, answer every human "
+    "message with `aiw reply`, and end your turn. Results, questions of the slots and review findings come back to you "
+    "as events in a later wake; then read the result with `aiw show`, answer a question with `aiw followup`, send weak "
+    "work back with `aiw followup`, and accept good work with `aiw accept`. Never start background processes or sleep "
+    "loops. Never write a credential anywhere."
+)
+# Tools a Chief run never gets, also when a later CLI would offer them by default (subagents, file edits).
+CHIEF_DENIED = "Agent,Task,Edit,Write,NotebookEdit,WebFetch,WebSearch"
+
+
 _BG_DONE = ("completed", "failed", "killed", "cancelled", "stopped", "error")
 _API_ERROR_STATUS = (401, 403, 408, 409, 529)
 _API_ERROR_WORDS = ("failed to authenticate", "overloaded", "api error", "attention required")
@@ -227,6 +246,13 @@ class ClaudeAdapter(AgentAdapter):
             return argv + ["--model", ctx.model or self.model, "--permission-mode", "default",
                            "--allowedTools", READ_ONLY_TOOLS, "--disallowedTools", READ_ONLY_DENIED,
                            "--append-system-prompt", _AGENT_RULES]
+        if getattr(ctx, "chief", False):
+            # A Chief wake: exactly its tool list (the `aiw` command and reading), no Agent tool, coordinator rules,
+            # and the default permission mode (a tool outside the list is refused, never auto-accepted).
+            tools = ctx.allowed_tools or "Bash(aiw:*),Bash(aiw *),Read,Grep,Glob,TodoWrite"
+            return argv + ["--model", ctx.model or self.model, "--permission-mode", "default",
+                           "--allowedTools", tools, "--disallowedTools", CHIEF_DENIED,
+                           "--append-system-prompt", CHIEF_RULES]
         argv += ["--model", ctx.model or self.model,
                  "--permission-mode", "acceptEdits"]
         # Parallel subagents: ensure the Agent tool is available (Claude Code spawns subagents that

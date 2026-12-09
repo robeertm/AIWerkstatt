@@ -1,7 +1,7 @@
 // The Chief as the one entry point (docs/chief-central.md): pure functions, no React, no catalog import, so
 // `node --test frontend/tests/` can pin them. The view builds catalog keys from the ids returned here.
 
-export type WorkState = 'queued' | 'working' | 'review' | 'waiting' | 'retrying' | 'done' | 'failed' | 'stopped' | 'unknown'
+export type WorkState = 'queued' | 'working' | 'review' | 'waiting' | 'retrying' | 'question' | 'done' | 'failed' | 'stopped' | 'unknown'
 export type TierClass = 'trivial' | 'light' | 'standard' | 'hard' | 'critical'
 export type WorkRow = {
   thread: number; actions: string[]; tier: string; model: string; model_label?: string; effort: string; reason: string
@@ -23,7 +23,7 @@ export type ChiefSetup = {
   done: { mode: string; by: string; at: string } | null
 }
 
-const STATES: readonly WorkState[] = ['queued', 'working', 'review', 'waiting', 'retrying', 'done', 'failed', 'stopped']
+const STATES: readonly WorkState[] = ['queued', 'working', 'review', 'waiting', 'retrying', 'question', 'done', 'failed', 'stopped']
 const CLASSES: readonly TierClass[] = ['trivial', 'light', 'standard', 'hard', 'critical']
 
 /** Live state of a task as a known id (`chief.work.state.<id>`); an accepted task shows as accepted elsewhere. */
@@ -34,7 +34,7 @@ export const tierId = (t: string | null | undefined): TierClass | '' => (t && (C
 export function workTone(s: WorkState, accepted: boolean): 'run' | 'wait' | 'good' | 'bad' | 'idle' {
   if (accepted || s === 'done') return 'good'
   if (s === 'working' || s === 'review') return 'run'
-  if (s === 'queued' || s === 'waiting' || s === 'retrying') return 'wait'
+  if (s === 'queued' || s === 'waiting' || s === 'retrying' || s === 'question') return 'wait'
   if (s === 'failed' || s === 'stopped') return 'bad'
   return 'idle'
 }

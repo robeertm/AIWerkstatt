@@ -176,6 +176,25 @@ def _tell_chief(fn, project, *args, **kw):
         pass
 
 
+def _chief_question(text):
+    """The question a slot asked the Chief at the end of its reply, "" when there is none (never raises)."""
+    try:
+        from firm import chief as _chief
+        return _chief.question_in(text)
+    except Exception:   # noqa: BLE001
+        return ""
+
+
+def thread_asks_chief(thread_id):
+    """True when the newest reply of a task ends with a question to the Chief and nothing was added after it."""
+    try:
+        r = db.query_one("SELECT type, text FROM events WHERE thread_id=? AND type IN ('reply','user','comment') "
+                         "ORDER BY id DESC LIMIT 1", (thread_id,))
+    except Exception:   # noqa: BLE001
+        return False
+    return bool(r and r["type"] == "reply" and _chief_question(r["text"]))
+
+
 def _add_event(thread_id, task_id, etype, text, author):
     text = _wash_text(text, "chat")
     db.execute("INSERT INTO events(thread_id,task_id,type,text,author,created_at) VALUES(?,?,?,?,?,?)",
@@ -999,7 +1018,11 @@ def ingest_once():
                        (store.now(), store.now(), task_id))
         elif etype == "reply" and task_id:
             db.execute("UPDATE tasks SET status='done', finished_at=? WHERE id=?", (store.now(), task_id))
-            _tell_chief("task_done", th["project_id"], thread_id, task_id)
+            q = _chief_question(text)
+            if q:
+                _tell_chief("task_question", th["project_id"], thread_id, task_id, question=q)
+            else:
+                _tell_chief("task_done", th["project_id"], thread_id, task_id)
         elif etype == "failed" and task_id:
             db.execute("UPDATE tasks SET status='failed', finished_at=? WHERE id=?", (store.now(), task_id))
             _tell_chief("task_failed", th["project_id"], thread_id, task_id, reason=text)

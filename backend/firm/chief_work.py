@@ -91,8 +91,10 @@ def default_for(now=None):
     """The messages of the wake the Chief is handling now: the newest filed wake that carried a person's message, if
     it is not older than ``DEFAULT_FOR_S``. Empty when there is none (an action out of an event-only wake)."""
     ts = time.time() if now is None else now
-    w = store.query_one("SELECT id, created FROM chief_wakes WHERE human=1 AND state='filed' ORDER BY id DESC LIMIT 1")
-    if not w or ts - (w["created"] or 0) > DEFAULT_FOR_S:
+    # the wake the Chief handles now is the newest filed one; when that one carried no person's message (a question
+    # of a slot, a finished task) the action is not for an older message
+    w = store.query_one("SELECT id, created, human FROM chief_wakes WHERE state='filed' ORDER BY id DESC LIMIT 1")
+    if not w or not w["human"] or ts - (w["created"] or 0) > DEFAULT_FOR_S:
         return []
     out = []
     for r in store.query_all("SELECT payload FROM chief_wake_events WHERE wake_id=? AND kind='chief.message' "
@@ -103,6 +105,18 @@ def default_for(now=None):
             n = None
         if isinstance(n, int) and not isinstance(n, bool) and n not in out:
             out.append(n)
+    return out[:FOR_MAX]
+
+
+def messages_of(thread):
+    """The chat messages a task was made for (its links), oldest first: a follow-up, priority change or stop on that
+    task belongs to the same messages."""
+    if isinstance(thread, bool) or not isinstance(thread, int):
+        return []
+    out = []
+    for r in store.query_all("SELECT message_id FROM chief_links WHERE thread_id=? ORDER BY id", (thread,)):
+        if r["message_id"] not in out:
+            out.append(r["message_id"])
     return out[:FOR_MAX]
 
 

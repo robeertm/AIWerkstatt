@@ -62,6 +62,15 @@ STARTS_WORK = ("task", "followup")   # actions that start agent work: the quota 
 DEFAULT_WAKE = ("task.", "review.", "release.train.", "issue.", "update_watch.", "quota.", "plans.runway",
                 "plans.filed", "stall.", "night_report.", "book.deadlines", "lesson.", "chief.message", "chief.answer")
 HUMAN_KINDS = ("chief.message", "chief.answer")
+QUESTION_KIND = "task.question"      # a slot asks the Chief (docs/chief-central.md "Questions of a slot")
+AT_ONCE_KINDS = (QUESTION_KIND,)     # due at once like a person's message (the slot is idle until it gets an answer)
+QUESTION_MARK = "QUESTION TO THE CHIEF:"
+# Appended to every task the Chief files: how a slot asks back instead of guessing (the private workshop's places end
+# their result with a question line for the coordinator; this is the same channel).
+TASK_FOOTER = ("\n\n---\nThis task comes from the Chief, the coordinator of this company. Finish it completely and "
+               "say in your reply what you did and how you checked it. If you need a decision you cannot make "
+               "yourself, do not guess: end your reply with one line that starts with `" + QUESTION_MARK + "` followed "
+               "by the question. The Chief answers with a follow-up in this task.")
 OWN_PREFIX = "chief."
 
 PENDING_MAX = 500                    # older pending events beyond this are summarised, never lost silently
@@ -258,6 +267,8 @@ def due(rows, now, busy=False, braked=False):
         return "human"
     if busy or braked:
         return None
+    if any(r["kind"] in AT_ONCE_KINDS for r in rows):
+        return "question"
     first, last = min(r["added_ts"] for r in rows), max(r["added_ts"] for r in rows)
     if now - last >= debounce_s():
         return "quiet"
@@ -311,6 +322,10 @@ def _line(r):
     if r["kind"] == "chief.answer":
         return "- answer to question %s by %s: %s" % (payload.get("question"), _clean(payload.get("by"), 40),
                                                       json.dumps(_clean(payload.get("answer"), 600), ensure_ascii=False))
+    if r["kind"] == QUESTION_KIND:
+        return "- question of task %s (project %s): %s" % (
+            payload.get("thread"), _clean(payload.get("project"), 64) or "?",
+            json.dumps(_clean(payload.get("question"), LINE_MAX), ensure_ascii=False))
     body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     if len(body) > LINE_MAX:
         body = body[:LINE_MAX - 1] + "…"
@@ -333,6 +348,15 @@ def _attachment_lines(num, atts):
     return out
 
 
+def question_in(text):
+    """The question a slot asked the Chief at the end of its reply (a line starting with ``QUESTION_MARK``), or ""."""
+    for line in reversed(str(text or "").splitlines()):
+        s = line.strip().lstrip("*_>` ").strip()
+        if s.upper().startswith(QUESTION_MARK):
+            return s[len(QUESTION_MARK):].strip(" *_`") or "(no text)"
+    return ""
+
+
 def batch_text(wid, rows, now=None, mode_=None):
     """The follow-up for one wake: a head line, one line per event (human messages first), a closing instruction."""
     m = mode_ or mode()
@@ -353,6 +377,10 @@ def batch_text(wid, rows, now=None, mode_=None):
         tail += (" You are the one entry point: turn a request into tasks for the slots yourself (`aiw task <project> "
                  "'<title>' '<text>' --class <class> --reason '<why this tier>' --for <number>`), then say in the reply "
                  "which tasks you filed. Ask only when the request is really unclear.")
+    if any(r["kind"] == QUESTION_KIND for r in others):
+        tail += (" A slot asks you something: answer it with `aiw followup <task> '<answer>'` (the slot continues "
+                 "with your answer). Decide yourself when the request or the decision register makes it clear; only "
+                 "otherwise ask a person with `aiw ask` and answer the slot once the answer arrives.")
     if any(r["kind"] in ("task.done", "review.result") for r in others):
         tail += (" For a finished task: read its result with `aiw show <task>`; answer a question of the slot with "
                  "`aiw followup`, accept good work with `aiw accept <task> '<what you checked>'`.")
@@ -841,7 +869,9 @@ def act(action, payload, by="chief", reason="", now=None):
     if m == "off":
         raise Refused("the Chief is off")
     if "for" not in clean:
-        msgs = chief_work.default_for(ts)
+        # an action on an existing task belongs to the messages that task was made for; a new task to the messages of
+        # the wake the Chief handles now
+        msgs = chief_work.messages_of(clean.get("thread")) or chief_work.default_for(ts)
         if msgs:
             clean["for"] = msgs
     brake = _braked_reason(action, clean) if m == "leading" else None

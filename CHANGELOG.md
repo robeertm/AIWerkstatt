@@ -6,6 +6,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **The Chief steers the slots end to end.** A slot can ask the Chief: every task the Chief files tells the slot to end its reply with a line `QUESTION TO THE CHIEF:` instead of guessing; that reply is reported as `task.question`, wakes the Chief at once, shows as *Asks the Chief* under the message, and the Chief answers with a follow-up in the same task (accepting waits until then).
+- **End-to-end probe of the Chief chain** (`scripts/chief_chain_probe.py`, `tests/test_chief_chain.py`): a fresh instance without a key or a Docker daemon, the real web app, queue, orchestrator and session driver with the demo provider as the stand-in model; it checks wake, own seat, one task per request with a tier, replies, the slot's question and the answer, results back, acceptance and the chat view, and writes a protocol.
+- The native tool loop of the Chief can answer in the chat (`reply_message`, `chat_note`); before, a Chief on the loop had no way to reply to a person.
+
+### Fixed
+- **The Chief no longer waits for a build slot.** Its run had been an ordinary build order: with every slot busy (or switched down) a person's message stayed unanswered and no work was distributed until a build finished. The Chief now has its own seat outside the pool, starts first and is not counted as a busy slot.
+- **The demo Chief really distributes work.** It used to answer "I do not act on it"; it now files one task per message, answers questions of a slot and accepts finished tasks, so a fresh install without a key shows the whole chain.
+- A Chief run on an agent CLI got the builder rules and the Agent tool ("fan out to subagents, finish everything in this run"); it now gets coordinator rules and exactly its own tool list.
+- A follow-up, priority change or stop on a task is shown under the message that task was made for; an action out of a wake without a person's message is no longer pinned on an older message.
+- The worker pool test no longer depends on a queue priority left behind by another test module.
+
 ## 0.75.0 — 2026-12-09
 
 ### Added

@@ -42,6 +42,7 @@ PROVIDER    = os.environ.get("WK_PROVIDER", "claude")
 MODEL       = os.environ.get("WK_MODEL", "")
 EFFORT      = (os.environ.get("WK_EFFORT", "") or "").strip().lower()
 READ_ONLY   = os.environ.get("AIW_ISSUE_ANALYSIS") == "1"   # entry I2: a sandboxed issue analysis only reads
+CHIEF       = os.environ.get("AIW_CHIEF") == "1"            # a Chief wake: coordinator rules, no subagents
 ALLOWED     = os.environ.get("WK_ALLOWED",
                              "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,TodoWrite")
 WT          = os.environ.get("WK_WT", "/workspace")
@@ -400,7 +401,7 @@ def start_agent(resume_id=None):
     boundary. ``resume_id`` continues the RUNNING session after a stream abort."""
     argv = adapter.build_argv(RunContext(model=MODEL, effort=EFFORT,
                                          resume_id=resume_id or RESUME_SID,
-                                         allowed_tools=ALLOWED, read_only=READ_ONLY))
+                                         allowed_tools=ALLOWED, read_only=READ_ONLY, chief=CHIEF))
     log("exec: %s" % " ".join(argv))
     runlog_fh = open(RUNLOG, "wb")
     proc = subprocess.Popen(argv, cwd=WT, stdin=subprocess.PIPE,

@@ -67,7 +67,10 @@ def messages():
                     work(43, "Check the German texts of the shop", "blog", "Team blog", "queued", tier="trivial",
                          label="Haiku 5.5", effort="low")]
     m[3]["work"] = [work(44, "Keep the sketch colours in the theme", "demo-app", "Demo app", "review", slot=2, tier="hard",
-                         label="Opus 5.5", effort="high")]
+                         label="Opus 5.5", effort="high"),
+                    # a slot that asks the Chief (docs/chief-central.md "Questions of a slot")
+                    work(45, "Contact page with the shop colours", "demo-app", "Demo app", "question", tier="light",
+                         label="Haiku 5.5", effort="low")]
     m.append(cr.chief(9, "I filed #42 (standard, Sonnet) and #43 (trivial, Haiku). #42 runs on slot 1.", 3, -17))
     return m
 

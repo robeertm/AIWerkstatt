@@ -184,6 +184,12 @@ def task_done(project, thread, task=None):
     return report("task.done", _base(project, thread, task), key="task.done|%s" % thread)
 
 
+def task_question(project, thread, task=None, question=""):
+    """A slot ended its reply with a question to the Chief (docs/chief-central.md "Questions of a slot")."""
+    return report("task.question", dict(_base(project, thread, task), question=_clean(question)),
+                  key="task.question|%s|%s" % (thread, task))
+
+
 def task_failed(project, thread, task=None, reason=""):
     return report("task.failed", dict(_base(project, thread, task), reason=_clean(reason)),
                   key="task.failed|%s" % thread)

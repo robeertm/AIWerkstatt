@@ -59,6 +59,11 @@ class WorkerPool(unittest.TestCase):
             os.remove(orchestrator.review_jobs.mode_file())
         except OSError:
             pass
+        # a priority left by another module (same data folder) would reorder the strict FIFO this test pins
+        try:
+            os.remove(orchestrator.PRIORITY_FILE)
+        except OSError:
+            pass
 
     def tearDown(self):
         orchestrator.MAX_PARALLEL_RUNS = self.old
