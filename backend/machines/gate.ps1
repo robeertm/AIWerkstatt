@@ -95,33 +95,88 @@ $GitRead = 'status','log','diff','show','blame','ls-files','rev-parse','describe
 $GitList = 'branch','tag','remote'
 $GitListOpts = '-a','-r','-v','-vv','-l','--list','--all','--remotes','--verbose'
 $GitFolders = 'add','commit','checkout','switch','restore','reset','stash','merge','cherry-pick','revert','fetch','pull','push','clone','init','mv','rm'
-$GitDenyExact = '-c','-C','--no-index','--ext-diff','--textconv','-F','--file','--exec','-x'
-$GitDenyPrefix = '--git-dir','--work-tree','--exec-path','--upload-pack','--receive-pack','--template','--separate-git-dir','--output','--file=','--pathspec-from-file','--exec=','--config','--namespace','--super-prefix'
+# Options allowed on read/folders, spelled out in full (git takes unique abbreviations, so only exact words count).
+# --x exactly; --x= also --x=<value> (short: -x<value>); --x+ also takes the next word as its value.
+# Same list as GIT_ALLOW in gateway.py (a test compares them).
+$GitAllow = @{
+    'status' = '-s --short -b --branch --porcelain --porcelain= --long -u -u= --untracked-files --untracked-files= --ignored --ignored= -z --show-stash -v --verbose --ahead-behind --no-ahead-behind --renames --no-renames'
+    'log' = '--stat --stat= --shortstat --numstat --name-only --name-status --summary -p --patch -u -s --no-patch --format= --pretty= --pretty --oneline --abbrev-commit --no-abbrev-commit --decorate --decorate= --no-decorate --date= --relative-date -w --ignore-all-space --color --color= --no-color --no-ext-diff --no-textconv --diff-filter= -M --find-renames --find-renames= -U= --unified= --word-diff --word-diff= --raw --first-parent --graph --all --branches --tags --remotes -n+ --max-count= --skip= --since= --until= --after= --before= --author= --committer= --grep= -i --regexp-ignore-case --reverse --merges --no-merges --follow -S+ -G+ --pickaxe-all --left-right --cherry-pick --boundary --topo-order --date-order --full-history --simplify-by-decoration --source'
+    'show' = '--stat --stat= --shortstat --numstat --name-only --name-status --summary -p --patch -u -s --no-patch --format= --pretty= --pretty --oneline --abbrev-commit --no-abbrev-commit --decorate --decorate= --no-decorate --date= --relative-date -w --ignore-all-space --color --color= --no-color --no-ext-diff --no-textconv --diff-filter= -M --find-renames --find-renames= -U= --unified= --word-diff --word-diff= --raw --first-parent'
+    'diff' = '--stat --stat= --shortstat --numstat --name-only --name-status --summary --cached --staged -w --ignore-all-space -b --ignore-space-change --ignore-blank-lines --color --color= --no-color -U= --unified= --word-diff --word-diff= -p --patch -u -R --check --no-ext-diff --no-textconv --minimal --patience --histogram --diff-filter= -M --find-renames --find-renames= -z --raw --exit-code --quiet --merge-base --ignore-submodules --ignore-submodules= --relative --relative= --dirstat --dirstat='
+    'blame' = '-L+ -w -e --show-email -s -l -t --porcelain --line-porcelain -M -M= -p --date= --root --show-name -n --show-number -f --show-stats --incremental'
+    'ls-files' = '-c --cached -d --deleted -m --modified -o --others -i --ignored --exclude-standard -s --stage -u --unmerged -k --killed -z -t -v --full-name --directory --no-empty-directory --error-unmatch --eol --deduplicate --format='
+    'rev-parse' = '--show-toplevel --show-prefix --show-cdup --absolute-git-dir --git-common-dir --is-inside-work-tree --is-inside-git-dir --is-bare-repository --is-shallow-repository --abbrev-ref --abbrev-ref= --short --short= --verify -q --quiet --symbolic --symbolic-full-name --all --branches --tags --remotes --show-object-format --sq --not'
+    'describe' = '--tags --all --always --dirty --dirty= --broken --long --abbrev= --exact-match --contains --first-parent --match= --exclude= --candidates='
+    'shortlog' = '-s --summary -n --numbered -e --email -c --committer --all --since= --until= --after= --before= --author= --no-merges --merges --format= -w= --group='
+    'branch' = '-a -r -v -vv -l --list --all --remotes --verbose --show-current -d -D --delete -m -M --move -f --force --merged --no-merged --contains --no-contains --set-upstream-to= -u+ --unset-upstream --track --no-track --format= --sort= -q --quiet --color --color= --no-color --column --no-column'
+    'tag' = '-l --list -n -n= --sort= --contains --no-contains --merged --no-merged --points-at --format= -a --annotate -m+ --message+ -d --delete -f --force --column --no-column -i --ignore-case --color --color='
+    'remote' = '-v --verbose -f --tags --no-tags -t+ -m+ --push --add --delete'
+    'add' = '-A --all -u --update -f --force -N --intent-to-add -n --dry-run -v --verbose --ignore-errors --no-all --ignore-removal'
+    'commit' = '-m+ --message+ -a --all --amend --no-edit --allow-empty --allow-empty-message -q --quiet -v --verbose -s --signoff --no-signoff --no-verify -n --author+ --date+ --fixup= --squash= --only -o --include -i --cleanup= --no-gpg-sign --dry-run --short --porcelain --reset-author --no-status --status'
+    'checkout' = '-b+ -B+ --orphan+ -f --force --detach -q --quiet --track --no-track -t --ours --theirs -m --merge --no-overlay --progress --no-progress'
+    'switch' = '-c+ -C+ --create+ --force-create+ --orphan+ --detach -d -f --force --discard-changes -q --quiet --track -t --no-track -m --merge --guess --no-guess --progress --no-progress'
+    'restore' = '-s+ --source+ -S --staged -W --worktree --ours --theirs -m --merge -q --quiet --no-overlay --overlay --progress --no-progress'
+    'reset' = '--hard --soft --mixed --keep --merge -q --quiet --no-refresh'
+    'stash' = '-m+ --message+ -u --include-untracked -a --all -k --keep-index --no-keep-index -q --quiet --index --staged -S'
+    'merge' = '--no-ff --ff --ff-only --squash --no-squash --abort --continue --quit -m+ --no-edit --no-commit --commit -q --quiet -v --stat --no-stat --allow-unrelated-histories --autostash --no-verify'
+    'cherry-pick' = '--continue --abort --skip --quit -n --no-commit --no-edit -m+ --mainline+ --ff --allow-empty --keep-redundant-commits -x'
+    'revert' = '--continue --abort --skip --quit -n --no-commit --no-edit -m+ --mainline+'
+    'fetch' = '--all --prune -p --prune-tags --tags -t --no-tags -q --quiet -v --verbose --depth+ --deepen= --unshallow --dry-run -f --force --multiple --progress --no-progress --shallow-since='
+    'pull' = '--rebase --no-rebase --ff --ff-only --no-ff --no-edit --autostash --no-autostash --prune --tags --no-tags -q --quiet -v --verbose --depth+ --unshallow --squash --no-commit --commit --progress --no-progress --allow-unrelated-histories'
+    'push' = '-u --set-upstream --tags --follow-tags --force-with-lease --force-with-lease= --delete -d --dry-run -n -q --quiet -v --verbose --no-verify --atomic --porcelain --all --prune'
+    'clone' = '--depth+ -b+ --branch+ --single-branch --no-single-branch --no-tags -q --quiet -v --verbose --no-checkout -n --filter= --progress --no-progress --shallow-since= --sparse'
+    'init' = '-q --quiet -b+ --initial-branch+ --object-format='
+    'mv' = '-f --force -k -n --dry-run -v --verbose'
+    'rm' = '-r -f --force --cached -n --dry-run -q --quiet --ignore-unmatch'
+}
+$SafeGit = @('--no-pager', '-c', "core.hooksPath=$NoHooks", '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit',
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.http.allow=always',
+    '-c', 'protocol.ssh.allow=always', '-c', 'protocol.git.allow=always', '-c', 'core.pager=cat')
+function Get-GitOpt($sub, $a) {
+    foreach ($t in ($GitAllow[$sub] -split ' ')) {
+        if (-not $t) { continue }
+        $k = $t.Substring($t.Length - 1)
+        if ($k -ne '+' -and $k -ne '=') { if ($a -ceq $t) { return 'ok' }; continue }
+        $b = $t.Substring(0, $t.Length - 1)
+        if ($k -eq '+' -and $a -ceq $b) { return 'next' }
+        if ($b.StartsWith('--')) { if ($a.StartsWith($b + '=', [StringComparison]::Ordinal)) { return 'ok' } }
+        elseif ($a.StartsWith($b, [StringComparison]::Ordinal) -and $a.Length -gt $b.Length) { return 'ok' }
+    }
+    return ''
+}
+# Windows PowerShell 5.1 joins native arguments into one command line without escaping quotes: a word with a double
+# quote, a trailing backslash or no text at all could split into other words for git, so such words are refused.
+function Test-GitQuote($a) {
+    if ($a -eq '' -or $a.Contains('"') -or $a.EndsWith('\')) { Refuse 'git words must not be empty, contain a double quote or end with a backslash on this level' }
+}
+function Test-GitWord($a) {
+    if ($a.Contains('::')) { Refuse 'git remote helpers are not allowed on this level' }
+    $parts = ($a -replace '\\', '/') -split '/'
+    if ($a.StartsWith('/') -or $a.StartsWith('\') -or $a.StartsWith('~') -or $a -match '^[A-Za-z]:' -or $parts -contains '..') { Refuse "git paths must be relative and stay inside the folder ($a)" }
+}
 function Test-GitArgs($ga) {
     if ($ga.Count -eq 0 -or $ga[0].StartsWith('-')) { Refuse 'git needs a subcommand first' }
     $sub = $ga[0]; $rest = @($ga | Select-Object -Skip 1)
-    if ($GitRead -contains $sub) { $want = 'read' }
-    elseif ($GitList -contains $sub) { $want = 'read'; foreach ($a in $rest) { if ($GitListOpts -notcontains $a) { $want = 'folders' } } }
-    elseif ($GitFolders -contains $sub) { $want = 'folders' }
+    if ($GitRead -ccontains $sub) { $want = 'read' }
+    elseif ($GitList -ccontains $sub) { $want = 'read'; foreach ($a in $rest) { if ($GitListOpts -cnotcontains $a) { $want = 'folders' } } }
+    elseif ($GitFolders -ccontains $sub) { $want = 'folders' }
     else { $want = 'full' }
     Need $want
     if ($Level -eq 'full') { return }
-    $pos = @()
+    $pos = @(); $skip = $false; $ends = $false
     foreach ($a in $rest) {
-        if ($GitDenyExact -contains $a -or ($a.StartsWith('-F') -and $a -ne '-F')) { Refuse "git option $a is not allowed on this level" }
-        foreach ($pre in $GitDenyPrefix) { if ($a.StartsWith($pre)) { Refuse "git option $a is not allowed on this level" } }
-        if ($a.Contains('::')) { Refuse 'git remote helpers are not allowed on this level' }
-        if ((@('fetch','pull','clone') -contains $sub -and $a.StartsWith('-u')) -or ($sub -eq 'commit' -and $a.StartsWith('-t'))) { Refuse "git option $a is not allowed on this level" }
-        if (-not $a.StartsWith('-')) { $pos += $a }
+        Test-GitQuote $a
+        if ($skip) { $skip = $false; continue }
+        if ($ends -or $a -eq '-' -or -not $a.StartsWith('-')) { Test-GitWord $a; $pos += $a; continue }
+        if ($a -eq '--') { $ends = $true; continue }
+        $how = Get-GitOpt $sub $a
+        if (-not $how) { Refuse "git option $a is not allowed on this level (spell options out in full, one per word)" }
+        if ($how -eq 'next') { $skip = $true }
     }
     if ($sub -eq 'clone' -or $sub -eq 'init') {
         $min = 0; if ($sub -eq 'clone') { $min = 2 }
         if ($pos.Count -lt $min) { Refuse "git $sub needs a folder name (relative, inside the task's folder)" }
-        if ($pos.Count -gt 0) {
-            $last = $pos[-1] -replace '/', '\'
-            if ($last -match '^[A-Za-z]:' -or $last.StartsWith('\') -or $last.StartsWith('~') -or (('\' + $last + '\') -match '\\\.\.\\')) { Refuse "git ${sub}: the folder must be relative and stay inside" }
-            Test-NoGit $last
-        }
+        if ($pos.Count -gt 0) { Test-NoGit ($pos[-1] -replace '/', '\') }
     }
 }
 
@@ -184,14 +239,31 @@ switch ($script:Op) {
     'git' {
         Need 'read'; $cwd = Get-Checked (Arg 0)
         if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { Refuse "not a folder: $cwd" }
-        $ga = @($A | Select-Object -Skip 1)
+        $limit = ''
+        if (Arg 1) {
+            $limit = Get-Checked (Arg 1)
+            if (-not (($cwd + '\').StartsWith($limit + '\', [StringComparison]::OrdinalIgnoreCase))) { Refuse "the folder $cwd is outside $limit" }
+        }
+        $ga = @($A | Select-Object -Skip 2)
         Test-GitArgs $ga
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) { NotFound 'git is not installed on this machine' }
         Set-Location -LiteralPath $cwd
         $env:GIT_TERMINAL_PROMPT = '0'; $env:GIT_EDITOR = 'true'; $env:GIT_SEQUENCE_EDITOR = 'true'; $env:GIT_PAGER = 'cat'
         if ($Level -eq 'full') { & git --no-pager @ga; exit $LASTEXITCODE }
         New-Item -ItemType Directory -Force -Path $NoHooks | Out-Null
-        & git --no-pager -c "core.hooksPath=$NoHooks" -c core.fsmonitor=false -c protocol.file.allow=never -c protocol.ext.allow=never -c core.pager=cat @ga
+        # the whole repository (work tree and git folder) must lie inside the folders: git changes and shows all of it
+        $where = @(& git @SafeGit rev-parse --show-toplevel --absolute-git-dir 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            foreach ($w in $where) {
+                if (-not $w) { continue }
+                $wp = [IO.Path]::GetFullPath(($w -replace '/', '\')).TrimEnd('\')
+                $ok = $false
+                foreach ($r in $Roots) { if (($wp + '\').StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase)) { $ok = $true } }
+                if ($limit -and -not (($wp + '\').StartsWith($limit + '\', [StringComparison]::OrdinalIgnoreCase))) { $ok = $false }
+                if (-not $ok) { Refuse "the repository at $cwd reaches outside the shared folder; share the repository's own folder" }
+            }
+        }
+        & git @SafeGit @ga
         exit $LASTEXITCODE
     }
     'exec' {

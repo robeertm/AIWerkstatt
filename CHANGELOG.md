@@ -24,7 +24,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 - Private machine keys are generated in the app, stored only encrypted in the secret store and handed to `ssh` as a temporary file in memory (`/dev/shm`, mode 0600, deleted after the call). `ssh` runs with batch mode, strict host key checking against the pinned key and a connect timeout.
-- The gate on the machine is a forced command: no port, agent or X11 forwarding, no terminal, no user rc. It checks every path after resolving symlinks, refuses git options that start programs or reach outside (`-c`, `--git-dir`, `--upload-pack`, `--output` and similar) and runs git without hooks, fsmonitor, pager or file/ext transports. The app can never raise the level the machine allows.
+- The gate on the machine is a forced command: no port, agent or X11 forwarding, no terminal, no user rc. It checks every path after resolving symlinks and allows on `read` and `folders` only git options from an allow list per subcommand, spelled out in full (git accepts unique abbreviations such as `--upl=` for `--upload-pack=` and hidden aliases such as `--recv-pack`, so a deny list is not enough). Plain git words must stay relative and inside, a repository must lie wholly inside the shared folder of the task, and git runs without hooks, fsmonitor or pager, never opens an implicit bare repository and only speaks https, http, ssh and git. The app checks the same list before it calls the machine and can never raise the level the machine allows.
 - Pairing reports and run calls refuse browser sessions; the run token is bound to one task run, expires after 24 hours and is dropped when the run ends. Failed pairing attempts are rate limited.
 
 ## 0.75.0 — 2026-12-09

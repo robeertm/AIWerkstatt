@@ -102,6 +102,36 @@ class RightsMatrix(Base):
                 self.gw.authorize(g, "git", {"args": args})
         self.gw.authorize(self.grant("full"), "git", {"args": ["config", "user.name", "x"]})
 
+    def test_git_abbreviations_and_hidden_aliases_are_refused(self):
+        g = self.grant("folders")
+        for args in (["fetch", "--upl=touch /tmp/x; git-upload-pack", "../r"], ["fetch", "--upload=x", "r"],
+                     ["clone", "--upl=x", "u", "d"], ["clone", "-ux", "u", "d"], ["clone", "-u", "x", "u", "d"],
+                     ["push", "--recv-pack=x"], ["push", "--rec=x"], ["push", "--receive=x"], ["push", "--exe=x"],
+                     ["pull", "--upl=x"], ["fetch", "--conf=a=b"], ["commit", "--mess=x"], ["commit", "-am", "x"],
+                     ["merge", "-s", "x"], ["merge", "--strat=x"], ["log", "--out=/tmp/x"], ["diff", "--no-i", "a", "b"],
+                     ["blame", "--contents", "/etc/passwd", "f"], ["status", "-sb"], ["log", "--", "../x"],
+                     ["show", "~/x"], ["diff", "/etc/passwd", "f"]):
+            with self.assertRaises(self.M.Refused, msg=args):
+                self.gw.authorize(g, "git", {"args": args})
+        # values git requires are read literally, so they are not options
+        gop, args, need, _ = self.gw.authorize(g, "git", {"args": ["commit", "-m", "--upload-pack=x", "--author",
+                                                                   "t <a@b>"]})
+        self.assertEqual((gop, need), ("git", "folders"))
+        self.assertEqual(args[1], g["folders"][0], "the gate gets the shared folder as the repository limit")
+        for ok in (["log", "-n", "5", "--format=%h %s"], ["log", "-n5"], ["status", "-uno"], ["checkout", "-b", "x"],
+                   ["clone", "--depth", "1", "https://example.invalid/r.git", "r"], ["push", "-u", "origin", "main"],
+                   ["diff", "HEAD~1..HEAD", "--", "src"]):
+            self.gw.authorize(g, "git", {"args": ok})
+        self.assertEqual(self.gw.authorize(self.grant("full"), "git", {"args": ["status"]})[1][1], "")
+
+    def test_git_words_on_windows(self):
+        g = self.grant("folders")
+        g["machine"] = dict(g["machine"], system="windows")
+        for args in (["commit", "-m", 'a" --upload-pack=x "b'], ["commit", "-m", ""], ["add", "a b\\"],
+                     ["add", "C:x"], ["add", "\\\\host\\x"], ["add", "a\\..\\..\\x"]):
+            with self.assertRaises(self.M.Refused, msg=args):
+                self.gw.authorize(g, "git", {"args": args, "cwd": g["folders"][0]})
+
     def test_paths_stay_in_the_folders(self):
         g = self.grant("folders")
         for p in ("/home/alice", "/home/alice/projects-other/x", "/etc/passwd", "~/.ssh/authorized_keys"):
@@ -302,8 +332,35 @@ class Gateway(Base):
         self.assertEqual(ps_list("GitRead"), self.gw.GIT_READ)
         self.assertEqual(ps_list("GitFolders"), self.gw.GIT_FOLDERS)
         self.assertEqual(ps_list("GitListOpts"), self.gw.GIT_LIST_OPTIONS)
-        self.assertEqual(ps_list("GitDenyExact"), self.gw.GIT_DENY_EXACT)
-        self.assertEqual(ps_list("GitDenyPrefix"), self.gw.GIT_DENY_PREFIX)
+        # the allow lists of the three walls are the same, subcommand by subcommand
+        body = sh[sh.index("git_allow() {"):sh.index("git_opt() {")]
+        sh_allow = dict(re.findall(r'^\s+([a-z-]+)\) echo "([^"]*)" ;;', body, re.M))
+        self.assertEqual(sh_allow, self.gw.GIT_ALLOW)
+        tbl = ps[ps.index("$GitAllow = @{"):]
+        tbl = tbl[:tbl.index("\n}\n")]
+        ps_allow = dict(re.findall(r"^\s+'([a-z-]+)' = '([^']*)'$", tbl, re.M))
+        self.assertEqual(ps_allow, self.gw.GIT_ALLOW)
+        self.assertEqual(set(self.gw.GIT_ALLOW), set(self.gw.GIT_READ + self.gw.GIT_LIST + self.gw.GIT_FOLDERS))
+
+    def test_allow_list_has_nothing_that_starts_programs(self):
+        long_bad = ("--git-dir", "--work-tree", "--exec-path", "--upload-pack", "--receive-pack", "--recv-pack", "--exec",
+                    "--template", "--separate-git-dir", "--output", "--no-index", "--ext-diff", "--textconv", "--file",
+                    "--pathspec-from-file", "--config", "--strategy", "--strategy-option", "--contents", "--reference",
+                    "--recurse-submodules", "--interactive", "--edit", "--gpg-sign", "--ignore-revs-file", "--server-option",
+                    "--bundle-uri", "--shared", "--local", "--bare", "--mirror", "--patch-with-raw", "--exclude-from",
+                    "--sign", "--local-user", "--trailer", "--cleanup-hook", "--show-signature", "--renormalize")
+        # short options mean different things per subcommand; these would read files, sign, run a strategy or edit
+        short_bad = {"commit": "-F -t -C -c -S -e -p", "tag": "-F -s -u -e", "merge": "-s -X -S -e",
+                     "pull": "-s -X -S -u", "fetch": "-u", "clone": "-u -c -o -l -s", "push": "-o",
+                     "blame": "-S -C", "cherry-pick": "-s -X -S -e", "revert": "-s -X -S -e",
+                     "add": "-p -i -e", "checkout": "-p", "restore": "-p", "reset": "-p", "stash": "-p"}
+        for sub, words in self.gw.GIT_ALLOW.items():
+            bases = [t.rstrip("+=") for t in words.split()]
+            for base in bases:
+                self.assertNotIn(base, long_bad, (sub, base))
+                self.assertFalse(any(base.startswith(x + "=") for x in long_bad), (sub, base))
+            for x in short_bad.get(sub, "").split():
+                self.assertNotIn(x, bases, (sub, x))
 
     def test_key_never_in_argv(self):
         m = self.paired()

@@ -128,6 +128,15 @@ class TestMachine(sb.SecurityCase):
         self.assertTrue(r.refused)
         r = self.gw.ssh_call(m, "id")
         self.assertEqual(r.code, 64, "a plain command must never run through the key")
+        # abbreviated or hidden git options never start a program, not even when asked past the app
+        app = "/home/alice/projects/app"
+        for args in (["fetch", "--upl=touch /tmp/ran; git-upload-pack", "ssh://localhost/x"],
+                     ["push", "--recv-pack=touch /tmp/ran", "ssh://localhost/x"], ["clone", "-utouch /tmp/ran", "x", "y"]):
+            with self.assertRaises(self.M.Refused, msg=args):
+                self.run_op(g, op="git", args=args)
+            r = self.gw.ssh_call(m, self.gw.request_line("git", app, app, *args))
+            self.assertEqual(r.code, 77, (args, r.err))
+        self.assertEqual(self.sh("test -e /tmp/ran && echo yes || echo no").stdout.strip(), "no")
         # a lower grant is enforced without touching the machine
         self.M.set_grants(m["id"], [{"project": "*", "level": "read", "folders": ["/home/alice/projects/app"]}], "t")
         g = self.M.grant_for(m["id"], "test")

@@ -147,6 +147,8 @@ class Gate(unittest.TestCase):
         if not shutil.which("git"):
             self.skipTest("git not installed")
         subprocess.run(["git", "init", "-q", self.work], check=True)
+        for k, v in (("user.email", "a@b"), ("user.name", "t")):
+            subprocess.run(["git", "-C", self.work, "config", k, v], check=True)
         subprocess.run(["git", "-C", self.work, "-c", "user.email=a@b", "-c", "user.name=t", "add", "."], check=True)
         subprocess.run(["git", "-C", self.work, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "one"],
                        check=True)
@@ -154,19 +156,77 @@ class Gate(unittest.TestCase):
     def test_git_levels_and_options(self):
         self._repo()
         self.level("read")
-        self.assertIn("one", self.ok("git", self.work, "log", "--oneline"))
-        self.refused("git", self.work, "commit", "-m", "x")
-        self.refused("git", self.work, "config", "core.hooksPath", "/tmp")
+        self.assertIn("one", self.ok("git", self.work, "", "log", "--oneline"))
+        self.refused("git", self.work, "", "commit", "-m", "x")
+        self.refused("git", self.work, "", "config", "core.hooksPath", "/tmp")
         self.level("folders")
-        self.refused("git", self.work, "-c", "core.pager=sh")
-        self.refused("git", self.work, "log", "-c", "x=y")
-        self.refused("git", self.work, "diff", "--no-index", self.other + "/secret.txt", "/dev/null")
-        self.refused("git", self.work, "log", "--output=/tmp/x")
-        self.refused("git", self.work, "fetch", "ext::sh -c id")
-        self.refused("git", self.work, "fetch", "--upload-pack=touch /tmp/pwned")
-        self.refused("git", self.work, "clone", "https://example.invalid/r.git", "/tmp/out")
-        self.refused("git", self.work, "clone", "https://example.invalid/r.git", "../out")
-        self.refused("git", self.work, "worktree", "add", "/tmp/w")
+        self.refused("git", self.work, "", "-c", "core.pager=sh")
+        self.refused("git", self.work, "", "log", "-c", "x=y")
+        self.refused("git", self.work, "", "diff", "--no-index", self.other + "/secret.txt", "/dev/null")
+        self.refused("git", self.work, "", "log", "--output=/tmp/x")
+        self.refused("git", self.work, "", "fetch", "ext::sh -c id")
+        self.refused("git", self.work, "", "fetch", "--upload-pack=touch /tmp/pwned")
+        self.refused("git", self.work, "", "clone", "https://example.invalid/r.git", "/tmp/out")
+        self.refused("git", self.work, "", "clone", "https://example.invalid/r.git", "../out")
+        self.refused("git", self.work, "", "worktree", "add", "/tmp/w")
+
+    def test_git_abbreviated_and_hidden_options_never_start_programs(self):
+        self._repo()
+        other = os.path.join(self.work, "r")
+        subprocess.run(["git", "init", "-q", other], check=True)
+        marker = os.path.join(self.home, "ran")
+        cmd = "touch %s; git-upload-pack" % marker
+        self.level("folders")
+        for args in (["fetch", "--upl=" + cmd, "r"], ["fetch", "--upload=" + cmd, "r"], ["fetch", "--upl", cmd, "r"],
+                     ["pull", "--upl=" + cmd, "r"], ["clone", "--upl=" + cmd, "r", "copy"],
+                     ["clone", "-u", cmd, "r", "copy"], ["clone", "-u" + cmd, "r", "copy"],
+                     ["push", "--recv-pack=" + cmd, "r"], ["push", "--rec=" + cmd, "r"], ["push", "--receive=" + cmd, "r"],
+                     ["push", "--exe=" + cmd, "r"], ["push", "--exec=" + cmd, "r"], ["fetch", "--conf=x=y", "r"],
+                     ["clone", "--temp=" + self.other, "r", "copy"], ["log", "--out=" + marker],
+                     ["merge", "-s", "x"], ["merge", "--strat=x"], ["commit", "-am", "x"], ["commit", "--mess=x"],
+                     ["blame", "--contents", self.other + "/secret.txt", "hello.txt"], ["diff", "--no-i", "a", "b"]):
+            self.refused("git", self.work, "", *args)
+        self.assertFalse(os.path.exists(marker), "a git option started a program")
+        self.assertFalse(os.path.exists(os.path.join(self.work, "copy")))
+        # values are words for git, read literally: a message that looks like an option stays a message
+        with open(self.work + "/m.txt", "w") as f:
+            f.write("m")
+        self.ok("git", self.work, "", "add", "m.txt")
+        self.ok("git", self.work, "", "commit", "-q", "-m", "--upload-pack=" + cmd, "--author", "t <a@b>")
+        self.assertIn("--upload-pack=", self.ok("git", self.work, "", "log", "-n", "1", "--format=%s"))
+        self.assertFalse(os.path.exists(marker))
+
+    def test_git_words_stay_inside(self):
+        self._repo()
+        self.level("read")
+        for args in (["diff", self.other + "/secret.txt", "hello.txt"], ["log", "--", "../x"], ["show", "~/x"],
+                     ["fetch", "ext::sh -c id"]):
+            self.refused("git", self.work, "", *args)
+        self.ok("git", self.work, "", "log", "HEAD~0..HEAD", "--oneline")
+
+    def test_git_repository_must_lie_inside_the_folder(self):
+        self._repo()
+        sub = os.path.join(self.work, "docs")
+        os.makedirs(sub)
+        self.level("folders", [sub])
+        self.assertIn("outside", self.refused("git", sub, "", "status"))
+        self.level("folders")
+        self.assertIn("outside", self.refused("git", self.work, sub, "status"))
+        self.assertIn("outside", self.refused("git", sub, sub, "status"))
+        self.ok("git", sub, self.work, "status", "--short")
+
+    def test_git_never_opens_a_prepared_bare_repository_or_local_paths(self):
+        if not shutil.which("git"):
+            self.skipTest("git not installed")
+        fake = os.path.join(self.work, "fake")
+        subprocess.run(["git", "init", "-q", "--bare", fake], check=True)
+        code, out, err = self.gate("git", fake, "", "status")
+        self.assertNotEqual(code, 0)
+        self.assertIn("bare", err)
+        subprocess.run(["git", "init", "-q", os.path.join(self.work, "src")], check=True)
+        code, out, err = self.gate("git", self.work, "", "clone", "src", "copy")
+        self.assertNotEqual(code, 0)
+        self.assertIn("not allowed", err)
 
     def test_git_hooks_never_run(self):
         self._repo()
@@ -177,8 +237,8 @@ class Gate(unittest.TestCase):
         os.chmod(hook, 0o755)
         with open(self.work + "/n.txt", "w") as f:
             f.write("n")
-        self.ok("git", self.work, "add", "n.txt")
-        self.gate("git", self.work, "commit", "-m", "two", "--author", "t <a@b>")
+        self.ok("git", self.work, "", "add", "n.txt")
+        self.gate("git", self.work, "", "commit", "-m", "two", "--author", "t <a@b>")
         self.assertFalse(os.path.exists(marker), "a hook ran through the gate")
 
     def test_unpair_removes_its_line_only(self):

@@ -38,10 +38,81 @@ GIT_LIST = ("branch", "tag", "remote")
 GIT_LIST_OPTIONS = ("-a", "-r", "-v", "-vv", "-l", "--list", "--all", "--remotes", "--verbose")
 GIT_FOLDERS = ("add", "commit", "checkout", "switch", "restore", "reset", "stash", "merge", "cherry-pick", "revert",
                "fetch", "pull", "push", "clone", "init", "mv", "rm")
-GIT_DENY_EXACT = ("-c", "-C", "--no-index", "--ext-diff", "--textconv", "-F", "--file", "--exec", "-x")
-GIT_DENY_PREFIX = ("--git-dir", "--work-tree", "--exec-path", "--upload-pack", "--receive-pack", "--template",
-                   "--separate-git-dir", "--output", "--file=", "--pathspec-from-file", "--exec=", "--config",
-                   "--namespace", "--super-prefix")
+# On 'read' and 'folders' every git option must be on the list of its subcommand, spelled out in full (git accepts
+# unique abbreviations of long options, so a deny list can be walked around: --upl= is --upload-pack=). Token forms:
+#   --x   exactly this word        --x=  also --x=<value> (short -x=: the value glued on, -x<value>)
+#   --x+  takes the next word as its value (only where git requires a value), or --x=<value> / -x<value>
+# Nothing on the list takes a file name, starts a program or names another repository or config.
+LOGLIKE = ("--stat --stat= --shortstat --numstat --name-only --name-status --summary -p --patch -u -s --no-patch "
+           "--format= --pretty= --pretty --oneline --abbrev-commit --no-abbrev-commit --decorate --decorate= "
+           "--no-decorate --date= --relative-date -w --ignore-all-space --color --color= --no-color --no-ext-diff "
+           "--no-textconv --diff-filter= -M --find-renames --find-renames= -U= --unified= --word-diff --word-diff= "
+           "--raw --first-parent")
+GIT_ALLOW = {
+    "status": "-s --short -b --branch --porcelain --porcelain= --long -u -u= --untracked-files --untracked-files= "
+              "--ignored --ignored= -z --show-stash -v --verbose --ahead-behind --no-ahead-behind --renames --no-renames",
+    "log": LOGLIKE + " --graph --all --branches --tags --remotes -n+ --max-count= --skip= --since= --until= --after= "
+           "--before= --author= --committer= --grep= -i --regexp-ignore-case --reverse --merges --no-merges --follow "
+           "-S+ -G+ --pickaxe-all --left-right --cherry-pick --boundary --topo-order --date-order --full-history "
+           "--simplify-by-decoration --source",
+    "show": LOGLIKE,
+    "diff": "--stat --stat= --shortstat --numstat --name-only --name-status --summary --cached --staged -w "
+            "--ignore-all-space -b --ignore-space-change --ignore-blank-lines --color --color= --no-color -U= --unified= "
+            "--word-diff --word-diff= -p --patch -u -R --check --no-ext-diff --no-textconv --minimal --patience "
+            "--histogram --diff-filter= -M --find-renames --find-renames= -z --raw --exit-code --quiet --merge-base "
+            "--ignore-submodules --ignore-submodules= --relative --relative= --dirstat --dirstat=",
+    "blame": "-L+ -w -e --show-email -s -l -t --porcelain --line-porcelain -M -M= -p --date= --root --show-name -n "
+             "--show-number -f --show-stats --incremental",
+    "ls-files": "-c --cached -d --deleted -m --modified -o --others -i --ignored --exclude-standard -s --stage -u "
+                "--unmerged -k --killed -z -t -v --full-name --directory --no-empty-directory --error-unmatch --eol "
+                "--deduplicate --format=",
+    "rev-parse": "--show-toplevel --show-prefix --show-cdup --absolute-git-dir --git-common-dir "
+                 "--is-inside-work-tree --is-inside-git-dir --is-bare-repository --is-shallow-repository --abbrev-ref "
+                 "--abbrev-ref= --short --short= --verify -q --quiet --symbolic --symbolic-full-name --all --branches "
+                 "--tags --remotes --show-object-format --sq --not",
+    "describe": "--tags --all --always --dirty --dirty= --broken --long --abbrev= --exact-match --contains "
+                "--first-parent --match= --exclude= --candidates=",
+    "shortlog": "-s --summary -n --numbered -e --email -c --committer --all --since= --until= --after= --before= "
+                "--author= --no-merges --merges --format= -w= --group=",
+    "branch": "-a -r -v -vv -l --list --all --remotes --verbose --show-current -d -D --delete -m -M --move -f --force "
+              "--merged --no-merged --contains --no-contains --set-upstream-to= -u+ --unset-upstream --track --no-track "
+              "--format= --sort= -q --quiet --color --color= --no-color --column --no-column",
+    "tag": "-l --list -n -n= --sort= --contains --no-contains --merged --no-merged --points-at --format= -a --annotate "
+           "-m+ --message+ -d --delete -f --force --column --no-column -i --ignore-case --color --color=",
+    "remote": "-v --verbose -f --tags --no-tags -t+ -m+ --push --add --delete",
+    "add": "-A --all -u --update -f --force -N --intent-to-add -n --dry-run -v --verbose --ignore-errors --no-all "
+           "--ignore-removal",
+    "commit": "-m+ --message+ -a --all --amend --no-edit --allow-empty --allow-empty-message -q --quiet -v --verbose "
+              "-s --signoff --no-signoff --no-verify -n --author+ --date+ --fixup= --squash= --only -o --include -i "
+              "--cleanup= --no-gpg-sign --dry-run --short --porcelain --reset-author --no-status --status",
+    "checkout": "-b+ -B+ --orphan+ -f --force --detach -q --quiet --track --no-track -t --ours --theirs -m --merge "
+                "--no-overlay --progress --no-progress",
+    "switch": "-c+ -C+ --create+ --force-create+ --orphan+ --detach -d -f --force --discard-changes -q --quiet --track "
+              "-t --no-track -m --merge --guess --no-guess --progress --no-progress",
+    "restore": "-s+ --source+ -S --staged -W --worktree --ours --theirs -m --merge -q --quiet --no-overlay --overlay "
+               "--progress --no-progress",
+    "reset": "--hard --soft --mixed --keep --merge -q --quiet --no-refresh",
+    "stash": "-m+ --message+ -u --include-untracked -a --all -k --keep-index --no-keep-index -q --quiet --index "
+             "--staged -S",
+    "merge": "--no-ff --ff --ff-only --squash --no-squash --abort --continue --quit -m+ --no-edit --no-commit --commit "
+             "-q --quiet -v --stat --no-stat --allow-unrelated-histories --autostash --no-verify",
+    "cherry-pick": "--continue --abort --skip --quit -n --no-commit --no-edit -m+ --mainline+ --ff --allow-empty "
+                   "--keep-redundant-commits -x",
+    "revert": "--continue --abort --skip --quit -n --no-commit --no-edit -m+ --mainline+",
+    "fetch": "--all --prune -p --prune-tags --tags -t --no-tags -q --quiet -v --verbose --depth+ --deepen= --unshallow "
+             "--dry-run -f --force --multiple --progress --no-progress --shallow-since=",
+    "pull": "--rebase --no-rebase --ff --ff-only --no-ff --no-edit --autostash --no-autostash --prune --tags --no-tags "
+            "-q --quiet -v --verbose --depth+ --unshallow --squash --no-commit --commit --progress --no-progress "
+            "--allow-unrelated-histories",
+    "push": "-u --set-upstream --tags --follow-tags --force-with-lease --force-with-lease= --delete -d --dry-run -n -q "
+            "--quiet -v --verbose --no-verify --atomic --porcelain --all --prune",
+    "clone": "--depth+ -b+ --branch+ --single-branch --no-single-branch --no-tags -q --quiet -v --verbose --no-checkout "
+             "-n --filter= --progress --no-progress --shallow-since= --sparse",
+    "init": "-q --quiet -b+ --initial-branch+ --object-format=",
+    "mv": "-f --force -k -n --dry-run -v --verbose",
+    "rm": "-r -f --force --cached -n --dry-run -q --quiet --ignore-unmatch",
+}
+GIT_TRANSPORTS = "https http ssh git"
 OPS = ("info", "ls", "read", "write", "mkdir", "rm", "mv", "git", "exec")
 OP_LEVEL = {"info": "read", "ls": "read", "read": "read", "write": "folders", "mkdir": "folders", "rm": "folders",
             "mv": "folders", "exec": "full"}
@@ -233,16 +304,78 @@ def git_level(args):
     return "full"
 
 
-def git_refusal(args):
-    """Why the gate would refuse these git arguments on 'read'/'folders', or ''."""
+def git_option(sub, a):
+    """'ok', 'next' (the following word is the option's value) or '' (not allowed) for one option word."""
+    for t in GIT_ALLOW.get(sub, "").split():
+        kind = t[-1] if t[-1] in "+=" else ""
+        b = t[:-1] if kind else t
+        if not kind:
+            if a == t:
+                return "ok"
+            continue
+        if kind == "+" and a == b:
+            return "next"
+        if b.startswith("--"):
+            if a.startswith(b + "="):
+                return "ok"
+        elif a.startswith(b) and len(a) > len(b):
+            return "ok"
+    return ""
+
+
+def git_word_problem(a, system="linux"):
+    """Why a plain (non-option) git word is refused on 'read'/'folders', or ''."""
+    if "::" in a:
+        return "git remote helpers are not allowed on this level"
+    parts = a.replace("\\", "/").split("/") if system == "windows" else a.split("/")
+    if a.startswith("/") or a.startswith("~") or ".." in parts or (
+            system == "windows" and (a.startswith("\\") or (len(a) > 1 and a[1] == ":" and a[0].isalpha()))):
+        return "git paths must be relative and stay inside the folder (%s)" % a
+    return ""
+
+
+def git_quote_problem(a, system):
+    """Windows PowerShell 5.1 joins native arguments without escaping quotes (same rule as Test-GitQuote in gate.ps1)."""
+    if system == "windows" and (a == "" or '"' in a or a.endswith("\\")):
+        return "git words must not be empty, contain a double quote or end with a backslash on this level"
+    return ""
+
+
+def git_refusal(args, system="linux"):
+    """Why the gate would refuse these git arguments on 'read'/'folders', or ''. Same walk as git_safe in gate.sh."""
     sub = args[0]
+    skip = ends = False
+    words = []
     for a in args[1:]:
-        if a in GIT_DENY_EXACT or any(a.startswith(p) for p in GIT_DENY_PREFIX) or (a.startswith("-F") and a != "-F"):
-            return "git option %s is not allowed on this level" % a
-        if "::" in a:
-            return "git remote helpers are not allowed on this level"
-        if (sub in ("fetch", "pull", "clone") and a.startswith("-u")) or (sub == "commit" and a.startswith("-t")):
-            return "git option %s is not allowed on this level" % a
+        why = git_quote_problem(a, system)
+        if why:
+            return why
+        if skip:
+            skip = False
+            continue
+        if ends or a == "-" or not a.startswith("-"):
+            why = git_word_problem(a, system)
+            if why:
+                return why
+            words.append(a)
+            continue
+        if a == "--":
+            ends = True
+            continue
+        how = git_option(sub, a)
+        if not how:
+            names = []
+            for t in GIT_ALLOW.get(sub, "").split():
+                if t.rstrip("+=") not in names:
+                    names.append(t.rstrip("+="))
+            return "git option %s is not allowed on this level (spell options out in full, one per word; git %s " \
+                   "allows: %s)" % (a, sub, " ".join(names) or "none")
+        skip = how == "next"
+    if sub in ("clone", "init"):
+        if len(words) < (2 if sub == "clone" else 0):
+            return "git %s needs a folder name (relative, inside the task's folder)" % sub
+        if words and ".git" in [x.lower() for x in words[-1].replace("\\", "/").split("/")]:
+            return "nothing named .git may be written"
     return ""
 
 
@@ -251,6 +384,13 @@ def _inside(grant, path):
     if grant["level"] == "full":
         return True
     return any(M.under(path, f, m["system"]) for f in grant["folders"])
+
+
+def _folder_of(grant, path):
+    """The shared folder that holds this path (the longest); the gate refuses a repository that reaches beyond it."""
+    m = grant["machine"]
+    hits = [f for f in grant["folders"] if M.under(path, f, m["system"])]
+    return max(hits, key=len) if hits else ""
 
 
 def authorize(grant, op, req):
@@ -267,13 +407,14 @@ def authorize(grant, op, req):
             raise M.Refused("git %s needs access level '%s'; this task has '%s' on %s."
                             % (args[0], need, level, grant["machine"]["name"]))
         if level != "full":
-            why = git_refusal(args)
+            why = git_refusal(args, grant["machine"].get("system") or "linux")
             if why:
                 raise M.Refused(why + ".")
         cwd = resolve(grant, req.get("cwd") or "")
         if not _inside(grant, cwd):
             raise M.Refused("Folder %s is outside what this task may use." % cwd)
-        return "git", [cwd] + args, need, "%s: git %s" % (cwd, " ".join(args))[:300]
+        limit = "" if level == "full" else _folder_of(grant, cwd)
+        return "git", [cwd, limit] + args, need, "%s: git %s" % (cwd, " ".join(args))[:300]
     need = OP_LEVEL[op]
     if M.rank(level) < M.rank(need):
         what = {"folders": "write", "full": "run commands"}.get(need, need)
@@ -381,8 +522,11 @@ def describe(grant, folder=""):
             "    aiw-machine mkdir <path> | rm <path> | mv <from> <to> | git [--dir <path>] <args...>\n"
             "    aiw-machine run [--dir <path>] [--timeout S] -- <command>     (full access only)\n\n"
             "Relative paths start at your folder. Exit code 3 = refused (outside your rights: do not try to get "
-            "around it, report it), 4 = the machine is not reachable (report it, do not retry in a loop).\n\n"
-            % (m["name"], m["kind"], m["system"], lv, folders, base))
+            "around it, report it), 4 = the machine is not reachable (report it, do not retry in a loop).\n%s\n"
+            % (m["name"], m["kind"], m["system"], lv, folders, base,
+               "" if grant["level"] == "full" else
+               "git takes common options only, spelled out in full and one per word (`-a -m msg`, not `-am msg`); "
+               "a refusal names the allowed ones.\n"))
 
 
 def shell_quote(s):

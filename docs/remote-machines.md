@@ -78,12 +78,26 @@ What the gate refuses on `read` and `folders` (`backend/machines/gate.sh`):
   final part of a path; the folder itself is never deleted or moved;
 * writing to anything named `.git` (a `.git` file can point git at a repository the agent prepared, whose settings
   could start programs);
-* git options that run programs or read and write outside the folders (`-c`, `-C`, `--git-dir`, `--work-tree`,
-  `--exec-path`, `--upload-pack`, `--receive-pack`, `--template`, `--separate-git-dir`, `--output`, `--no-index`,
-  `--ext-diff`, `--textconv`, `-F`/`--file`, `--pathspec-from-file`, `--exec`, upload-pack `-u` on fetch/pull/clone),
-  remote helpers (`<transport>::…`); git always runs with hooks off (`core.hooksPath` = an empty folder of the gate),
-  `core.fsmonitor=false`, `protocol.file.allow=never` and `protocol.ext.allow=never` (no reading other repositories
-  on the disk), no pager, no editor, no terminal prompt;
+* every git option that is not on the **allow list** of its subcommand (`GIT_ALLOW` in `backend/machines/gateway.py`,
+  `git_allow` in `gate.sh`, `$GitAllow` in `gate.ps1`; a test keeps the three equal). It is an allow list on purpose:
+  git accepts any unique abbreviation of a long option (`--upl=` is `--upload-pack=`) and hidden aliases
+  (`--recv-pack`), so a deny list can always be walked around. Options must be spelled out in full, one per word
+  (`-a -m x`, not `-am x`); an option with a value either glues it on (`--format=%h`, `-n5`) or, only where git
+  requires a value, takes the next word (`-m <message>`, `-b <branch>`), which git then reads literally. Nothing on
+  the list takes a file name, starts a program or names another repository or config (`-c`, `-C`, `--git-dir`,
+  `--upload-pack`, `--receive-pack`, `--exec`, `--template`, `--output`, `--no-index`, `--ext-diff`, merge
+  strategies, `-F`, `--pathspec-from-file`, blame `--contents`, … are simply absent);
+* git words that are not options must be relative and stay inside (no leading `/` or `~`, no `..` part) and must
+  not name a remote helper (`<transport>::…`); on Windows a word must not be empty, contain a double quote or end
+  with a backslash (Windows PowerShell 5.1 joins native arguments without escaping, which could split one word into
+  several for git);
+* a repository whose work tree or git folder lies outside the shared folder the task works in (the app sends that
+  folder with each git call; the gate checks it against its own folders too): git changes and shows the whole
+  repository, so a grant on a sub-folder never reaches the rest of it;
+* git always runs with hooks off (`core.hooksPath` = an empty folder of the gate), `core.fsmonitor=false`,
+  `safe.bareRepository=explicit` (a folder written to look like a bare repository, with its own config, is never
+  opened), `protocol.allow=never` with only `https`, `http`, `ssh` and `git` allowed (no reading other repositories
+  on the disk, no other transports), no pager, no editor, no terminal prompt;
 * folders that are the home folder itself, a parent of it, `/`, a hidden folder or one of `~/.ssh`, `~/.config`,
   `~/.local`, `~/Library`, `~/.aiwerkstatt` (checked by the setup file **and** again by the gate on every call): a
   folder like that would let the agent change files that the system runs by itself (shell start files, autostart,
