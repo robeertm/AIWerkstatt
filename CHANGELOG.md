@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.78.0 — 2026-12-09
+
 ### Added
 - **One-click container update, complete.** On the Updates page admins can switch on **Update automatically at night** (off by default): the stable version installs by itself between 02:00 and 05:00 with exactly the checked run of a click (backup, health check, automatic way back), only when it has been out for a day, nothing is held, no task runs and the update search is on; a version that failed is not retried by itself.
 - **Hold this version** (no update notices, no update starts until released) and **Back to the previous version** (asks first, same checks, data kept, that version is held afterwards). `scripts/self-update.sh` gets `--previous` and `--rollback` for git and zip installs.
