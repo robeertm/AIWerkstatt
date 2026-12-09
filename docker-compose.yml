@@ -55,6 +55,14 @@ services:
       # folders read-only under `volumes:` below). Empty = off. See README, "Knowledge folder".
       AIWERKSTATT_KNOWLEDGE_DIR: ${AIWERKSTATT_KNOWLEDGE_DIR:-}
       AIWERKSTATT_MEMORY_DIR: ${AIWERKSTATT_MEMORY_DIR:-}
+      # Import of existing projects (docs/project-import.md): the folder mounted read-only at /import (below) is
+      # searched for projects; the editor's storage folder mounted at /editor adds recently opened folders. Limits of
+      # one import: size in MB and number of files; a repository in a private network only with ALLOW_PRIVATE=on.
+      AIWERKSTATT_IMPORT_DIR: /import
+      AIWERKSTATT_EDITOR_DIR: /editor
+      AIWERKSTATT_IMPORT_MAX_MB: ${AIWERKSTATT_IMPORT_MAX_MB:-500}
+      AIWERKSTATT_IMPORT_MAX_FILES: ${AIWERKSTATT_IMPORT_MAX_FILES:-20000}
+      AIWERKSTATT_IMPORT_ALLOW_PRIVATE: ${AIWERKSTATT_IMPORT_ALLOW_PRIVATE:-}
       # Pauses (seconds) before each retry after an API error; set to empty in .env = off.
       AIW_API_RETRY_DELAYS: ${AIW_API_RETRY_DELAYS-120,300,900}
       # Stall guard (on by default, 0 = off): hung runs are detected on several axes and healed, see docs/stall-guard.md.
@@ -141,6 +149,11 @@ services:
       # AIWERKSTATT_KNOWLEDGE_DIR / AIWERKSTATT_MEMORY_DIR at the paths on the right.
       # - ./my-knowledge:/knowledge:ro
       # - ./my-memory:/memory:ro
+      # Optional, to import projects from your own machine (docs/project-import.md): the folder that holds your
+      # projects (read-only; nothing in it is ever changed) and, for recently opened editor folders, the editor's
+      # user-data folder. Set AIWERKSTATT_IMPORT_FOLDER / AIWERKSTATT_EDITOR_FOLDER in .env to switch them on.
+      - ${AIWERKSTATT_IMPORT_FOLDER:-./import}:/import:ro
+      - ${AIWERKSTATT_EDITOR_FOLDER:-./import}:/editor:ro
       # Optional, behind a company proxy that re-signs HTTPS: the company root certificate(s), then set
       # AIWERKSTATT_EXTRA_CA_FILE=/certs/company-ca.pem (docs/providers-copilot.md#behind-a-company-proxy).
       # - ./company-ca.pem:/certs/company-ca.pem:ro

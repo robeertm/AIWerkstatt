@@ -165,6 +165,15 @@ export const setReadingProof = (id: string, reading_proof: 'default' | 'on' | 'o
 export const setProjectSettings = (id: string, provider: string, model: string, effort: string) =>
   req(`/api/projects/${id}/settings`, 'POST', { provider, model, effort }).then(j<{ ok: boolean; project: Project }>)
 
+// import of existing projects
+export const getImportSources = () => fetch('/api/import/sources').then(j<import('./types').ImportSources>)
+export const scanImport = () => fetch('/api/import/scan').then(j<{ projects: import('./types').ImportEntry[] }>)
+export const getImportWorkspaces = () => fetch('/api/import/workspaces').then(j<{ groups: import('./types').ImportGroup[] }>)
+export const importRepo = (b: { url: string; token?: string; use_github?: boolean; provider: string; force?: boolean }) =>
+  req('/api/import/repo', 'POST', b).then(j<import('./types').ImportDone>)
+export const importFolders = (items: { root: string; path: string; force?: boolean }[], provider: string) =>
+  req('/api/import/folders', 'POST', { items, provider }).then(body<{ results?: import('./types').ImportRow[]; error?: string }>)
+
 // threads
 export const createThread = (id: string, title: string, request: string, model?: string, machine?: string, folder?: string) =>
   req(`/api/projects/${id}/threads`, 'POST', { title, request, ...(model ? { model } : {}), ...(machine ? { machine, ...(folder ? { folder } : {}) } : {}) }).then(j<{ id: number }>)

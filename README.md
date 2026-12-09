@@ -152,6 +152,7 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 - **🚀 Publish in a click.** Download a project as a zip, or push it straight to a GitHub repo you own — **leak-scanned first** so secrets and private data never ship.
 - **📊 Know what it costs.** A usage view tracks output tokens and cost per provider, today and all-time. The zero-key demo is free.
 - **👥 Bring your household or team.** PIN logins, an admin user manager, and per-user unread badges — everyone shares the same workshop.
+- **📥 Bring in what you already have.** Import a Git repository by address (a private one with a token that stays encrypted), tick projects found in a folder of your machine, or take the folders of your editor workspaces. The original is never touched: the project is copied, secrets files and dependency folders stay out, and work happens on its own branch ([docs/project-import.md](docs/project-import.md)).
 - **🌍 English and German.** The interface follows your browser language and has a switch in the header; every text is in a catalog, so adding a language is one file ([docs/i18n.md](docs/i18n.md)).
 
 ## 🚀 Quickstart

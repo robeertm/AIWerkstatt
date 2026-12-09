@@ -8,6 +8,7 @@ import json
 import mimetypes
 import os
 import stat
+import subprocess
 import sys
 import threading
 import time
@@ -26,6 +27,7 @@ import engine
 import providers
 import provider_signin
 import publish
+import project_import
 import runner_network
 from providers import copilot as copilot_provider
 import review
@@ -857,6 +859,96 @@ def projects_create():
                 return err
         engine.create_thread(p, "Let's go 🚀", idea, current_user()["name"], origin=origin)
     return jsonify(project=_shape_project(p)), 201
+
+
+# ---------- import of existing projects (docs/project-import.md) ----------
+
+def _import_provider(d):
+    """(provider, model, error response) for an import: the same rule as a new project."""
+    provider = d.get("provider") or "demo"
+    if not provider_connected(provider):
+        return None, None, (jsonify(error="Connect that AI provider first (⚙️ Providers)."), 409)
+    return provider, d.get("model"), None
+
+
+def _import_failed(e):
+    return jsonify(error=str(e)), getattr(e, "status", 400)
+
+
+@app.get("/api/import/sources")
+@login_required
+def import_sources():
+    """What can be imported here: the mounted folder, editor storage, the connected GitHub account."""
+    roots = project_import.roots()
+    return jsonify(roots=[{"id": r["id"], "label": r["label"]} for r in roots],
+                   folder_hint=project_import.import_dir(), github=publish.github_connected(),
+                   limit_mb=project_import.max_bytes() // (1024 * 1024))
+
+
+@app.get("/api/import/scan")
+@login_required
+def import_scan():
+    try:
+        return jsonify(projects=project_import.scan(request.args.get("root") or "mounted"))
+    except project_import.ImportRefused as e:
+        return _import_failed(e)
+
+
+@app.get("/api/import/workspaces")
+@login_required
+def import_workspaces():
+    try:
+        return jsonify(groups=project_import.editor_workspaces(request.args.get("root") or "mounted"))
+    except project_import.ImportRefused as e:
+        return _import_failed(e)
+
+
+@app.post("/api/import/repo")
+@login_required
+def import_repo():
+    d = request.get_json(force=True) or {}
+    provider, model, err = _import_provider(d)
+    if err:
+        return err
+    try:
+        res = project_import.import_repo(d.get("url"), current_user()["name"], provider, model,
+                                         token=d.get("token"), use_github=bool(d.get("use_github")),
+                                         name=(d.get("name") or "").strip() or None, force=bool(d.get("force")))
+    except project_import.ImportRefused as e:
+        return _import_failed(e)
+    except (OSError, subprocess.SubprocessError) as e:
+        return jsonify(error="The import failed: %s" % str(e)[:200]), 502
+    res["project"] = _shape_project(res["project"])
+    return jsonify(res), 201
+
+
+@app.post("/api/import/folders")
+@login_required
+def import_folders():
+    """Import every ticked folder (a scan or workspace entry); one result row each, a failure never stops the rest."""
+    d = request.get_json(force=True) or {}
+    items = d.get("items") if isinstance(d.get("items"), list) else []
+    if not items or len(items) > 50:
+        return jsonify(error="Tick between 1 and 50 projects."), 400
+    provider, model, err = _import_provider(d)
+    if err:
+        return err
+    out = []
+    for it in items:
+        it = it if isinstance(it, dict) else {}
+        row = {"root": str(it.get("root") or "mounted"), "path": str(it.get("path") or "")}
+        try:
+            res = project_import.import_folder(row["root"], row["path"], current_user()["name"], provider, model,
+                                               force=bool(it.get("force")))
+            res["project"] = _shape_project(res["project"])
+            row.update(ok=True, **res)
+        except project_import.ImportRefused as e:
+            row.update(ok=False, error=str(e), status=getattr(e, "status", 400))
+        except OSError as e:
+            row.update(ok=False, error="The copy failed: %s" % str(e)[:200], status=500)
+        out.append(row)
+    return jsonify(results=out), 201 if any(r["ok"] for r in out) else 400
+
 
 
 @app.get("/api/projects/<pid>")

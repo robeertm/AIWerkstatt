@@ -49,6 +49,13 @@ CREATE TABLE IF NOT EXISTS pubmeta (
   visibility TEXT, version TEXT, release_url TEXT,
   published_at TEXT, released_at TEXT
 );
+-- Where an imported project came from (project_import.py): the source folder or repository and the working branch.
+CREATE TABLE IF NOT EXISTS project_imports (
+  project_id TEXT PRIMARY KEY, kind TEXT, source TEXT, remote TEXT, stack TEXT, branch TEXT,
+  skipped INTEGER DEFAULT 0, imported_at TEXT, imported_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_project_imports_source ON project_imports(source);
+CREATE INDEX IF NOT EXISTS idx_project_imports_remote ON project_imports(remote);
 -- App feedback intake: one row per wish sent by an app instance (see docs/app-feedback.md).
 CREATE TABLE IF NOT EXISTS app_wishes (
   id TEXT PRIMARY KEY, project TEXT, instance TEXT, token TEXT, text TEXT, context TEXT,

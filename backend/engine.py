@@ -52,6 +52,27 @@ PREAMBLE = (
 )
 
 
+# Given instead of PREAMBLE when the project was imported (project_import.py): an existing project, not a blank one.
+IMPORT_PREAMBLE = (
+    "You are an AI coding agent working inside AIWerkstatt. Your working directory holds an EXISTING project that "
+    "was imported as a working copy (a Git branch `aiwerkstatt` when it is a Git working tree). Do not rebuild it "
+    "from scratch: read the README and the code first, keep its structure and conventions, change only what the "
+    "request needs and run its existing tests when there are any. The original outside AIWerkstatt is not touched.\n"
+    "If the project has a web page, it should be viewable on http://0.0.0.0:8080 (a `Dockerfile` that listens there, "
+    "or an `index.html` in this folder).\n\n"
+    "The user's request:\n"
+)
+
+
+def preamble_for(project_id):
+    """The first-message preamble of a project: the existing-project one for an import, else the blank-project one."""
+    if str(project_id).startswith("_"):
+        return ""
+    if db.query_one("SELECT 1 FROM project_imports WHERE project_id=?", (project_id,)):
+        return IMPORT_PREAMBLE
+    return PREAMBLE
+
+
 def _slug(name):
     s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
     return s[:24] or "project"
@@ -140,6 +161,8 @@ def delete_project(pid):
         db.execute("DELETE FROM thread_seen WHERE thread_id=?", (tid,))
     db.execute("DELETE FROM threads WHERE project_id=?", (pid,))
     db.execute("DELETE FROM pubmeta WHERE project_id=?", (pid,))
+    db.execute("DELETE FROM project_imports WHERE project_id=?", (pid,))
+    store.delete_secret("import:token:%s" % pid)      # the token an import kept (encrypted) for later fetches
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
     return tids
 
@@ -296,7 +319,7 @@ def create_thread(project, title, body, author, model=None, effort=None, origin=
     task_id = cur.lastrowid
     _add_event(thread_id, task_id, "user", body.strip(), author)
     # a system project (the Chief, id "_chief") brings its own first message; the web-app preamble is for builders
-    preamble = "" if str(project["id"]).startswith("_") else PREAMBLE
+    preamble = preamble_for(project["id"])
     _drop_descriptor(task_id, project, thread_id, "new", preamble + body.strip(),
                      req_model=req_m, req_effort=req_e, urgent=urgent)
     return {"thread_id": thread_id}
@@ -1152,7 +1175,7 @@ def requeue_hung(task_id, thread_id, project_id, payload):
     else:
         first = db.query_one("SELECT text FROM events WHERE thread_id=? AND type='user' ORDER BY id LIMIT 1", (thread_id,))
         base = original if row["kind"] != "new" or not first else (first["text"] or original)
-        kind, text, sid = "new", PREAMBLE + base + "\n\n" + ctx, ""
+        kind, text, sid = "new", preamble_for(project_id) + base + "\n\n" + ctx, ""
         how = "a fresh session starts with the context"
     db.execute("UPDATE tasks SET status='queued', error=NULL, finished_at=NULL, "
                "first_started_at=COALESCE(first_started_at, started_at, ?), started_at=? "
@@ -1238,7 +1261,7 @@ def resurrect_stale_tasks(is_alive):
                                  "ORDER BY id DESC LIMIT 1", (r["thread_id"],))
         utext = (last_user["text"] if last_user else "") or ""
         if r["kind"] == "new":
-            kind, text, sess = "new", PREAMBLE + utext, ""
+            kind, text, sess = "new", preamble_for(r["project_id"]) + utext, ""
         else:
             kind, text, sess = "followup", utext, (r["session_id"] or "")
         # started_at = this attempt: if the runner dies before it writes anything, the next

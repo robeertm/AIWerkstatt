@@ -1323,3 +1323,31 @@ span.chatmode { cursor: default; }
   .mach-tbl td::before { content: attr(data-label); color: var(--muted); font-weight: 600; }
   .mach-tbl .num { text-align: left; }
 }
+
+/* Gallery: the two entry buttons (new / import) share one row; stacked on a phone */
+.newrow { display: flex; gap: .6rem; margin-bottom: 1.2rem; }
+.newrow .btn { flex: 1 1 0; min-width: 0; padding: .9rem; }
+@media (max-width: 420px) { .newrow { flex-direction: column; } }
+
+/* Import dialog (dialogs/ImportProject.tsx) */
+.imp-tabs { display: flex; gap: .4rem; flex-wrap: wrap; }
+.imp-tabs .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: .45rem .4rem; font-size: .85rem; white-space: normal; line-height: 1.2; }
+.imp-list { display: flex; flex-direction: column; gap: .5rem; max-height: 46dvh; overflow: auto; }
+.imp-list > * { flex: none; }
+.imp-row { display: flex; gap: .7rem; align-items: flex-start; min-height: 44px; padding: .6rem .7rem;
+  border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.imp-row.dis { opacity: .6; cursor: default; }
+.imp-row.static { cursor: default; align-items: center; }
+.imp-row input[type=checkbox], .imp-check input[type=checkbox] { width: 22px; height: 22px; flex: none; margin: .1rem 0 0; accent-color: var(--accent); }
+.imp-check { display: flex; gap: .7rem; align-items: center; min-height: 44px; cursor: pointer; }
+.imp-main { display: flex; flex-direction: column; gap: .2rem; min-width: 0; flex: 1; }
+.imp-name { font-weight: 700; overflow-wrap: anywhere; }
+.imp-descr { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.imp-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.imp-tag { font-size: .72rem; font-weight: 600; border: 1px solid var(--border); border-radius: 999px; padding: .12rem .55rem; color: var(--muted); }
+.imp-note { font-size: .78rem; color: var(--ink-warn); }
+.imp-note.bad { color: var(--ink-bad); }
+.imp-group { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: none; }
+.imp-hint { font-size: .8rem; line-height: 1.35; }
+.imp-actions { display: flex; gap: .6rem; align-items: stretch; }
+.imp-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; }

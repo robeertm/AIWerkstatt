@@ -504,3 +504,17 @@ export type MachineList = { machines: Machine[]; levels: MachineLevel[]; kinds: 
 export type MachineChoice = { id: string; name: string; kind: MachineKind; system: MachineSystem; state: MachineState; level: MachineLevel; folders: string[] }
 export type MachineCreate = { name: string; kind: MachineKind; system: MachineSystem; level: MachineLevel; folders: string[]; projects?: string[]; origin: string }
 export type GrantBody = { project: string; level: MachineLevel; folders: string[] }
+
+// Import of existing projects (docs/project-import.md)
+export type ImportDuplicate = { project_id: string; project_name: string; reason: 'folder' | 'repository' | 'name'; block: boolean }
+export type ImportEntry = {
+  root: string; path: string; name: string; stack: string[]; git: boolean; readme: boolean; tests: boolean
+  test_hint: string; descr: string; duplicate: ImportDuplicate | null; via?: 'workspace' | 'recent'; workspace?: string
+}
+export type ImportGroup = { label: string; via: 'workspace' | 'recent'; projects: ImportEntry[] }
+export type ImportSources = { roots: { id: string; label: string }[]; folder_hint: string; github: boolean; limit_mb: number }
+export type ImportDone = {
+  project: Project; stack: string[]; readme: boolean; tests: boolean; test_hint: string; branch: string
+  skipped_secrets: number
+}
+export type ImportRow = { root: string; path: string; ok: boolean; error?: string; status?: number } & Partial<ImportDone>

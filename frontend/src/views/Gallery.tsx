@@ -5,6 +5,7 @@ import QuotaCard from '../QuotaCard'
 import { emptyProjectsText } from '../friendly'
 import { FlowCard } from '../pool/Flow'
 import { PoolStrip } from '../pool/Pool'
+import { ImportProject } from '../dialogs/ImportProject'
 
 import { ErrMsg, Working } from '../ui'
 import { t } from '../i18n'
@@ -16,6 +17,7 @@ export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false
   const [projects, setProjects] = useState<Project[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [name, setName] = useState(''); const [emoji, setEmoji] = useState('✨'); const [idea, setIdea] = useState('')
   const [provider, setProvider] = useState('demo'); const [model, setModel] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   const load = useCallback(() => {
@@ -55,7 +57,16 @@ export function Gallery({ onOpen, onOpenThread, isAdmin, perAccountQuota = false
           </div>
         : <QuotaCard />)}
       {isAdmin && <FlowCard names={Object.fromEntries(projects.map((p) => [p.id, p.name]))} onOpenThread={onOpenThread} />}
-      {!guest && <button className="btn primary" style={{ width: '100%', padding: '.9rem', marginBottom: '1.2rem' }} onClick={() => setCreating((v) => !v)}>➕ {t('gallery.newProject')}</button>}
+      {!guest && (
+        <div className="newrow">
+          <button className="btn primary" onClick={() => setCreating((v) => !v)}>➕ {t('gallery.newProject')}</button>
+          <button className="btn" onClick={() => setImporting(true)} data-testid="import-open">📥 {t('gallery.importProject')}</button>
+        </div>
+      )}
+      {importing && !guest && (
+        <ImportProject providers={providers} provider={provider} isAdmin={isAdmin} onClose={() => setImporting(false)}
+          onOpen={(id) => { setImporting(false); onOpen(id) }} onDone={load} />
+      )}
       {creating && !guest && (
         <div className="card pad stack" style={{ marginBottom: '1.2rem' }}>
           <div className="row">

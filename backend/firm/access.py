@@ -74,6 +74,10 @@ RULES = {
 
     # ---- writing, members and up
     "projects_create": MEMBER_WRITE, "project_settings": MEMBER_WRITE,
+    # import of existing projects: a repository by URL is a project like a new one; reading the mounted folders and
+    # the editor storage, and copying from them, is a host-side act of an admin
+    "import_repo": MEMBER_WRITE, "import_sources": MEMBER_READ,
+    "import_scan": ADMIN_READ, "import_workspaces": ADMIN_READ, "import_folders": ADMIN_WRITE,
     "project_delete": _r("member", "write", "project.delete"),
     "thread_create": MEMBER_WRITE, "thread_comment": MEMBER_WRITE, "thread_compact": MEMBER_WRITE,
     "thread_stop": MEMBER_WRITE,
