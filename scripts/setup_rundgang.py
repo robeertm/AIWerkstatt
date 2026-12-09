@@ -191,6 +191,12 @@ def walk_first_start(r, root, lang):
     with probing(p):      # a poll of the chat badge that was already on its way when the stop came is answered 404 once
         p.get_by_role("button", name=w["stop"]).click()
         p.wait_for_selector("[data-emergency]", timeout=slow(20000))
+        # the notice is drawn from the answer of the stop, the navigation follows with the next /api/me: give it a moment
+        # on a slow machine before calling it still drawn
+        for _ in range(int(slow(10000) / 250)):
+            if not has_nav(p):
+                break
+            p.wait_for_timeout(250)
         if has_nav(p):
             r.bad("stop", "the navigation is still drawn after the emergency stop")
         st, _ = r.api(p, "GET", "/api/firm")

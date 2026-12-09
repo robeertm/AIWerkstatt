@@ -19,10 +19,11 @@ For each ``--from`` release tag the probe
 5. with ``--updater`` the real ``scripts/self-update.sh`` of the old release runs a git install and a zip install
    (no ``.git``) up to a candidate release (the candidate commit with a bumped version, tag, archive, checksum, release
    info) against a fake ``docker``: target = the tag, data and ``.env`` kept, backup ref / ``.update/previous`` present,
-   and the backend of the UPDATED tree reads the same data.
+   and the backend of the UPDATED tree reads the same data. A release whose updater cannot handle a zip install (before
+   v0.55.0) must refuse cleanly instead; that is asserted as a known limit.
 
 Run (system python3 with Flask; needs ``git``; about 6 minutes on a loaded Pi, ``nice -n 19``):
-  python3 scripts/upgrade_probe.py --from v0.54.1 --from v0.72.0 --updater [--out OUT]
+  python3 scripts/upgrade_probe.py --from v0.54.1 --from v0.55.0 --from v0.72.0 --updater [--out OUT]
 Exit 1 on any failed check. The report (JSON + a short text) goes to OUT.
 """
 import argparse
@@ -336,6 +337,11 @@ def part_data(tag, cand_tree, work, py):
     return data
 
 
+def _zip_capable(tag):
+    r = subprocess.run(["git", "show", "%s:scripts/self-update.sh" % tag], cwd=ROOT, capture_output=True, text=True)
+    return "sha256" in r.stdout
+
+
 def _has_firm(tag):
     r = subprocess.run(["git", "cat-file", "-e", "%s:backend/firm/__init__.py" % tag], cwd=ROOT, capture_output=True)
     return r.returncode == 0
@@ -422,6 +428,12 @@ def part_updater(old_tag, cand_ref, work, py):
         subprocess.run([os.path.join(fake, "docker"), "compose", "up", "-d", "--no-deps", *svcs], env=env, cwd=inst, capture_output=True)
         r = run(inst, state)
         tag = "%s (%s install) -> %s" % (old_tag, kind, cand_version)
+        if kind == "zip" and not _zip_capable(old_tag):
+            # releases before the updater fix have no way to update an install without .git: it must refuse cleanly
+            check("%s: that old updater cannot update a zip install (known limit) and refuses cleanly, nothing changed" % tag,
+                  r.returncode != 0 and 'version = "%s"' % cand_version not in open(os.path.join(inst, "pyproject.toml")).read()
+                  and open(os.path.join(inst, ".env")).read() == "AIWERKSTATT_PORT=8095\n", (r.returncode, r.stderr[-200:]))
+            continue
         check("%s: the old release's updater ends with exit 0" % tag, r.returncode == 0, (r.returncode, r.stdout[-300:], r.stderr[-400:]))
         if r.returncode != 0:
             continue
