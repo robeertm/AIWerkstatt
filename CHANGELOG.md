@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.77.0 — 2026-12-09
+
 ### Added
 - **Import existing projects** (`docs/project-import.md`). *New project → Import project* brings in a project that was made outside the workshop: a Git repository by address (https only; a private one with a token that goes to git through the environment of that one process and is kept encrypted), a project found in a folder mounted read-only at `/import` (admins), or the folders of editor workspaces and recently opened editor folders that exist below it (admins). The import recognises the stack, README and tests (with a hint how to run them), builds the project card with a short description, and copies the project: dependency folders, symlinks, hooks and secrets files stay out and are counted, a Git working tree gets its own branch `aiwerkstatt`, the original is never changed. The same folder or repository cannot be imported twice ("already imported as …"). Imported projects get an "existing project" first message instead of "build a small web app". New settings: `AIWERKSTATT_IMPORT_FOLDER`, `AIWERKSTATT_EDITOR_FOLDER`, `AIWERKSTATT_IMPORT_MAX_MB`, `AIWERKSTATT_IMPORT_MAX_FILES`, `AIWERKSTATT_IMPORT_ALLOW_PRIVATE`. Walk-through: `scripts/import_rundgang.py`.
 
