@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.80.0 — 2026-12-10
+
 ### Added
 - Layout check rule `select_clipped`: a drop-down whose chosen option is wider than its box is a finding (it has no overflow style, so the old checks never saw it).
 
