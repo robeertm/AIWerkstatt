@@ -69,7 +69,7 @@ class Browser(unittest.TestCase):
     def test_bad_page_finds_each_kind(self):
         rc, d = self.run_fix("layout_bad.html")
         kinds = {b["kind"] for b in d["findings"]}
-        for k in ("uneven_bottoms", "half_row", "clipped", "duplicate", "raw_identifier", "tap_target_small", "horizontal_overflow"):
+        for k in ("uneven_bottoms", "half_row", "clipped", "duplicate", "raw_identifier", "tap_target_small", "horizontal_overflow", "select_clipped"):
             self.assertIn(k, kinds)
         self.assertEqual(rc, 1)
         self.assertFalse([b for b in d["findings"] if "Excused" in b["text"]])

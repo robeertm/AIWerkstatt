@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Layout check rule `select_clipped`: a drop-down whose chosen option is wider than its box is a finding (it has no overflow style, so the old checks never saw it).
+
+### Changed
+- Parity check against the private side's changes 0.371.1 to 0.382.1 recorded in `docs/parity-inventory.md` (one rule mirrored, the rest is covered already or has no public counterpart).
+
 ## 0.79.0 — 2026-12-10
 
 ### Changed

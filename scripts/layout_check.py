@@ -21,6 +21,7 @@ Kinds (severity):
   duplicate             two siblings with the same text                                                      high
   clipped               text/chip cut off at the edge (overflow hidden/clip)                                 high
   clipped_ellipsis      "..." by text-overflow although there is room beside it                              medium
+  select_clipped        a drop-down shows its chosen option cut off (the chosen text is wider than the box)   high
   sticks_out_of_card    text runs beyond the edge of its card                                                high
   horizontal_overflow   page wider than the screen                                                           high
   outside_viewport      element outside the screen, not inside a scroller                                    high
@@ -49,7 +50,7 @@ HEIGHTS = {320: 568, 375: 812, 390: 844, 430: 932, 1440: 900, 1512: 982, 1280: 8
 
 SEVERITY = {
     "uneven_bottoms": "high", "edges_misaligned": "medium", "half_row": "medium", "hole_in_grid": "medium",
-    "duplicate": "high", "page_error": "high", "clipped": "high", "clipped_ellipsis": "medium",
+    "duplicate": "high", "page_error": "high", "clipped": "high", "clipped_ellipsis": "medium", "select_clipped": "high",
     "sticks_out_of_card": "high", "horizontal_overflow": "high", "outside_viewport": "high",
     "tap_target_small": "high", "raw_identifier": "high",
     "empty_space_hint": "low", "ellipsis_hint": "low",
@@ -232,6 +233,19 @@ LAYOUT_JS = r"""(opt) => {
         }
       }
     }
+  }
+
+  // ---- 3b. drop-downs: the chosen option must fit into the box (a native select cuts it without any overflow style)
+  for (const el of all) {
+    if (el.tagName !== 'SELECT' || el.multiple || !el.selectedOptions.length) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    const cs = getComputedStyle(el), txt = (el.selectedOptions[0].textContent || '').trim();
+    if (!txt) continue;
+    const cv = document.createElement('canvas').getContext('2d');
+    cv.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    const need = cv.measureText(txt).width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + 20;
+    if (need > r.width + 1) add('select_clipped', el, 'chosen option "' + txt.slice(0, 40) + '" needs about ' + rd(need) + ' px, the box is ' + rd(r.width) + ' px');
   }
 
   // ---- 4. page overflow, elements outside the screen

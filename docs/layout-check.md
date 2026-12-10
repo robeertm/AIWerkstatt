@@ -21,6 +21,7 @@ Options: `--click SELECTOR` (open a view before measuring), `--wait`, `--tap-min
 | `hole_in_grid` | a gap wider than two grid gaps between neighbours |
 | `duplicate` | two siblings with the same text |
 | `clipped`, `clipped_ellipsis` | text cut off, or `...` although there is room |
+| `select_clipped` | a drop-down shows its chosen option cut off |
 | `sticks_out_of_card` | text runs past its card |
 | `horizontal_overflow`, `outside_viewport` | page or element wider than the screen |
 | `tap_target_small` | below the minimum, phone widths only |
