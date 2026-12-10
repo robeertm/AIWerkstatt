@@ -6,7 +6,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- The Windows gate (`gate.ps1`) is now tested for real: the git-checking part runs in a throwaway PowerShell container (no network, no PowerShell on the host) against the same attack cases as the shell gate (abbreviated long options, hidden aliases and unknown subcommands, words that leave the folder, quoting tricks). The tests skip with a stated reason when neither `pwsh` nor a suitable container image is available.
+
 ### Fixed
+- The demo world finds the repository root instead of assuming one folder above the script, so the walk-throughs also run from a flat supplement on the review runner (`AIW_REPO_ROOT` or `pyproject.toml` next to the script).
 - The app now starts without a Docker socket: the orchestrator creates its Docker client lazily (on first use, retried every
   30 seconds) instead of failing at start-up. Docker features stay off and `/api/health` reports `docker.available: false`
   with a short reason. This also lets the app-level tests run in containers without a socket.
