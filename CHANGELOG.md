@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- Parity check against the private side's latest changes recorded in `docs/parity-inventory.md` (the release train already refuses idle releases; the rest has no public counterpart).
+
 ### Fixed
 - The app now starts without a Docker socket: the orchestrator creates its Docker client lazily (on first use, retried every
   30 seconds) instead of failing at start-up. Docker features stay off and `/api/health` reports `docker.available: false`
