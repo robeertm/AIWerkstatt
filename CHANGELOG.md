@@ -12,6 +12,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Parity check against the private side's latest changes recorded in `docs/parity-inventory.md` (the release train already refuses idle releases; the rest has no public counterpart).
 
 ### Fixed
+- **The Chief no longer hangs on a provider nobody connected.** On a fresh install with only the demo provider and no project yet, the Chief ran on `claude`, answered "Not logged in" to itself and the chat showed "Thinking…" for ever. The Chief now takes a connected provider (a connected real one, else the demo), moves from an unconnected one on its next wake, and waits instead of looping when none is connected. The chat then shows a clear notice with a **Connect a provider** button (admins) or a hint to ask an admin. `docs/chief-runtime.md` is updated.
+- **A wrong PIN in "Confirm it's you" says so.** It used to report "You don't have permission for this"; it now says the PIN, password or code is not right, with the hint that before the first change the PIN you signed in with so far is still the one. An expired confirmation says that, too.
+- **The confirmation dialog names the right reason.** Adding a machine and creating a new pairing link each ask with their own sentence (new purposes `machine.add` and `machine.pair`) instead of the one about the code hosting account; the generic sentence for stored credentials no longer names the code hosting account either.
+- **Audit table on a phone** (Machines): the result tag keeps its normal size (it was stretched to a tall pill) and a label such as "Path or command" no longer breaks in the middle of a word.
+- **Long task titles are cut at a word end with "…"**, never in the middle of a word (chat, side cards, company view, flow); the full title is the tooltip. The demo Chief cuts its own task titles the same way.
+- **Importing a repository that is already a project** now says so and offers **Open it** with the project, instead of "Fix that first, then try again".
+- **Run tokens end with the run, on the server.** The machine run token of a task is deleted when the run ends, also when the pool had already forgotten the run (the container exited before the monitor woke up), and a copy taken during the run then answers `401`. A run that started after the one that ended keeps its own token; a Chief run's token is deleted with the run as well.
 - The app now starts without a Docker socket: the orchestrator creates its Docker client lazily (on first use, retried every
   30 seconds) instead of failing at start-up. Docker features stay off and `/api/health` reports `docker.available: false`
   with a short reason. This also lets the app-level tests run in containers without a socket.

@@ -18,7 +18,7 @@ export type ChiefModel = { id: string; label: string; context_window?: number }
 export type ChatView = {
   messages: ChatMessage[]; unread: number; open: number; can_write: boolean; is_admin: boolean; member_write: boolean
   state: ChatState; mode: 'off' | 'observer' | 'leading'; modes: string[]; killed: boolean
-  chief: { set_up: boolean; provider: string; model: string; effort: string; models: ChiefModel[]; efforts: string[] }
+  chief: { set_up: boolean; provider: string; connected?: boolean; model: string; effort: string; models: ChiefModel[]; efforts: string[] }
   limits: { text: number; attachments: number; bytes: number; types: string[] }
   setup?: import('./chiefWork').ChiefSetup | null; budget?: { daily: number; left: number }
 }

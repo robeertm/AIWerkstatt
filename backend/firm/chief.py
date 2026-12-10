@@ -38,6 +38,7 @@ import secrets
 import time
 
 from . import audit, chief_events, chief_work, events, register, store, switches
+from .titles import short_title
 
 AREA = "chief"
 PROJECT = "_chief"                   # the system project (hidden in the gallery; a user slug never starts with "_")
@@ -397,6 +398,31 @@ def batch_text(wid, rows, now=None, mode_=None):
 
 # ------------------------------------------------------------------ the Chief thread (engine access, lazy)
 
+def provider_connected(provider_id):
+    """True when a run on this provider can sign in: a key or sign-in token is stored, or it needs none (demo)."""
+    import providers as _providers    # noqa: PLC0415
+    import store as _backend_store    # noqa: PLC0415
+    spec = _providers.get_spec(provider_id)
+    if not spec:
+        return False
+    if not spec.auth_modes:
+        return True
+    return bool(_backend_store.provider_connected(provider_id))
+
+
+def usable_provider(preferred):
+    """The provider the Chief runs on: ``preferred`` when it is connected, else the first connected one (real
+    providers before the demo), else ``preferred`` again (the chat then says how to connect one)."""
+    import providers as _providers    # noqa: PLC0415
+    if preferred and provider_connected(preferred):
+        return preferred
+    specs = list(_providers.all_specs())
+    for spec in [s for s in specs if s.auth_modes] + [s for s in specs if not s.auth_modes]:
+        if provider_connected(spec.id):
+            return spec.id
+    return preferred or "claude"
+
+
 class Engine:
     """What the Chief needs from the task system. Lazy imports: only the worker round that files a wake loads them."""
 
@@ -425,12 +451,16 @@ class Engine:
         if p:
             return p
         import providers as _providers    # noqa: PLC0415
-        if not provider and not os.environ.get("AIWERKSTATT_CHIEF_PROVIDER", "").strip():
+        pinned = (provider or os.environ.get("AIWERKSTATT_CHIEF_PROVIDER", "").strip() or "")
+        if not pinned:
             # what the user really uses: the provider of the newest own project (else claude)
             r = self.db.query_one("SELECT provider FROM projects WHERE id NOT LIKE '\\_%' ESCAPE '\\' "
                                   "ORDER BY created_at DESC LIMIT 1")
             provider = (r["provider"] if r else "") or "claude"
-        provider = provider or os.environ.get("AIWERKSTATT_CHIEF_PROVIDER", "").strip() or "claude"
+            # ... but only one that is connected: a fresh install with just the demo must not start on claude
+            provider = usable_provider(provider)
+        else:
+            provider = pinned
         spec = _providers.get_spec(provider)
         if not spec:
             raise Conflict("unknown provider for the Chief: %s" % _clean(provider, 40))
@@ -441,6 +471,23 @@ class Engine:
             (PROJECT, THREAD_TITLE, "🧑‍✈️", "System project of the Chief agent (hidden in the gallery).",
              "#a78bfa", provider, os.environ.get("AIWERKSTATT_CHIEF_MODEL", "").strip() or spec.default_model,
              os.environ.get("AIWERKSTATT_CHIEF_EFFORT", "").strip(), port, self.e.store.now(), "system"))
+        return self.project()
+
+    def realign(self, p):
+        """A Chief that sits on a provider nobody connected would wait for ever ("Not logged in"). When the provider
+        is not pinned by ``AIWERKSTATT_CHIEF_PROVIDER`` and another one is connected, move the Chief there."""
+        if not p or os.environ.get("AIWERKSTATT_CHIEF_PROVIDER", "").strip():
+            return p
+        if provider_connected(p["provider"]):
+            return p
+        alt = usable_provider(p["provider"])
+        if alt == p["provider"] or not provider_connected(alt):
+            return p
+        import providers as _providers    # noqa: PLC0415
+        spec = _providers.get_spec(alt)
+        self.db.execute("UPDATE projects SET provider=?, model=?, effort='' WHERE id=?",
+                        (alt, os.environ.get("AIWERKSTATT_CHIEF_MODEL", "").strip() or spec.default_model, PROJECT))
+        audit.append("chief", "chief.provider_moved", PROJECT, {"from": p["provider"], "to": alt})
         return self.project()
 
     def thread(self):
@@ -467,7 +514,7 @@ class Engine:
         return r["task_id"] if r else None
 
     def start(self, text):
-        p = self.ensure_project()
+        p = self.realign(self.ensure_project())
         res = self.e.create_thread(p, THREAD_TITLE, text, AUTHOR, origin=ORIGIN, profile=self.e.COORDINATOR)
         tid = int(res["thread_id"])
         with store.tx() as c:
@@ -475,7 +522,7 @@ class Engine:
         return tid
 
     def follow(self, tid, text, urgent=False):
-        p = self.ensure_project()
+        p = self.realign(self.ensure_project())
         return self.e.create_comment(p, tid, text, AUTHOR, origin=ORIGIN, urgent=urgent)
 
     def clear_session(self, tid):
@@ -486,12 +533,17 @@ class Engine:
         return (r["session_id"] if r else "") or ""
 
     def braked(self):
-        """True while the quota controller allows no run on the Chief's provider account (budget spent, brake)."""
+        """True while the Chief cannot run: its provider is not connected, or the quota controller allows no run on its
+        provider account (budget spent, brake)."""
         try:
             from . import accounts      # noqa: PLC0415
             import quota_accounts       # noqa: PLC0415
-            p = self.project()
-            if not p or not switches.enabled("accounts"):
+            p = self.realign(self.project())
+            if not p:
+                return False
+            if not provider_connected(p["provider"]):
+                return True     # nobody signed the Chief's provider in: wait (the chat says how) instead of "Not logged in" loops
+            if not switches.enabled("accounts"):
                 return False
             acct = accounts.account_for(PROJECT, p["provider"])
             return quota_accounts.limit_for(acct) == 0 if acct else False
@@ -785,7 +837,7 @@ def validate_action(action, payload, proposal=False):
 def _validate_core(action, payload):
     if action == "task":
         project = _clean(payload.get("project"), 64)
-        title, text = _clean(payload.get("title"), TITLE_MAX), str(payload.get("text") or "").strip()[:TEXT_MAX]
+        title, text = short_title(_clean(payload.get("title"), 4000), TITLE_MAX), str(payload.get("text") or "").strip()[:TEXT_MAX]
         if not project or not title or not text:
             raise Invalid("a task needs project, title and text")
         if project == PROJECT:

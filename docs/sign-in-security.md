@@ -72,7 +72,9 @@ These routes need a confirmation made in the last 120 seconds, for exactly this 
 | `settings` | worker slots, quota controller, review runner mode, security settings |
 | `users` | add, remove, change role, reset second factor |
 | `providers` | connect or disconnect a provider |
-| `secrets` | connect or disconnect the forge token |
+| `secrets` | connect or disconnect the forge token, save or remove a stored credential |
+| `machine.add` | add a machine of your own (docs/remote-machines.md) |
+| `machine.pair` | a new pairing link for a machine |
 | `update` | install an update |
 | `project.delete` | delete a project |
 | `account` | set or remove the own password, change the own PIN |

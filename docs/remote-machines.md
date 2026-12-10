@@ -112,7 +112,8 @@ A task can name a machine and a folder (task form: **Machine**; API: `"machine":
 `POST /api/projects/<id>/threads`). Only machines the project has a grant for are offered and accepted. The run then:
 
 * gets a short-lived **run token** (written as a 0600 file into the run container before it starts, never in argv,
-  the environment or a shared volume; deleted when the run ends, at most 24 h valid) that allows exactly that machine
+  the environment or a shared volume; made invalid **on the server** when the run ends, so a copy of it answers `401`
+  afterwards, also when the run ended before the pool noticed; at most 24 h valid in any case) that allows exactly that machine
   with that project's grant;
 * joins the network that reaches the web app (never the Docker proxy);
 * is told in its first message which machine, level and folder it has, and how to use `aiw-machine`:

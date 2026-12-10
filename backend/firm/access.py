@@ -22,7 +22,8 @@ Rule.__new__.__defaults__ = (None, None)
 
 # purposes of the fresh confirmation
 PURPOSES = ("release", "settings", "users", "providers", "secrets", "update", "project.delete", "account",
-            "factors", "plan.approve", "chief.mode", "chief.proposal", "issue.post", "knowledge.restore")
+            "factors", "plan.approve", "chief.mode", "chief.proposal", "issue.post", "machine.add",
+            "machine.pair", "knowledge.restore")
 
 
 def _r(role, kind, confirm=None, area=None):
@@ -134,8 +135,8 @@ RULES = {
     # needs no confirmation (it never adds power); adding a machine, a new pairing code and grants do.
     "machines_list": ADMIN_READ, "machine_get": ADMIN_READ, "machine_audit_get": ADMIN_READ,
     "machine_removal": ADMIN_READ,
-    "machines_create": _r("admin", "write", "secrets"),
-    "machine_pairing": _r("admin", "write", "secrets"),
+    "machines_create": _r("admin", "write", "machine.add"),
+    "machine_pairing": _r("admin", "write", "machine.pair"),
     "machine_update": _r("admin", "write", "settings"),
     "machine_grants_set": _r("admin", "write", "settings"),
     "machine_revoke": ADMIN_WRITE, "machine_reply": ADMIN_WRITE, "machine_check": ADMIN_WRITE,

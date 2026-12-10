@@ -325,6 +325,13 @@ export function Chat({ me, isAdmin, onOpenMask }: { me: string; isAdmin: boolean
           )}
         </div>
         {msgs.length === 0 && <p className="muted chathint">{t('chief.home.lead')}</p>}
+        {view.chief.connected === false && view.mode !== 'off' && (
+          <div className="banner warn chatnoprov" role="status" data-notice="no-provider">
+            <span aria-hidden>⚠️</span>
+            <span style={{ flex: '1 1 14rem', minWidth: 0 }}><b>{t('chat.noProvider.title')}</b><br />{isAdmin ? t('chat.noProvider.admin') : t('chat.noProvider.member')}</span>
+            {isAdmin && <button type="button" className="btn primary" onClick={onOpenMask}>{t('chat.noProvider.connect')}</button>}
+          </div>
+        )}
         {isAdmin && view.setup?.needed && !setupLater && <SetupCard setup={view.setup} onDone={load} onLater={() => { hideSetup(Date.now()); setSetupLater(true) }} />}
       </header>
       {settings && isAdmin && (

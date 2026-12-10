@@ -172,6 +172,7 @@ label.lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
   font-family: ui-monospace, monospace; font-size: .8rem; }
 .banner a { text-decoration: underline; }
 .banner.warn { background: #fbbf2420; color: var(--ink-warn); }
+.chatnoprov { border: 1px solid var(--border); border-radius: 12px; margin: .5rem 0; }
 .banner.offline { background: #fb71831f; color: var(--ink-bad); }
 .errmsg { display: block; overflow-wrap: anywhere; }
 .errnow { display: block; font-weight: 400; margin-top: .15rem; }
@@ -1314,13 +1315,15 @@ span.chatmode { cursor: default; }
 .mach-tbl th { text-align: left; color: var(--muted); font-weight: 600; padding: .3rem .5rem; border-bottom: 1px solid var(--border); }
 .mach-tbl td { padding: .4rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .mach-tbl .num { text-align: right; white-space: nowrap; }
+.mach-tbl .chip { min-height: 0; padding: .12rem .6rem; }   /* the result tag is a label here, not a tap target */
 .mach-tbl .mach-target { font-family: ui-monospace, monospace; word-break: break-all; }
 @media (max-width: 640px) {
   .mach-tbl, .mach-tbl tbody, .mach-tbl tr, .mach-tbl td { display: block; }
   .mach-tbl thead { display: none; }
   .mach-tbl tr { padding: .5rem 0; border-bottom: 1px solid var(--border); }
-  .mach-tbl td { border: 0; padding: .15rem 0; display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; }
-  .mach-tbl td::before { content: attr(data-label); color: var(--muted); font-weight: 600; }
+  .mach-tbl td { border: 0; padding: .15rem 0; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .6rem; align-items: start; }
+  .mach-tbl td::before { content: attr(data-label); color: var(--muted); font-weight: 600; overflow-wrap: normal; word-break: normal; }
+  .mach-tbl td .chip { justify-self: start; align-self: start; }
   .mach-tbl .num { text-align: left; }
 }
 
@@ -1349,6 +1352,7 @@ span.chatmode { cursor: default; }
 .imp-note.bad { color: var(--ink-bad); }
 .imp-group { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: none; }
 .imp-hint { font-size: .8rem; line-height: 1.35; }
+.imp-dup { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: center; font-size: .9rem; }
 .imp-actions { display: flex; gap: .6rem; align-items: stretch; }
 .imp-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; }
 /* Updater settings (Updates view, admin): automatic night update, hold, back to the previous version. */

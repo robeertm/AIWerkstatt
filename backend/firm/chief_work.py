@@ -23,6 +23,7 @@ import json
 import time
 
 from . import store
+from .titles import short_title
 
 LINK_ACTIONS = ("task", "followup", "priority", "stop")
 FOR_MAX = 10                       # message numbers one action may name
@@ -226,7 +227,9 @@ def work_rows(rows, info):
     for t in order:
         e = by_thread[t]
         live = info(t) or {}
-        e.update({"status": live.get("status") or "unknown", "title": live.get("title") or "",
+        full = " ".join(str(live.get("title") or "").split())
+        e.update({"status": live.get("status") or "unknown", "title": short_title(full, 80),
+                  "title_full": full if full != short_title(full, 80) else "",
                   "project": live.get("project") or "", "project_name": live.get("project_name") or "",
                   "slot": live.get("slot"), "accepted": acc.get(t)})
         out.append(e)
@@ -242,7 +245,7 @@ def slots(snapshot, project_name, chief_project):
     for i, r in enumerate(runs, 1):
         out.append({"slot": i, "thread": r.get("thread_id"), "project": r.get("project") or "",
                     "project_name": project_name(r.get("project")) or r.get("project") or "",
-                    "title": _clean(r.get("title"), 80), "model": _clean(r.get("model"), 80),
+                    "title": short_title(r.get("title"), 80), "title_full": _clean(r.get("title"), 200), "model": _clean(r.get("model"), 80),
                     "role": "review" if r.get("role") == "review" else "build", "started_at": r.get("started_at")})
     mx = snap.get("max")
     return {"max": mx if isinstance(mx, int) and not isinstance(mx, bool) else 0, "busy": len(out),

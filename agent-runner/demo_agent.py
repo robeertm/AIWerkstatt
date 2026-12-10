@@ -51,6 +51,17 @@ background:#6e56cf;color:#fff}}
 QUESTION_MARK = "QUESTION TO THE CHIEF:"   # same marker as backend/firm/chief.py (a test compares)
 
 
+def _short(text, n):
+    """A title of at most n characters, cut at a word end with an ellipsis (same rule as backend/firm/titles.py)."""
+    s = " ".join(str(text or "").split())
+    if len(s) <= n:
+        return s
+    cut = s[:n - 1]
+    if s[len(cut)] != " " and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:.-\u2013\u2014") + "\u2026"
+
+
 def _aiw_argv():
     aiw = os.environ.get("AIW_CLI") or "aiw"
     return [aiw] if os.path.sep not in aiw else [sys.executable, aiw]
@@ -116,7 +127,7 @@ def chief_turn(content):
                                "I will file the work there.")
             done.append("message #%s: no project" % num)
             continue
-        title = (text.splitlines()[0] if text else "Demo task")[:80]
+        title = _short((text.splitlines()[0] if text else "Demo task"), 100)
         code, res, err = _aiw("task", proj["id"], title, text or title, "--class", "light", "--reason",
                               "demo Chief: one small task per message", "--for", num)
         name = proj.get("name") or proj["id"]

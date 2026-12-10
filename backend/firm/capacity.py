@@ -23,6 +23,7 @@ import json
 import os
 
 from . import store, view
+from .titles import short_title
 
 FORMAT = "firm-capacity/1"
 CONTENT_ROLES = ("admin", "member")
@@ -37,7 +38,9 @@ def _int(v, default=0):
 
 
 def _run(r, project_name):
-    return {"thread_id": r.get("thread_id"), "title": str(r.get("title") or "").strip()[:view.TITLE_MAX] or None,
+    full = " ".join(str(r.get("title") or "").split())
+    title = short_title(full, view.TITLE_MAX) or None
+    return {"thread_id": r.get("thread_id"), "title": title, "title_full": full if full and full != title else None,
             "project": project_name(r.get("project")) or None, "model": r.get("model") or None,
             "started_at": r.get("started_at") or None, "eta_text": r.get("eta_text") or None}
 

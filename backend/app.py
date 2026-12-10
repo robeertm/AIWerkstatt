@@ -63,6 +63,7 @@ import security_api
 from firm import auth as firm_auth
 from firm import chief as firm_chief
 from firm import chief_work as firm_chief_work
+from firm import titles as firm_titles
 
 DIST = os.environ.get("AIWERKSTATT_DIST",
                       os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
@@ -875,6 +876,9 @@ def _import_provider(d):
 
 
 def _import_failed(e):
+    dup = getattr(e, "duplicate", None)
+    if dup:    # the page offers "Open it" with a link to the project that already holds this
+        return jsonify(error=str(e), duplicate=dup), getattr(e, "status", 400)
     return jsonify(error=str(e)), getattr(e, "status", 400)
 
 
@@ -947,6 +951,8 @@ def import_folders():
             row.update(ok=True, **res)
         except project_import.ImportRefused as e:
             row.update(ok=False, error=str(e), status=getattr(e, "status", 400))
+            if getattr(e, "duplicate", None):
+                row["duplicate"] = e.duplicate
         except OSError as e:
             row.update(ok=False, error="The copy failed: %s" % str(e)[:200], status=500)
         out.append(row)
@@ -2727,7 +2733,7 @@ def _chief_task_info(snapshot=None):
         th = db.query_one("SELECT title, project_id FROM threads WHERE id=?", (tid,))
         if not th or str(th["project_id"]).startswith("_"):
             return None
-        return {"status": _chief_thread_status(tid), "title": (th["title"] or "")[:120], "project": th["project_id"],
+        return {"status": _chief_thread_status(tid), "title": firm_titles.short_title(th["title"], 120), "project": th["project_id"],
                 "project_name": _firm_project_name(th["project_id"]), "slot": slot.get(tid)}
     return info
 
@@ -3527,7 +3533,7 @@ def _flow_snapshot():
             return None
         row = db.query_one("SELECT MIN(COALESCE(first_started_at, started_at)) AS s FROM tasks WHERE thread_id=?",
                            (tid,))
-        return {"title": (th["title"] or "").strip()[:120], "project": th["project_id"],
+        return {"title": firm_titles.short_title(th["title"], 120), "project": th["project_id"],
                 "started": _epoch(row["s"]) if row else None}
     cap = snap.get("active") if snap.get("active") is not None else (snap.get("max") or None)
     slots = {"max": snap.get("max"), "active": snap.get("active"), "review_slots": snap.get("review_slots", 0),

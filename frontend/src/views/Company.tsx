@@ -35,7 +35,7 @@ function Tile({ tile, onOpen }: { tile: FirmTile; onOpen: (b: BusyTile) => void 
   return (
     <button type="button" className="orgtile busy" data-tile="busy" onClick={() => onOpen(tile)}
             aria-label={t('company.tile.open', { title: tile.title || t('company.tile.untitled') })}>
-      <span className="orgtile-title">{tile.title || t('company.tile.untitled')}</span>
+      <span className="orgtile-title" title={tile.title_full || undefined}>{tile.title || t('company.tile.untitled')}</span>
       {meta && <span className="orgtile-meta muted">{meta}</span>}
     </button>
   )

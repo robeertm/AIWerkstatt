@@ -732,9 +732,15 @@ def run_token_lookup(token):
     return dict(r)
 
 
-def run_tokens_drop(thread_id):
+def run_tokens_drop(thread_id, started_by=None):
+    """Delete the run tokens of a task. With ``started_by`` (a time stamp) only tokens made up to then: a run that
+    started after the one which just ended keeps its own token."""
     ensure_schema()
-    db.execute("DELETE FROM machine_run_tokens WHERE thread_id=?", (int(thread_id),))
+    if started_by is None:
+        db.execute("DELETE FROM machine_run_tokens WHERE thread_id=?", (int(thread_id),))
+    else:
+        db.execute("DELETE FROM machine_run_tokens WHERE thread_id=? AND expires <= ?",
+                   (int(thread_id), float(started_by) + RUN_TOKEN_TTL))
 
 
 # ---------------------------------------------------------------- revocation

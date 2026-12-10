@@ -7,7 +7,7 @@ export type FirmState = { on: boolean; env: string; features: FirmFeature[] }
 // Company view (GET /api/firm, docs/firm-view.md)
 export type FirmTile =
   | { state: 'idle' }
-  | { state: 'busy'; thread_id: number; title: string | null; project: string | null; model: string | null; started_at: string | null }
+  | { state: 'busy'; thread_id: number; title: string | null; title_full?: string | null; project: string | null; model: string | null; started_at: string | null }
 export type FirmDepartment = { id: 'build' | 'review'; reports_to: string; total: number | null; busy: number; idle: number | null; tiles: FirmTile[]; more: number }
 export type FirmService = {
   name: string; title: string; purpose: string; state: string; last_run: string | null; next_run: string | null
@@ -32,7 +32,7 @@ export type FirmFlow = {
   format: string; content: boolean; book: boolean; stations: FlowStationId[]; items: FirmFlowItem[]
   counts: { total: number; blocked: number; human: number; chief: number; slot: number; watch: number }
 }
-export type CapacityRun = { thread_id: number | null; title: string | null; project: string | null; model: string | null; started_at: string | null; eta_text: string | null }
+export type CapacityRun = { thread_id: number | null; title: string | null; title_full?: string | null; project: string | null; model: string | null; started_at: string | null; eta_text: string | null }
 export type CapacityDept = {
   id: 'build' | 'review'; total: number | null; busy: number; idle: number | null; on: boolean; switchable: boolean
   reason: string | null; runs: CapacityRun[]; more: number

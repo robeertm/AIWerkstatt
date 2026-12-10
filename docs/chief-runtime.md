@@ -12,7 +12,13 @@ Chief thread. The orchestrator then starts a normal agent run, which resumes the
 batch and ends on its own idle timeout. The project is hidden in the gallery (an id starting with `_` never appears in the
 project list; a user slug cannot start with `_`), is created on the first wake, and uses the provider, model and effort
 from `AIWERKSTATT_CHIEF_PROVIDER` / `_MODEL` / `_EFFORT` (default: the provider of the newest own project, else
-`claude`, with its default model). Later changes go through the normal project settings route
+`claude`, with its default model). Without the setting the Chief only ever takes a provider that is **connected**: when
+the preferred one is not, it takes the first connected real provider, and the demo provider when that is all there is
+(a fresh install with only the demo, no project yet, runs the Chief on the demo). A Chief that already exists on a provider
+nobody connected is moved to a connected one on its next wake (one audit line `chief.provider_moved`). If no connected
+provider is left (the provider was pinned by the setting, or chosen in the project settings), the wake waits instead of
+looping on "Not logged in", and the chat shows a notice with a **Connect a provider** button (admins) or a hint to ask an
+admin (members) instead of "Thinking…" for ever. Later changes go through the normal project settings route
 (`POST /api/projects/_chief/settings`, admins); the chat has a model chip for admins ([chief-chat.md](chief-chat.md)). Its first message is complete: no web-app preamble, build block, vault or context pack is added.
 
 The Chief has no tool that changes the company except the `aiw` command (below), and `aiw` only reaches the routes of the

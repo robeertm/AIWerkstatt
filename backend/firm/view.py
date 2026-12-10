@@ -17,6 +17,8 @@ A tile is one worker slot: ``{state: "busy", thread_id, title, project, model, s
 Display names come out as plain text: a service without a title is named after its slug, a task without a title
 is "Untitled task"; raw identifiers stay in ``name`` / ``thread_id`` for the links and the kill switch only.
 """
+from .titles import short_title
+
 FORMAT = "firm-view/1"
 CONTENT_ROLES = ("admin", "member")
 DEPARTMENTS = ("build", "review")
@@ -45,8 +47,10 @@ def chief_card(state=None):
 
 
 def _tile(run, project_name):
-    title = str(run.get("title") or "").strip()[:TITLE_MAX] or None
+    full = " ".join(str(run.get("title") or "").split())
+    title = short_title(full, TITLE_MAX) or None
     return {"state": "busy", "thread_id": run.get("thread_id"), "title": title,
+            "title_full": full if full and full != title else None,
             "project": project_name(run.get("project")) or None, "model": run.get("model") or None,
             "started_at": run.get("started_at") or None}
 

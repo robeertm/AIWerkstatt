@@ -2,11 +2,11 @@
 
 Admins (signed in, never a service token):
   GET    /api/machines                      all machines with their grants
-  POST   /api/machines                      add one (fresh confirmation ``secrets``): pairing code + setup links once
+  POST   /api/machines                      add one (fresh confirmation ``machine.add``): pairing code + setup links once
   GET    /api/machines/<id>                 one machine, grants, the newest audit lines
   PATCH  /api/machines/<id>                 name, address, SSH port (``settings``)
   DELETE /api/machines/<id>                 remove access, one click (no further question: removing never adds power)
-  POST   /api/machines/<id>/pairing         a fresh pairing code, optionally a new level and folders (``secrets``)
+  POST   /api/machines/<id>/pairing         a fresh pairing code, optionally a new level and folders (``machine.pair``)
   POST   /api/machines/<id>/reply           the reply block a setup file printed when it could not reach this app
   POST   /api/machines/<id>/check           is it reachable now?
   PUT    /api/machines/<id>/grants          which project may do what (``settings``)
