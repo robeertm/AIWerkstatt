@@ -78,6 +78,26 @@ MAX_WARN_TEXT = ("Heads-up from the workshop: this session reaches its maximum d
 # (the idle timeout only fires when nothing is pending) and block the project's slot.
 STALL_TIMEOUT = int(os.environ.get("WK_STALL_TIMEOUT", "600"))
 AUTO_PCT     = int(os.environ.get("WK_AUTO_COMPACT_PCT", "80"))
+# Compact at natural pauses: measured on a real fleet (7 days), Claude Code only compacts itself at ~366k tokens, far
+# above what a turn needs, and a turn at 300k context re-reads ~4.5x as many cached tokens as one under 100k. So when a
+# follow-up arrives while the agent is idle and the context is at least COMPACT_PAUSE_PCT % of an EFFECTIVE window
+# (COMPACT_EFFECTIVE tokens, capped by the real window), the session compacts first and feeds the follow-up afterwards.
+# 0 switches it off. Never in the middle of a turn.
+COMPACT_PAUSE_PCT = int(os.environ.get("WK_COMPACT_PAUSE_PCT", "60"))
+COMPACT_EFFECTIVE = int(os.environ.get("WK_COMPACT_EFFECTIVE", "300000"))
+COMPACT_HOLD_S    = int(os.environ.get("WK_COMPACT_HOLD_S", "600"))
+COMPACT_INSTRUCTION = ("Keep verbatim: the task text and every follow-up; the branch and commits of this task; what is done, "
+                       "what is open and the next step; known pitfalls and decisions with their reason; the required result "
+                       "lines and the files being worked on. Read file contents, long tool output and intermediate "
+                       "reasoning may be shortened.")
+
+
+def compact_pause_needed(tokens, window, fresh=True):
+    """One rule: is a compaction due at this pause? `fresh` = the size comes from an answer AFTER the last compaction."""
+    if COMPACT_PAUSE_PCT <= 0 or not fresh or not tokens:
+        return False
+    effective = min(int(window or COMPACT_EFFECTIVE), COMPACT_EFFECTIVE)
+    return int(tokens) >= effective * COMPACT_PAUSE_PCT // 100
 LIMIT_WAIT   = int(os.environ.get("WK_LIMIT_WAIT", "1800"))
 
 # 🔁 API-error retry (0.17.0): a run that ends on an API/edge error (not a real usage limit) keeps its task
@@ -339,6 +359,7 @@ def write_status(ctx_pct, alive, pending, compacting=False):
          "model": MODEL, "effort": EFFORT, "updated": int(time.time()), "run_started": RUN_STARTED,
          "last_output": int(_last_output[0]), "api_error": LIVE["api_error"],
          "evidence": EVIDENCE.as_dict(), **_background_fields(),
+         **({"compacted": LIVE["compacted"]} if LIVE.get("compacted") else {}),
          **({"todo": LIVE["todo"]} if LIVE.get("todo") else {}),
          **({"stall_guard": LIVE["stall_guard"]} if LIVE.get("stall_guard") else {})}, ensure_ascii=False))
 
@@ -494,6 +515,11 @@ def main():
     limited_close = None   # (task_id, reset)
     processed_inbox = set()
     can_compact = adapter.compact_message() is not None
+    # an adapter whose compaction is the plain "/compact" line understands "/compact <instruction>" too
+    compact_with_text = can_compact and adapter.compact_message() == adapter.encode_user_message("/compact")
+    held = []                 # (text, task id): waits until the compaction before the follow-up is done
+    ck = {"fresh": True, "done": False, "since": 0.0, "before": 0}
+    ctx_tokens = 0
 
     def handle_result(ev):
         nonlocal ctx_pct, last_activity, should_close, limited_close, controls_since_compact
@@ -553,6 +579,8 @@ def main():
         if head[0] == "control":
             log("compact done (ctx now %d%%)" % ctx_pct)
             last_activity = time.time()
+            ck["done"] = True
+            release_held("compact done")
             return
         tid = head[1]
         text = ev.get("text") or ""
@@ -632,6 +660,15 @@ def main():
         controls_since_compact = 0
         last_activity = time.time()
 
+    def release_held(why):
+        nonlocal last_activity
+        for txt_h, tid_h in held:
+            feed(txt_h)
+            log("task %s fed after the compaction (%s)" % (tid_h, why))
+        held.clear()
+        ck["since"] = 0.0
+        last_activity = time.time()
+
     while True:
         # 0) runlog truncated (a restart truncates the file)? Read from the start, otherwise the offset would
         # sit behind the new end of file and new lines would stay invisible.
@@ -659,6 +696,13 @@ def main():
                     c = int(ev.get("tokens", 0) or 0)
                     if c:
                         ctx_pct = min(100, round(100 * c / ctx_window)) if ctx_window else 0
+                        ctx_tokens = c
+                        if ck["done"]:                      # first answer after a compaction = the new size
+                            ck["done"] = False
+                            ck["fresh"] = True
+                            LIVE["compacted"] = {"ts": int(time.time()), "from_tokens": ck["before"], "to_tokens": c}
+                        elif not ck["since"]:
+                            ck["fresh"] = True
                 elif kind == "plan":
                     write_plan(ev)
                 elif kind == "limit":
@@ -731,6 +775,19 @@ def main():
                 tid = int(d.get("id"))
                 txt = d.get("text") or ""
                 emit(tid, "ack", "Follow-up received — the agent folds it into the running task.")
+                if can_compact and (held or (not expected and compact_pause_needed(ctx_tokens, ctx_window, ck["fresh"]))):
+                    if not held:
+                        emit(tid, "progress", "Context is large (%dk tokens) - the agent compacts it briefly before it "
+                             "handles the follow-up." % round(ctx_tokens / 1000))
+                        feed("/compact " + COMPACT_INSTRUCTION if compact_with_text else "/compact")
+                        expected.append(("control",))
+                        ck.update(fresh=False, done=False, since=time.time(), before=ctx_tokens)
+                        write_status(ctx_pct, 1, len(expected), compacting=True)
+                    held.append((txt, tid))
+                    expected.append(("task", tid))
+                    last_activity = time.time()
+                    log("follow-up task %d waits for the compaction (%d tokens)" % (tid, ctx_tokens))
+                    continue
                 feed(txt)
                 expected.append(("task", tid))
                 last_activity = time.time()
@@ -743,6 +800,15 @@ def main():
             controls_since_compact = 1
             write_status(ctx_pct, 1, len(expected), compacting=True)
             log("AUTO-COMPACT at %d%%" % ctx_pct)
+
+        # 3x) the compaction takes unusually long: do not hold follow-ups forever
+        if held and ck["since"] and time.time() - ck["since"] > COMPACT_HOLD_S:
+            try:
+                expected.remove(("control",))
+            except ValueError:
+                pass
+            ck.update(fresh=True, since=0.0)
+            release_held("wait expired")
 
         write_status(ctx_pct, 1, len(expected))
 

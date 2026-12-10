@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Context compaction at natural pauses. A real fleet measurement showed the CLI only compacts itself at roughly 366k tokens, while a turn at 300k context re-reads about 4.5 times as many cached tokens as one under 100k. When a follow-up arrives while the agent is idle and the context has reached `WK_COMPACT_PAUSE_PCT` (60) percent of an effective window (`WK_COMPACT_EFFECTIVE`, 300k tokens, capped by the real window), the session now compacts first - with an instruction on what must survive (task text, follow-ups, branch and commits, open points, required result lines) - and feeds the follow-up afterwards (`WK_COMPACT_HOLD_S` caps the wait). Never in the middle of a turn; 0 switches it off. The status file carries `compacted` (time, tokens before and after).
 - Layout check rule `select_clipped`: a drop-down whose chosen option is wider than its box is a finding (it has no overflow style, so the old checks never saw it).
 
 ### Changed
