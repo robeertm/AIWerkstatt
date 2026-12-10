@@ -413,7 +413,7 @@ def health():
         secrets_state = {"ok": False, "reason": "secret status unavailable (%s)" % type(e).__name__}
     return jsonify(ok=True, version=config.VERSION,
                    providers=[s.id for s in providers.all_specs()],
-                   secrets=secrets_state)
+                   secrets=secrets_state, docker=ORCH.docker_status())
 
 
 @app.errorhandler(store.SecretKeyError)

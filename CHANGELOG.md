@@ -6,6 +6,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- The app now starts without a Docker socket: the orchestrator creates its Docker client lazily (on first use, retried every
+  30 seconds) instead of failing at start-up. Docker features stay off and `/api/health` reports `docker.available: false`
+  with a short reason. This also lets the app-level tests run in containers without a socket.
+
 ## 0.78.0 — 2026-12-09
 
 ### Added

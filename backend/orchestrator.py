@@ -250,10 +250,44 @@ class Orchestrator:
         # Optional: provider_env_fn(provider, account or None) -> extra non-secret environment for a run (GitHub Copilot:
         # company host, AI credit cap per run; docs/providers-copilot.md).
         self.provider_env_fn = None
-        self._client = docker.from_env() if docker else None
+        # Lazy: the Docker socket is only touched on first use. Without it the app still starts and the Docker
+        # features stay off (see docker_status); a later retry picks the socket up once it appears.
+        self._docker_client = None
+        self._docker_error = None
+        self._docker_tried = 0.0
         self._running: dict[str, dict] = {}   # slug -> {container, thread_id}
         self._lock = threading.Lock()
         os.makedirs(TASK_QUEUE, exist_ok=True)
+
+    DOCKER_RETRY_SECONDS = 30
+
+    @property
+    def _client(self):
+        """The docker client, created on first use; None while Docker is unavailable (retried every 30 s)."""
+        if self._docker_client is not None:
+            return self._docker_client
+        if time.time() - self._docker_tried < self.DOCKER_RETRY_SECONDS and self._docker_tried:
+            return None
+        self._docker_tried = time.time()
+        if docker is None:
+            self._docker_error = "Docker SDK not installed"
+            return None
+        try:
+            self._docker_client = docker.from_env()
+            self._docker_error = None
+        except Exception as e:  # noqa: BLE001 - no socket / bad DOCKER_HOST: run without Docker
+            self._docker_error = "Docker not available (%s)" % type(e).__name__
+        return self._docker_client
+
+    @_client.setter
+    def _client(self, value):
+        self._docker_client = value
+        self._docker_error = None if value is not None else self._docker_error
+
+    def docker_status(self) -> dict:
+        """{"available": bool, "reason": str|None} for the UI / health; never raises."""
+        ok = self._client is not None
+        return {"available": ok, "reason": None if ok else (self._docker_error or "Docker not available")}
 
     def running_slugs(self) -> list:
         """Slugs of the projects that have a run right now."""
@@ -1291,9 +1325,9 @@ class Orchestrator:
             pass
 
     def run_loop(self, interval=1.0):
-        if self._client is None:
-            _log("docker SDK unavailable — orchestrator idle")
-            return
+        while self._client is None:
+            _log("%s — orchestrator idle, retrying" % ((self._docker_error or "Docker not available")))
+            time.sleep(max(interval, self.DOCKER_RETRY_SECONDS))
         _log("started (image=%s, docker=%s)" % (config.AGENT_RUNNER_IMAGE, config.DOCKER_HOST))
         while True:
             try:
