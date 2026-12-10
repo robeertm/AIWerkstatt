@@ -17,6 +17,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A follow-up that reaches a run which is just closing is no longer lost: it is queued again when the run has ended and starts a resumed run (before, it stayed unread in the inbox).
 - The lazy Docker client also works for objects that skip the constructor and can be reset (`del`), which fixes the app-level tests that swap the client.
 - The Chief chain probe no longer depends on the time of day (the daily handover wake, due after 22:30, started the Chief before the other work held the slot).
+- The demo world finds the repository root instead of assuming one folder above the script, so the walk-throughs also run from a flat supplement on the review runner (`AIW_REPO_ROOT` or `pyproject.toml` next to the script).
+
+### Added
+- The Windows gate (`gate.ps1`) is now tested for real: the git-checking part runs in a throwaway PowerShell container (no network, no PowerShell on the host) against the same attack cases as the shell gate (abbreviated long options, hidden aliases and unknown subcommands, words that leave the folder, quoting tricks). The tests skip with a stated reason when neither `pwsh` nor a suitable container image is available.
 
 ## 0.78.0 — 2026-12-09
 

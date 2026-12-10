@@ -16,6 +16,8 @@ Run (after `cd frontend && npm run build`):
   python3 scripts/chief_home_rundgang.py --out OUT [--breiten 320,375,390,1512] [--farben hell,dunkel] [--engine webkit|chromium]
 On the review runner (no node, no built UI): pack the build next to the script and pass it as a supplement,
   tar -C frontend/dist -czf /tmp/dist.tgz . && nas_rundgang.py . --skript scripts/chief_home_rundgang.py --bei /tmp/dist.tgz …
+The supplement is flat: also pass chat_rundgang.py, errors_rundgang.py, layout_check.py, update_rundgang.py, demo_world.py and
+pyproject.toml with --bei (demo_world.py finds pyproject.toml next to itself, or via AIW_REPO_ROOT).
 """
 import argparse
 import json

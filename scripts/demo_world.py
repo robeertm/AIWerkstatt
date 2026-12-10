@@ -3,16 +3,44 @@
 Every picture shows the same company: the same version, the same slot count, the same running tasks and the same open
 questions. Change a number here and all scenes follow; nothing else may hard-code them (a reader compares the pictures).
 The version is read from pyproject.toml when the scene is built, never typed in.
+
+The repository root is found, not assumed: a walk-through that runs from a flat supplement (a review runner copies the
+script and its helpers next to each other, with ``pyproject.toml`` as one more file) has no parent folder to look in.
 """
 import os
 import re
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def find_root(start=None, environ=None):
+    """Folder holding pyproject.toml: AIW_REPO_ROOT, else the script folder (flat supplement), its parents, the working
+    folder and its parents. Falls back to the folder above the script when nothing is found (version then 0.0.0)."""
+    env = os.environ if environ is None else environ
+    given = env.get("AIW_REPO_ROOT")
+    if given and os.path.isfile(os.path.join(given, "pyproject.toml")):
+        return os.path.abspath(given)
+    for base in (start or _HERE, os.getcwd()):
+        cur = os.path.abspath(base)
+        while True:
+            if os.path.isfile(os.path.join(cur, "pyproject.toml")):
+                return cur
+            up = os.path.dirname(cur)
+            if up == cur:
+                break
+            cur = up
+    return os.path.dirname(_HERE)
+
+
+ROOT = find_root()
 
 
 def _version():
-    with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
-        m = re.search(r'^version\s*=\s*"([^"]+)"', f.read(), re.M)
+    try:
+        with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
+            m = re.search(r'^version\s*=\s*"([^"]+)"', f.read(), re.M)
+    except OSError:
+        return "0.0.0"
     return m.group(1) if m else "0.0.0"
 
 

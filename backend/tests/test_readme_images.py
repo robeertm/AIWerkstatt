@@ -72,5 +72,21 @@ class ReadmePictures(unittest.TestCase):
                 self.assertNotIn(lit, released, "%s types the released version %s in; use demo_world.VERSION" % (os.path.basename(path), lit))
 
 
+    def test_demo_world_finds_the_root_in_a_flat_supplement(self):
+        import importlib.util
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp(prefix="aiw-flat-")
+        self.addCleanup(shutil.rmtree, d, True)
+        shutil.copy(os.path.join(ROOT, "scripts", "demo_world.py"), d)
+        with open(os.path.join(d, "pyproject.toml"), "w") as f:
+            f.write('[project]\nversion = "9.8.7"\n')
+        spec = importlib.util.spec_from_file_location("demo_world_flat", os.path.join(d, "demo_world.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.VERSION, "9.8.7")
+        self.assertEqual(mod.find_root(environ={"AIW_REPO_ROOT": d}), d)
+
+
 if __name__ == "__main__":
     unittest.main()
