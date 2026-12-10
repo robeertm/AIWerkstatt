@@ -137,6 +137,17 @@ def _stop_cleanly():
         pass
 
 
+def _remove_home(home):
+    """Remove the throw-away home for good. The app stops the helper with SIGTERM as soon as it sees the final status,
+    which can land while this very removal runs; the SystemExit handler would then cut it off half way and leave the
+    folder (and maybe a token) behind. So SIGTERM is ignored for the removal - it is quick, and the app kills after 3 s."""
+    try:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    except ValueError:      # not the main thread (tests calling in-process)
+        pass
+    shutil.rmtree(home, ignore_errors=True)
+
+
 def run_signin(folder, cli: str, key_hex: str, timeout: float, encrypt, mask) -> int:
     _stop_cleanly()
     home = tempfile.mkdtemp(prefix="aiw-copilot-signin-")
@@ -200,7 +211,7 @@ def run_signin(folder, cli: str, key_hex: str, timeout: float, encrypt, mask) ->
     finally:
         if proc.poll() is None:
             proc.kill()
-        shutil.rmtree(home, ignore_errors=True)
+        _remove_home(home)
 
 
 def _last(text: str) -> str:
@@ -277,6 +288,6 @@ def run_probe(folder, cli: str, timeout: float) -> int:
     except OSError:
         verdict = {"result": "unknown", "detail": "cli missing"}
     finally:
-        shutil.rmtree(home, ignore_errors=True)
+        _remove_home(home)
     folder.status(state="done", **verdict)
     return 0

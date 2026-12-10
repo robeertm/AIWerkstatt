@@ -409,6 +409,25 @@ class HelperParts(unittest.TestCase):
         ok = csignin.probe_verdict("\n".join(fake_events("ok")[:-1]), "", 0)
         self.assertEqual((ok["plan"]["entitlement"], ok["models"]), (1000.0, ["gpt-test-mini"]))
 
+    def test_a_stop_signal_during_the_cleanup_cannot_leave_the_home_behind(self):
+        """The app sends SIGTERM as soon as it sees the final status; it can land while the helper removes its home."""
+        import signal
+        home = tempfile.mkdtemp(prefix="aiw-copilot-signin-")
+        with open(os.path.join(home, "a"), "w") as f:
+            f.write("x")
+        old = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, old)
+        csignin._stop_cleanly()
+        real = shutil.rmtree
+
+        def term_then_remove(path, *a, **kw):
+            os.kill(os.getpid(), signal.SIGTERM)       # lands in the middle of the removal
+            return real(path, *a, **kw)
+
+        with mock.patch.object(csignin.shutil, "rmtree", term_then_remove):
+            csignin._remove_home(home)                  # must not raise SystemExit
+        self.assertFalse(os.path.exists(home))
+
     def test_company_certificate_becomes_a_private_file(self):
         pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
         out = csignin.network_env({"WK_EXTRA_CA_PEM": pem, "HTTPS_PROXY": "http://proxy.local:3128", "FOO": "x"})
