@@ -7,7 +7,7 @@
  * Format of a message: "<what happened>\n<what now>" (ErrMsg in App.tsx renders the two lines).
  */
 
-export type ErrInfo = { status?: number; raw?: string; needLogin?: boolean; network?: boolean; cancelled?: boolean }
+export type ErrInfo = { status?: number; raw?: string; needLogin?: boolean; network?: boolean; cancelled?: boolean; confirm?: 'failed' | 'expired' }
 
 import { t } from './i18n/core.ts'
 
@@ -33,6 +33,9 @@ export function explain(info: ErrInfo): string {
   const s = info.status
   if (info.network) return msg('err.network')
   if (info.cancelled) return msg('err.cancelled')
+  // the "Confirm it's you" dialog (403 with a flag): a wrong PIN or code is not a missing permission
+  if (info.confirm === 'failed') return msg('err.confirmWrong')
+  if (info.confirm === 'expired') return msg('err.confirmExpired')
   // GitHub / publishing (the server words these itself; match on its text)
   if (/doesn.t look like a (valid key|github token)|token didn.t work|\(401\)/i.test(raw) && /github|token/i.test(raw))
     return msg('err.githubToken')

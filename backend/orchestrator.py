@@ -590,7 +590,7 @@ class Orchestrator:
             self._running[slug] = {"container": container, "thread_id": thread_id,
                                    "task_id": d.get("id"), "model": d.get("model") or "", "role": role,
                                    "account": str(acct["id"]) if acct else None}
-        threading.Thread(target=self._monitor, args=(slug, container),
+        threading.Thread(target=self._monitor, args=(slug, container, thread_id),
                          daemon=True, name="run-%s" % slug).start()
 
     def _launch_chief(self, name, env, common):
@@ -736,9 +736,24 @@ class Orchestrator:
             except Exception:   # noqa: BLE001
                 pass
 
-    def _monitor(self, slug, container):
+    def _drop_run_tokens(self, slug, thread_id, started_by=None):
+        """Make the tokens of a finished run invalid on the server: the machine run token of its task, and the token a
+        Chief run was given (a copy taken during the run answers 401 afterwards)."""
+        if thread_id is not None:
+            try:
+                machines.run_tokens_drop(thread_id, started_by)
+            except Exception:   # noqa: BLE001
+                pass
+        if slug == chief_runtime.PROJECT:
+            try:
+                store.api_token_delete(chief_runtime.TOKEN_NAME)
+            except Exception:   # noqa: BLE001
+                pass
+
+    def _monitor(self, slug, container, thread_id=None):
         """Wait for the run to finish, then clean up. The engine ingests the
         agent's events from the shared volume (retry/limit handled there)."""
+        started = time.time()   # the run's own tokens were made before this: a newer run's token is never ours
         try:
             container.wait()
         except Exception as e:
@@ -754,13 +769,17 @@ class Orchestrator:
             pass
         with self._lock:
             info = self._running.get(slug)
-            if info and info["container"].id == container.id:
+            mine = bool(info and info["container"].id == container.id)
+            if mine:
                 self._running.pop(slug, None)
-        if info and info["container"].id == container.id:
-            try:
-                machines.run_tokens_drop(info["thread_id"])   # a run token never outlives its run
-            except Exception:   # noqa: BLE001
-                pass
+            # another run took the slug over while this one closed: its tokens are not ours to drop
+            newer = bool(info) and not mine
+        # A run token never outlives its run (docs/remote-machines.md): also when `_alive` already forgot the run
+        # (the container had exited before the monitor woke up), so the thread id comes from the launch.
+        tid = thread_id if thread_id is not None else (info["thread_id"] if info else None)
+        if not newer:
+            self._drop_run_tokens(slug, tid, started)
+        if mine and info:
             self._requeue_unread_followups(info["thread_id"])
         _log("run for %s finished" % slug)
 

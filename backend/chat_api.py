@@ -134,7 +134,8 @@ def install(app, current_user, alive_fn, engine, providers, pool_fn=None, info_f
         model = (p or {}).get("model") or os.environ.get("AIWERKSTATT_CHIEF_MODEL", "").strip() or (
             spec.default_model if spec else "")
         pub = spec.public() if spec else {"models": [], "efforts": []}
-        return {"set_up": bool(p), "provider": prov, "model": model,
+        # no connected provider = the Chief can never answer: the page says so and shows the way (docs/chief-runtime.md)
+        return {"set_up": bool(p), "provider": prov, "model": model, "connected": chief.provider_connected(prov),
                 "effort": (p or {}).get("effort") or os.environ.get("AIWERKSTATT_CHIEF_EFFORT", "").strip(),
                 "models": pub["models"], "efforts": pub["efforts"]}
 

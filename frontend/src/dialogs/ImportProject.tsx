@@ -80,6 +80,7 @@ export function ImportProject({ providers, provider: initial, isAdmin, onClose, 
   const [groups, setGroups] = useState<ImportGroup[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
+  const [dupOf, setDupOf] = useState<{ project_id: string; project_name: string } | null>(null)   // the repository is already a project here
   const [rows, setRows] = useState<ImportRow[] | null>(null)
   const visible = providers.filter((p) => p.id !== 'demo' || p.available)
   useEffect(() => { api.getImportSources().then(setSources).catch(() => {}) }, [])
@@ -94,7 +95,7 @@ export function ImportProject({ providers, provider: initial, isAdmin, onClose, 
   const noRoot = !!sources && sources.roots.length === 0
 
   const run = async () => {
-    setBusy(true); setErr(null)
+    setBusy(true); setErr(null); setDupOf(null)
     try {
       if (tab === 'repo') {
         const r = await api.importRepo({ url: url.trim(), token: token.trim() || undefined, use_github: useGithub, provider })
@@ -105,7 +106,10 @@ export function ImportProject({ providers, provider: initial, isAdmin, onClose, 
         setRows(r.data.results)
       }
       setToken(''); onDone()
-    } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
+    } catch (e) {
+      const dup = (e as { duplicate?: { project_id: string; project_name: string } }).duplicate
+      if (dup) setDupOf(dup); else setErr(String((e as Error).message))
+    } finally { setBusy(false) }
   }
   const canRun = !busy && (tab === 'repo' ? url.trim().length > 3 : chosen.length > 0)
   const tabs: [Tab, string][] = [['repo', `🔗 ${t('import.tabRepo')}`], ...(isAdmin ? [['folder', `📁 ${t('import.tabFolder')}`], ['workspace', `🧩 ${t('import.tabWorkspace')}`]] as [Tab, string][] : [])]
@@ -155,6 +159,12 @@ export function ImportProject({ providers, provider: initial, isAdmin, onClose, 
             )}
             <div className="muted imp-hint">🛡️ {t('import.copyNote')}</div>
             {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
+            {dupOf && (
+              <div className="imp-dup" role="alert" data-testid="import-dup">
+                <span>{t('import.dupRepo', { name: dupOf.project_name })}</span>
+                <button type="button" className="btn primary" onClick={() => onOpen(dupOf.project_id)}>{t('import.openIt')}</button>
+              </div>
+            )}
             <div className="imp-actions">
               <button className="btn primary" disabled={!canRun} onClick={run}>{busy ? t('import.importing') : tab === 'repo' || chosen.length === 0 ? t('import.run') : t('import.runN', { n: chosen.length })}</button>
               <button className="btn ghost" onClick={onClose}>{t('gallery.cancel')}</button>

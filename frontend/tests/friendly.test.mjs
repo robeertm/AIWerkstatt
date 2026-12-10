@@ -80,3 +80,15 @@ test('the same failure speaks German after the language switch, with the same tw
     assert.ok(parts(explainFailed('invalid api key (401)')).what.startsWith('Der Auftrag'))
   } finally { setLang('en') }
 })
+
+test('the confirmation dialog: a wrong PIN is not a missing permission', () => {
+  const wrong = explain({ status: 403, raw: 'That did not match.', confirm: 'failed' })
+  assert.match(wrong, /not the right PIN/)
+  assert.match(wrong, /the one you signed in with/)
+  assert.doesNotMatch(wrong, /permission/i)
+  assert.match(explain({ status: 403, raw: 'The confirmation expired. Try again.', confirm: 'expired' }), /ran out/)
+  assert.match(explain({ status: 403, raw: 'nope' }), /permission/i)   // a real refusal keeps its text
+  setLang('de')
+  assert.match(explain({ status: 403, raw: '', confirm: 'failed' }), /richtige PIN/)
+  setLang('en')
+})

@@ -25,6 +25,7 @@ Station state: ``done``, ``current``, ``blocked`` (the current station, stuck) o
 import time
 
 from . import book, store
+from .titles import short_title
 
 FORMAT = "firm-flow/1"
 STATIONS = ("request", "plan", "build", "review", "release", "live", "accepted")
@@ -60,7 +61,7 @@ def _rank(stage):
 
 def _task_view(tid, tasks, review):
     t = tasks.get(tid) or {}
-    return {"id": tid, "title": str(t.get("title") or "").strip()[:80] or None,
+    return {"id": tid, "title": short_title(t.get("title"), 80) or None,
             "status": t.get("status"), "flow": review.get(tid)}
 
 

@@ -5,11 +5,11 @@ export type WorkState = 'queued' | 'working' | 'review' | 'waiting' | 'retrying'
 export type TierClass = 'trivial' | 'light' | 'standard' | 'hard' | 'critical'
 export type WorkRow = {
   thread: number; actions: string[]; tier: string; model: string; model_label?: string; effort: string; reason: string
-  status: string; title: string; project: string; project_name: string; slot: number | null
+  status: string; title: string; title_full?: string; project: string; project_name: string; slot: number | null
   accepted: { note: string; at: string } | null; message?: number
 }
 export type SlotRun = {
-  slot: number; thread: number | null; project: string; project_name: string; title: string; model: string
+  slot: number; thread: number | null; project: string; project_name: string; title: string; title_full?: string; model: string
   model_label?: string; role: 'build' | 'review'; started_at: string | null
 }
 export type WorkView = {

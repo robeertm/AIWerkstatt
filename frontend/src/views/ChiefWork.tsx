@@ -32,7 +32,7 @@ export function WorkList({ rows }: { rows: WorkRow[] }) {
         return (
           <a key={r.thread} className="workrow" href={`#/thread/${r.thread}`} data-thread={r.thread}>
             <span className="workmain">
-              <span className="worktitle"><b className="tnum">#{r.thread}</b> {r.title || t('chief.work.untitled')}</span>
+              <span className="worktitle" title={r.title_full || undefined}><b className="tnum">#{r.thread}</b> {r.title || t('chief.work.untitled')}</span>
               <span className="workmeta muted">
                 {r.project_name || r.project}
                 {r.slot ? <> · {t('chief.work.slot', { n: r.slot })}</> : null}
@@ -76,7 +76,7 @@ export function WorkPanel({ work, now }: { work: WorkView | null; now: number })
                   <a className="slotrow" href={r.thread ? `#/thread/${r.thread}` : '#/company/capacity'}>
                     <span className="slotno tnum" aria-label={t('chief.work.slot', { n: r.slot })}>{r.slot}</span>
                     <span className="workmain">
-                      <span className="worktitle">{r.title || t('chief.work.untitled')}</span>
+                      <span className="worktitle" title={r.title_full || undefined}>{r.title || t('chief.work.untitled')}</span>
                       <span className="workmeta muted">
                         {r.project_name || r.project} · {r.role === 'review' ? t('chief.panel.review') : t('chief.panel.build')}
                         {r.model_label || r.model ? <> · {r.model_label || r.model}</> : null}
@@ -97,7 +97,7 @@ export function WorkPanel({ work, now }: { work: WorkView | null; now: number })
                 <li key={r.thread}>
                   <a className="slotrow" href={`#/thread/${r.thread}`}>
                     <span className="workmain">
-                      <span className="worktitle"><b className="tnum">#{r.thread}</b> {r.title || t('chief.work.untitled')}</span>
+                      <span className="worktitle" title={r.title_full || undefined}><b className="tnum">#{r.thread}</b> {r.title || t('chief.work.untitled')}</span>
                       <span className="workmeta muted">{r.project_name || r.project}{tierLine(r) ? <> · {tierLine(r)}</> : null}</span>
                     </span>
                     <StateChip r={r} />

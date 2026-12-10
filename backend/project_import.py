@@ -60,9 +60,10 @@ _TEST_FILE = re.compile(r"(^test_.*\.py$|.*_test\.(py|go)$|.*\.(test|spec)\.[cm]
 class ImportRefused(ValueError):
     """A refusal with a sentence for the person (HTTP 400/409)."""
 
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, duplicate=None):
         super().__init__(message)
         self.status = status
+        self.duplicate = duplicate      # {"project_id", "project_name"} of the project that already holds it
 
 
 def _int_env(name, default):
@@ -459,6 +460,10 @@ def editor_workspaces(root_id="mounted"):
 
 # ---------- duplicates ----------
 
+def _dup_info(dup):
+    return {"project_id": dup["project_id"], "project_name": dup["project_name"]}
+
+
 def find_duplicate(source, remote, name):
     """An existing import of the same folder or the same repository blocks (``block`` true); the same project name
     only warns. ``None`` when nothing matches."""
@@ -667,7 +672,7 @@ def import_folder(root_id, rel, user, provider, model, force=False):
     source = "%s:%s" % (root["id"], rel)
     dup = find_duplicate(source, info["remote"], info["name"])
     if dup and dup["block"] and not force:
-        raise ImportRefused("This project is already imported as “%s”." % dup["project_name"], 409)
+        raise ImportRefused("This project is already imported as “%s”." % dup["project_name"], 409, _dup_info(dup))
     tmp = tempfile.mkdtemp(prefix=".import-", dir=_ensure(WORKSPACES))
     try:
         files, skipped = _copy_tree(full, tmp, max_bytes(), max_files())
@@ -684,7 +689,7 @@ def import_repo(url, user, provider, model, token=None, use_github=False, name=N
     clean_for_dup = url if protocols != "https" else validate_url(url)[0]
     dup = find_duplicate("repo:" + normalize_remote(clean_for_dup), clean_for_dup, "")
     if dup and dup["block"] and not force:
-        raise ImportRefused("This repository is already imported as “%s”." % dup["project_name"], 409)
+        raise ImportRefused("This repository is already imported as “%s”." % dup["project_name"], 409, _dup_info(dup))
     token = (token or "").strip() or None
     if token is None and use_github and "github.com" in clean_for_dup:
         token = store.get_secret("github:token") or None

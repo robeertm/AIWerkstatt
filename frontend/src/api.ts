@@ -28,9 +28,12 @@ async function j<T>(r: Response): Promise<T> {
   if (!r.ok) {
     let raw = ''
     let needLogin = false
-    try { const b = await r.json(); raw = String(b.error || ''); needLogin = !!b.need_login } catch { /* not JSON (proxy page): the status decides */ }
-    const e = new Error(explain({ status: r.status, raw, needLogin })) as Error & { status?: number }
+    let confirm: 'failed' | 'expired' | undefined
+    let duplicate: { project_id: string; project_name: string } | undefined
+    try { const b = await r.json(); raw = String(b.error || ''); needLogin = !!b.need_login; duplicate = b.duplicate?.project_id ? b.duplicate : undefined; confirm = b.confirm_failed ? 'failed' : b.confirm_expired ? 'expired' : undefined } catch { /* not JSON (proxy page): the status decides */ }
+    const e = new Error(explain({ status: r.status, raw, needLogin, confirm })) as Error & { status?: number; duplicate?: { project_id: string; project_name: string } }
     e.status = r.status
+    if (duplicate) e.duplicate = duplicate
     throw e
   }
   return r.json() as Promise<T>
