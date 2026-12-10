@@ -115,6 +115,12 @@ RULES = {
     "quota_set": _r("admin", "write", "settings"),
     "update_install": _r("admin", "write", "update"),
     "update_cancel": ADMIN_WRITE, "update_status": ADMIN_READ,
+    # one-click container update (night update, hold, way back, set up the updater): going back to a version and
+    # adding the sidecar change what runs, like an install; the night/hold switches are plain settings
+    "update_settings_get": ADMIN_READ,
+    "update_settings_put": _r("admin", "write", "settings"),
+    "update_rollback": _r("admin", "write", "update"),
+    "update_setup_updater": _r("admin", "write", "update"),
     "review_status": ADMIN_READ, "review_flow_view": ADMIN_READ, "review_jobs_list": ADMIN_READ,
     "review_job_get": ADMIN_READ, "review_step_log": ADMIN_READ,
     "review_mode": _r("admin", "write", "settings"),

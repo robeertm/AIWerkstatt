@@ -260,6 +260,10 @@ class Orchestrator:
         os.makedirs(TASK_QUEUE, exist_ok=True)
 
     DOCKER_RETRY_SECONDS = 30
+    # class defaults: subclasses that skip __init__ (tests, fakes) still have a working ``_client`` property
+    _docker_client = None
+    _docker_error = None
+    _docker_tried = 0.0
 
     @property
     def _client(self):
@@ -283,6 +287,13 @@ class Orchestrator:
     def _client(self, value):
         self._docker_client = value
         self._docker_error = None if value is not None else self._docker_error
+
+    @_client.deleter
+    def _client(self):
+        """Back to the lazy state (what ``mock.patch.object`` does when it ends); the next use connects again."""
+        self._docker_client = None
+        self._docker_error = None
+        self._docker_tried = 0.0
 
     def docker_status(self) -> dict:
         """{"available": bool, "reason": str|None} for the UI / health; never raises."""
@@ -750,7 +761,30 @@ class Orchestrator:
                 machines.run_tokens_drop(info["thread_id"])   # a run token never outlives its run
             except Exception:   # noqa: BLE001
                 pass
+            self._requeue_unread_followups(info["thread_id"])
         _log("run for %s finished" % slug)
+
+    def _requeue_unread_followups(self, thread_id):
+        """A follow-up that reached the inbox of a run which was already closing is never read. When the run is gone,
+        put every such follow-up back into the task queue (it starts a resumed run) instead of leaving it unread."""
+        try:
+            d = self._thread_inbox(thread_id)
+            names = sorted((n for n in os.listdir(d) if n.endswith(".json") and not n.startswith(".")),
+                           key=lambda n: (len(n), n))
+        except OSError:
+            return
+        for n in names:
+            p = os.path.join(d, n)
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    payload = json.load(f)
+                os.remove(p)
+            except (OSError, ValueError):
+                continue
+            order = payload.get("order") if isinstance(payload, dict) else None
+            if isinstance(order, dict) and payload.get("kind") == "followup" and order.get("id") is not None:
+                _log("follow-up %s reached a closing run of thread %s — queued again" % (order.get("id"), thread_id))
+                self._requeue(order)
 
     # ---- queue poll -------------------------------------------------------
     @staticmethod
@@ -1081,8 +1115,9 @@ class Orchestrator:
         seat = slug == chief_runtime.PROJECT  # the coordinator's own seat: never waits for a build slot or an account
         if kind in ("followup", "compact", "stop"):
             if alive and alive["thread_id"] == thread_id:
+                # the whole order rides along: a run that is just closing never reads it, then _monitor re-queues it
                 self._drop_inbox(thread_id, {"kind": kind, "id": d.get("id"),
-                                             "text": d.get("text", "")})
+                                             "text": d.get("text", ""), "order": d})
                 return None
             if kind == "followup" and alive:
                 # One working tree per project: the project is busy with ANOTHER thread. Never start a second run

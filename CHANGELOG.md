@@ -10,6 +10,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The app now starts without a Docker socket: the orchestrator creates its Docker client lazily (on first use, retried every
   30 seconds) instead of failing at start-up. Docker features stay off and `/api/health` reports `docker.available: false`
   with a short reason. This also lets the app-level tests run in containers without a socket.
+- The new update routes (`/api/update/settings`, `/api/update/rollback`, `/api/update/setup-updater`) now have a line in the access table: admins only, settings and the way back ask for a fresh confirmation like an update does.
+- A follow-up that reaches a run which is just closing is no longer lost: it is queued again when the run has ended and starts a resumed run (before, it stayed unread in the inbox).
+- The lazy Docker client also works for objects that skip the constructor and can be reset (`del`), which fixes the app-level tests that swap the client.
+- The Chief chain probe no longer depends on the time of day (the daily handover wake, due after 22:30, started the Chief before the other work held the slot).
 
 ## 0.78.0 — 2026-12-09
 
