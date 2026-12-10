@@ -178,6 +178,11 @@ class Probe:
         from firm import chat, chief, chief_work, store   # noqa: PLC0415
         self.wk, self.engine, self.orchestrator = wk, engine, orchestrator
         self.chat, self.chief, self.chief_work, self.store = chat, chief, chief_work, store
+        # The daily handover wake is due by the clock (default 22:30 local) and would start the Chief in the very first
+        # round, before any other work holds the slot: the walk would then depend on the time of day. Mark today's
+        # handover as done, so this probe only sees the wakes its own events cause.
+        with store.tx() as c:
+            chief._kv_set(c, chief.chief_events.HANDOVER_KEY, chief.local_day(time.time()))
         # the folders a container would see under fixed paths are plain folders of this probe
         orchestrator.EVENTS_BIND = engine.EVENTS_DIR
         orchestrator.AGENTHOME_BIND = os.path.join(engine.EVENTS_DIR, "agenthome")
