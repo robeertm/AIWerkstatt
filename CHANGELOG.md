@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.79.0 — 2026-12-10
+
 ### Changed
 - Parity check against the private side's latest changes recorded in `docs/parity-inventory.md` (the release train already refuses idle releases; the rest has no public counterpart).
 
