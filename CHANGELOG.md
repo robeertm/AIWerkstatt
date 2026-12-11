@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.81.0 — 2026-12-11
+
 ### Added
 - Test choice by changed files: CSS, language and asset files now select the tests that read them (file name as a literal in the test, or the folder name together with a read call) instead of running everything; plain docs and pictures select none.
 
