@@ -164,8 +164,10 @@ the test id, the commit, the outcome, the duration, the run id and the kind of a
   test helper (a changed `conftest.py` invalidates nobody);
 - app-side files changed: the affected test files run again. With `--selector "<command>"` (or
   `AIWERKSTATT_RESULT_STORE_SELECTOR`) the command gets the changed app files as arguments and prints the affected test
-  files, one per line, or the word `FULL`. Without a selector the default rule follows Python imports transitively; any
-  non-Python app file means everything runs again;
+  files, one per line, or the word `FULL`. Without a selector the default rule follows Python imports transitively; a
+  non-Python app file selects the tests that read it (file name as a literal in the test text; for files in a locale or
+  asset folder the folder name together with a read call); plain docs and pictures select none; a file nobody reads
+  runs everything;
 - results older than 7 days, red, aborted and never-run tests always run. Environments are never mixed.
 
 The test ids of a file are learned from the last run that executed the whole file, so partial collections do not count.

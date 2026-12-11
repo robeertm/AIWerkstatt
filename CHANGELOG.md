@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Test choice by changed files: CSS, language and asset files now select the tests that read them (file name as a literal in the test, or the folder name together with a read call) instead of running everything; plain docs and pictures select none.
+
+### Fixed
+- The release train retries a failed forge read after a short pause (up to four attempts, only for network errors, server errors and rate limits, never for 401/403/404/422, never for writes) instead of failing on one hiccup.
+- The remaining-time list shows a run once: a vanished progress file replaced by a newer run of the same kind and order is no longer listed as a second run.
+
+### Changed
+- Parity check against the private side's changes 0.383.0 up to wave 15 recorded in `docs/parity-inventory.md`.
+
 ## 0.80.1 — 2026-12-11
 
 ### Fixed

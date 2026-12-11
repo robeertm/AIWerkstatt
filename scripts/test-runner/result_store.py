@@ -8,8 +8,8 @@ result only if nothing the test depends on changed between that commit and the c
     themselves and for tests that import a changed test helper (a changed conftest.py never invalidates others);
   * app-side files changed -> the affected test files run again. Rule: an optional project selector command
     (`--selector "<command>"`) receives the changed app files as arguments and prints the affected test files, one per
-    line, or the word FULL; without a selector the default rule follows Python imports (transitively), and any non-Python
-    app file means everything runs again. "When in doubt, run more."
+    line, or the word FULL; without a selector the default rule follows Python imports (transitively), and a non-Python app file selects the tests that read it
+    (see `_readers_of`), plain docs/pictures select none, anything else runs everything. "When in doubt, run more."
   * results older than MAX_AGE_S (7 days) run again.
 Red, aborted and never-run tests ALWAYS run. The environment (for example "image+FLAG=0") is never mixed.
 
@@ -561,8 +561,14 @@ class Dependencies:
                 return None
             return {z for z in lines if z.endswith(".py")}
         # default: Python modules only, transitively through imports of the repo's own modules; anything else -> everything
-        if any(not f.endswith(".py") for f in files):
-            return None
+        others = [f for f in files if not f.endswith(".py")]
+        readers = set()
+        for f in others:
+            r = self._readers_of(f)
+            if r is None:
+                return None
+            readers |= r
+        files = [f for f in files if f.endswith(".py")]
         changed = {os.path.splitext(f)[0].replace("/", ".") for f in files}
         names = set(changed) | {g.split(".")[-1] for g in changed}
         rc, out = _git(self.repo, "ls-tree", "-r", "--name-only", self.commit)
@@ -579,7 +585,33 @@ class Dependencies:
             if not new:
                 break
             names |= new
-        return self._importers(names)
+        return self._importers(names) | readers
+
+    ASSET_DIRS = ("locales", "i18n", "translations", "static", "assets", "public", "templates")
+    DOC_EXT = (".md", ".txt", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico")
+    READ_CALLS = ("open(", "read_text", "read_bytes", "json.load", "send_file", "send_from_directory", "readFile")
+
+    def _readers_of(self, f):
+        """Non-Python app file -> test files that read it (file name as a literal in the test text; for files in a
+        locale/asset folder the folder name together with a read call), or None (= everything) when no rule fits.
+        Plain documentation and pictures select nothing (private: werkstatt 0.397.1)."""
+        base = os.path.basename(f)
+        parts = f.split("/")
+        if base.endswith(self.DOC_EXT) and not any(p in self.ASSET_DIRS for p in parts[:-1]):
+            return set()
+        if not (base.endswith((".css", ".json", ".html", ".js", ".ts", ".tsx")) or any(p in self.ASSET_DIRS for p in parts[:-1])):
+            return None
+        folder = next((p for p in parts[:-1] if p in self.ASSET_DIRS), None)
+        out = set()
+        for t in self.tests:
+            try:
+                with open(os.path.join(self.repo, t), encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                return None
+            if base in text or (folder and folder in text and any(c in text for c in self.READ_CALLS)):
+                out.add(t)
+        return out or None                      # nobody reads it: when in doubt, run more
 
     def affected(self, old):
         if old in self._cache:

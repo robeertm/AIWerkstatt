@@ -381,6 +381,15 @@ def load_runs(folder=None, now=None, cleanup=False):
             d["state"] = "running"
         out.append(d)
     out.sort(key=lambda d: d.get("start") or 0)
+    # a vanished file whose run was replaced by a newer run of the same kind and title is not a second run
+    # (private: werkstatt 0.394.4); the thread is part of the key, so runs of different orders never replace each other
+    def key(d):
+        return (d.get("profile"), d.get("kind"), d.get("title"), d.get("thread"))
+    newest = {}
+    for d in out:
+        if d["state"] != "vanished":
+            newest[key(d)] = max(newest.get(key(d), 0), d.get("start") or 0)
+    out = [d for d in out if not (d["state"] == "vanished" and newest.get(key(d), 0) > (d.get("start") or 0))]
     return out
 
 

@@ -31,6 +31,10 @@ DOWNLOAD_MAX = 512 * 1024 * 1024
 REMOTE_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}$")
 TAG_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
 SHA_RX = re.compile(r"^[0-9a-f]{40}$")
+# One retry rule for reads (private: werkstatt 0.392.0): up to 4 attempts, pauses 10/30/90 s, only for a timeout, a
+# network error, HTTP 5xx and 429. Never for 401/403/404/422 and never for writes (a repeated write could be doubled).
+RETRY_PAUSES = (10, 30, 90)
+_sleep = time.sleep
 
 
 class ForgeError(Exception):
@@ -221,27 +225,43 @@ class HttpForge(Forge, IssueForge):
         text = str(text)
         return text.replace(tok, "***") if tok else text
 
+    @staticmethod
+    def _transient(method, code, attempt):
+        """True when a read may be repeated: transient failure (network = 0, 5xx, 429) and attempts left."""
+        return method == "GET" and attempt < len(RETRY_PAUSES) and (code == 0 or code == 429 or 500 <= code < 600)
+
     def _call(self, method, path, body=None, ok=(200, 201), allow_404=False):
         url = self.api + path
         data = None if body is None else json.dumps(body).encode("utf-8")
         req = urllib.request.Request(url, data=data, method=method, headers=self._headers())
         if data is not None:
             req.add_header("Content-Type", "application/json")
-        try:
-            with self._open(req, timeout=TIMEOUT_S) as r:
-                raw = r.read()
-                status = getattr(r, "status", 200)
-        except urllib.error.HTTPError as e:
-            if allow_404 and e.code == 404:
-                return None
-            msg = ""
+        attempt = 0
+        while True:
             try:
-                msg = json.loads(e.read().decode("utf-8", "replace")).get("message", "")
-            except (ValueError, AttributeError, OSError):
-                pass
-            raise ForgeError(self._scrub("%s %s: HTTP %s %s" % (method, path, e.code, msg)).strip(), e.code)
-        except (urllib.error.URLError, OSError) as e:
-            raise ForgeError(self._scrub("%s %s: %s" % (method, path, e)), 0)
+                with self._open(req, timeout=TIMEOUT_S) as r:
+                    raw = r.read()
+                    status = getattr(r, "status", 200)
+                break
+            except urllib.error.HTTPError as e:
+                if allow_404 and e.code == 404:
+                    return None
+                if self._transient(method, e.code, attempt):
+                    _sleep(RETRY_PAUSES[attempt])
+                    attempt += 1
+                    continue
+                msg = ""
+                try:
+                    msg = json.loads(e.read().decode("utf-8", "replace")).get("message", "")
+                except (ValueError, AttributeError, OSError):
+                    pass
+                raise ForgeError(self._scrub("%s %s: HTTP %s %s" % (method, path, e.code, msg)).strip(), e.code)
+            except (urllib.error.URLError, OSError) as e:
+                if self._transient(method, 0, attempt):
+                    _sleep(RETRY_PAUSES[attempt])
+                    attempt += 1
+                    continue
+                raise ForgeError(self._scrub("%s %s: %s" % (method, path, e)), 0)
         if status not in ok:
             raise ForgeError("%s %s: HTTP %s" % (method, path, status), status)
         return json.loads(raw.decode("utf-8")) if raw else {}

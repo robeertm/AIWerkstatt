@@ -209,6 +209,18 @@ class Files(unittest.TestCase):
         self.assertEqual(runs[0]["state"], "vanished")
         self.assertIsNone(eta.estimate(runs[0], [])["eta_s"])
 
+    def test_vanished_file_replaced_by_a_newer_run_is_not_listed(self):
+        def put(name, start, thread, stamp):
+            with open(os.path.join(self.o, name + ".json"), "w") as fh:
+                json.dump({"format": eta.FORMAT, "run": name, "profile": "p", "kind": "k", "title": "t", "thread": thread,
+                           "stamp": stamp, "start": start, "phases": []}, fh)
+        now = 1000 + eta.VANISHED_S + 5
+        put("old", 900, "a", 1000)
+        put("new", 950, "a", now)
+        put("other", 800, "b", 1000)                      # other order: stays visible
+        runs = eta.load_runs(self.o, now=now)
+        self.assertEqual(sorted(r["run"] for r in runs), ["new", "other"])
+
     def test_writer_without_permission_is_silent(self):
         r = eta.Run("p", "a", ["x"], folder="/proc/no-folder-possible", heartbeat=False).start()
         r.phase("x").tests(1, 2).expected(5).end("ok")      # must not raise

@@ -142,3 +142,7 @@ exactly the gated commit, pre-release, verified archive, latest), red gate witho
 commit, leak in the published archive (never latest), wrong checksum and version, a moved or rewritten branch, an existing tag on
 another commit, tag-only repos, a release made latest by others, stall event, restart, cached green gate, kill and area switch,
 confirmation rules, no token in argv, URLs or error text, safe extraction, API switch, roles and the admin flow.
+
+## Network failures
+
+Reads from the forge API (`HttpForge._call`, GET only) are repeated after a short pause on a network error, a server error or a rate limit: up to four attempts, pauses of 10, 30 and 90 seconds. Authorisation and lookup errors (401, 403, 404, 422) are never repeated, and neither is any write, so a tag or release is never created twice.

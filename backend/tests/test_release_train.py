@@ -892,7 +892,57 @@ class Adapters(unittest.TestCase):
         with self.assertRaises(fforge.ForgeError):
             fforge.HttpForge("http://api.forge.example", lambda: TOKEN)
 
+    def test_forge_reads_retry_transient_failures_only(self):
+        pauses = []
+        orig = fforge._sleep
+        fforge._sleep = pauses.append
+        self.addCleanup(setattr, fforge, "_sleep", orig)
+        calls = []
+
+        class Resp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"{}"
+
+        def flaky(req, timeout=None):
+            calls.append(req.get_method())
+            if len(calls) < 3:
+                raise urllib.error.HTTPError(req.full_url, 503, "busy", {}, io.BytesIO(b"{}"))
+            return Resp()
+
+        f = fforge.HttpForge("https://api.forge.example", lambda: TOKEN, opener=flaky)
+        self.assertEqual(f._call("GET", "/x"), {})
+        self.assertEqual((len(calls), pauses), (3, [10, 30]))
+        for code in (401, 403, 404, 422):              # never a retry
+            del calls[:]
+            del pauses[:]
+
+            def nope(req, timeout=None, code=code):
+                calls.append(1)
+                raise urllib.error.HTTPError(req.full_url, code, "no", {}, io.BytesIO(b"{}"))
+            g = fforge.HttpForge("https://api.forge.example", lambda: TOKEN, opener=nope)
+            with self.assertRaises(fforge.ForgeError):
+                g._call("GET", "/x")
+            self.assertEqual((len(calls), pauses), (1, []))
+        del calls[:]
+        del pauses[:]
+
+        def down(req, timeout=None):
+            calls.append(1)
+            raise urllib.error.URLError("down")
+        h = fforge.HttpForge("https://api.forge.example", lambda: TOKEN, opener=down)
+        with self.assertRaises(fforge.ForgeError):
+            h._call("POST", "/x", body={})                 # writes are never repeated
+        self.assertEqual(len(calls), 1)
+        with self.assertRaises(fforge.ForgeError):
+            h._call("GET", "/x")
+        self.assertEqual(pauses, [10, 30, 90])
+
     def test_forge_error_text_never_carries_the_token(self):
+        fforge._sleep, orig = (lambda s: None), fforge._sleep
+        self.addCleanup(setattr, fforge, "_sleep", orig)
+
         def opener(req, timeout=None):
             raise urllib.error.URLError("bad %s" % TOKEN)
 

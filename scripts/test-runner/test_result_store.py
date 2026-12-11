@@ -182,6 +182,20 @@ class GreenStaysGreen(Base):
         self.assertEqual(sorted(plan.whole), ALL_FILES)
         self.assertIn("everything", list(deps.reasons.values())[0])
 
+    def test_asset_files_select_their_readers(self):
+        self.write("tests/test_a.py", "import calc\nopen('app/style.css')\n")
+        c = self.commit("a reads css")
+        self.ingest_full(c)
+        self.write("app/style.css", "b{}\n")
+        c2 = self.commit("css")
+        plan, _ = self.plan()
+        self.assertEqual(plan.whole, ["tests/test_a.py"])
+        self.ingest_full(c2)
+        self.write("app/notes.md", "docs\n")
+        self.commit("docs")
+        plan, _ = self.plan()
+        self.assertEqual(plan.whole, [])
+
     def _selector(self, body):
         path = os.path.join(self.t, "selector.py")
         with open(path, "w") as fh:
