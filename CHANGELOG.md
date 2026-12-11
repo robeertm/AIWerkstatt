@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.80.1 — 2026-12-11
+
 ### Fixed
 - The GitHub Copilot sign-in helper no longer leaves its throw-away home folder behind when the app stops it while the folder is being removed (the stop signal is ignored during the removal). This showed up as an occasional red test on a busy machine.
 
