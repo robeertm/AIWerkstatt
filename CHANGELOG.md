@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.84.0 — 2026-12-12
+
 ### Added
 - Layout check: new kind `siblings_unequal`. Like siblings (same tag and class set, same parent) standing in one row must have the same size within 1 px; chips and buttons that carry text may differ in width, only their height must match.
 
