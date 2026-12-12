@@ -74,6 +74,29 @@ class Browser(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertFalse([b for b in d["findings"] if "Excused" in b["text"]])
 
+    def test_rules_bad_probe_finds_each_rule(self):
+        rc, d = self.run_fix("layout_rules_bad.html", "390")
+        self.assertEqual(rc, 1)
+        by = {}
+        for b in d["findings"]:
+            by.setdefault(b["kind"], []).append(b)
+        # name cut to 40 %: red even without room beside it
+        self.assertTrue([b for b in by.get("clipped_ellipsis", []) if "ell-hard" in b["element"] and "below 60 %" in b["measured"]], d["findings"])
+        # table without a hint
+        self.assertTrue([b for b in by.get("scroll_no_hint", []) if b["element"] == "div#table-bad"], d["findings"])
+        # English country name, English word pair and a sentence on a German page
+        texts = " ".join(b["text"] for b in by.get("foreign_language", []))
+        for expected in ("Netherlands", "Germany exportiert", "The grid is stable"):
+            self.assertIn(expected, texts)
+        # 3 of 4 columns in the last row
+        self.assertTrue([b for b in by.get("half_row", []) if b["element"] == "div#gap" and "3 of 4" in b["measured"]], d["findings"])
+
+    def test_rules_good_probe_is_clean(self):
+        rc, d = self.run_fix("layout_rules_good.html", "390")
+        self.assertEqual((rc, d["open"]), (0, 0), d["findings"])
+        # 75 % cut name is a hint only
+        self.assertTrue(any(h["kind"] == "ellipsis_hint" and "ell-light" in h["element"] for h in d["hints"]), d["hints"])
+
 
 if __name__ == "__main__":
     unittest.main()

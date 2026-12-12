@@ -17,19 +17,32 @@ Options: `--click SELECTOR` (open a view before measuring), `--wait`, `--tap-min
 |---|---|
 | `uneven_bottoms` | cards in one row end at different heights |
 | `edges_misaligned` | full rows of a grid do not share left/right edges |
-| `half_row` | the last row holds one lonely card |
+| `half_row` | the last row holds one lonely card, or is incomplete in a grid of 3 or more columns (for example 3 of 4) and does not reach the right edge; a wider last card that fills the row is no hole |
 | `hole_in_grid` | a gap wider than two grid gaps between neighbours |
 | `duplicate` | two siblings with the same text |
-| `clipped`, `clipped_ellipsis` | text cut off, or `...` although there is room |
+| `clipped`, `clipped_ellipsis` | text cut off, or `...` although there is room beside it, or with less than 60 % of the text visible (above that, with no room beside it, only a hint) |
 | `select_clipped` | a drop-down shows its chosen option cut off |
 | `sticks_out_of_card` | text runs past its card |
 | `horizontal_overflow`, `outside_viewport` | page or element wider than the screen |
 | `tap_target_small` | below the minimum, phone widths only |
 | `raw_identifier` | slugs, entity ids, `undefined`, `NaN`, bare `unknown`, paths as link text |
+| `scroll_no_hint` | a sideways scrolling table whose last visible column is cut at the edge without any hint that it goes on |
+| `foreign_language` | a country name of the other language at the start of a text, or two strong function words of the other language, on a page whose `<html lang>` is `de` or `en` |
 | `page_error` | HTTP 400 or more instead of the page |
 
 Hints (`empty_space_hint`, `ellipsis_hint`) are never red: look at the screenshot yourself. Not measurable: "inflated",
 "postage stamp", readability, colour — always look at the photos.
+
+### Scroll hint and page language
+
+`scroll_no_hint` accepts any of: a `mask-image` on the scroller or its parent, a gradient background with `background-attachment: local`,
+a `::before`/`::after` with a gradient or shadow, the attribute `data-scroll-hint`, or a word such as swipe/scroll next to the table
+(an arrow character does not count). Rows of tabs or chips without a table are left out.
+
+`foreign_language` runs only when `<html lang>` is `de` or `en`. Text under an ancestor with a different `lang`, inside
+`code`/`pre`/`kbd`/`samp`/`svg`, and elements with `data-layout-ok` or `data-layout-roh-ok` are not checked. Texts are split at
+separators (arrow, middle dot, dashes, slash, bar) and each part is tested for a country name at its start; function-word hits need at
+least three words in the text, and on German pages the short words `for`, `not`, `is`, `of`, `to`, `will` count only next to strong hits.
 
 ## Exceptions
 

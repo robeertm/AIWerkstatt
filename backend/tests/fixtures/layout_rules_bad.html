@@ -1,0 +1,17 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:14px sans-serif;margin:8px;background:#fff;color:#111}
+.card{background:#e8eef8;border:1px solid #99a;border-radius:8px;padding:8px;min-width:0;box-sizing:border-box}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.line{display:flex;gap:6px;align-items:baseline;margin:4px 0}.nm{display:block;width:90px}.nm em{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal}
+.tw{overflow-x:auto;width:100%;margin-bottom:14px}.tw table{border-collapse:collapse;width:720px}.tw td,.tw th{width:120px;border:1px solid #99a;padding:6px;white-space:nowrap}</style></head><body>
+<h1>Rules probe, bad</h1>
+<!-- 1. name cut to about 40 %, no room beside it -->
+<div class="line"><span class="nm"><em id="ell-hard">Netherlands</em></span><b>2.97</b></div>
+<!-- 2. sideways scrolling table, column cut at the edge, no hint -->
+<div class="tw" id="table-bad"><table><tr><th>Metric</th><th>Peak up</th><th>Peak down</th><th>Steepest</th><th>Spread</th><th>Jump</th></tr><tr><td>Grid</td><td>346</td><td>108</td><td>1.36</td><td>0.47</td><td>35</td></tr></table></div>
+<!-- 3. English names and words on a German page -->
+<ul id="lang"><li>Netherlands 2.97</li><li>Germany exportiert</li><li>The grid is stable and the value is within the band</li></ul>
+<!-- 4a. 3 of 4 columns in the last row -->
+<div class="g4" id="gap"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card">G<br>x</div></div>
+<script>var e=document.getElementById('ell-hard');e.style.width='1px';var c=e.scrollWidth;var w=Math.round(c*0.4);e.style.width=w+'px';e.parentNode.style.width=w+'px';</script>
+</body></html>

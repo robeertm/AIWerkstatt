@@ -1,0 +1,21 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:14px sans-serif;margin:8px;background:#fff;color:#111}
+.card{background:#e8eef8;border:1px solid #99a;border-radius:8px;padding:8px;min-width:0;box-sizing:border-box}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.line{display:flex;gap:6px;align-items:baseline;margin:4px 0}.nm{display:block;width:90px}.nm em{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal}
+.tw{overflow-x:auto;width:100%;margin-bottom:14px}.tw table{border-collapse:collapse;width:720px}.tw td,.tw th{width:120px;border:1px solid #99a;padding:6px;white-space:nowrap}
+.with-mask{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}</style></head><body>
+<h1>Rules probe, good</h1>
+<!-- 1. name cut to about 75 %: only a hint, never red -->
+<div class="line"><span class="nm"><em id="ell-light">Österreich</em></span><b>2.94</b></div>
+<!-- 2. scrolling tables WITH a hint (edge mask, data attribute) -->
+<div class="tw with-mask" id="t-mask"><table><tr><th>Mask</th><th>Peak up</th><th>Peak down</th><th>Steepest</th><th>Spread</th><th>Jump</th></tr><tr><td>Grid</td><td>346</td><td>108</td><td>1.36</td><td>0.47</td><td>35</td></tr></table></div>
+<div class="tw" id="t-attr" data-scroll-hint="arrow right"><table><tr><th>Attribute</th><th>Peak up</th><th>Peak down</th><th>Steepest</th><th>Spread</th><th>Jump</th></tr><tr><td>Grid</td><td>346</td><td>108</td><td>1.36</td><td>0.47</td><td>35</td></tr></table></div>
+<!-- 3. German names, a quote with its own lang attribute, a proper name -->
+<ul id="lang"><li>Niederlande 2,97</li><li>Deutschland exportiert</li><li>Peak-Time Techno</li><li>Zitat: <span lang="en">Germany exports power to the Netherlands and the grid is stable</span></li></ul>
+<!-- 4. complete grid, justified incomplete grid, one wide card closing the row -->
+<div class="g4" id="full"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card">G<br>x</div><div class="card">H<br>x</div></div>
+<div class="g4" id="on-purpose" data-layout-ok="on purpose: seven values, the gap stays so that all cards are equal"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card">G<br>x</div></div>
+<div class="g4" id="wide"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card" style="grid-column:span 2">G wide<br>x</div></div>
+<script>var e=document.getElementById('ell-light');e.style.width='1px';var c=e.scrollWidth;var w=Math.round(c*0.75);e.style.width=w+'px';e.parentNode.style.width=w+'px';</script>
+</body></html>

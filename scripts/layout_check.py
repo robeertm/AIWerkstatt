@@ -16,17 +16,20 @@ Exit 0 = no open findings, 1 = open findings, 2 = error (also: Playwright or bro
 Kinds (severity):
   uneven_bottoms        cards of a row (grid/flex) do not share the same bottom edge (within tolerance)      high
   edges_misaligned      full rows of a grid have different left/right edges                                  medium
-  half_row              last row holds a single card next to >= 2 per row above (large hole)                 medium
+  half_row              last row holds a single card next to >= 2 per row above, or an incomplete last row    medium
+                        (>= 2 cards but fewer than above, >= 3 columns, a cell missing on the right)
   hole_in_grid          gap between neighbours larger than two grid gaps (a cell is missing)                 medium
   duplicate             two siblings with the same text                                                      high
   clipped               text/chip cut off at the edge (overflow hidden/clip)                                 high
-  clipped_ellipsis      "..." by text-overflow although there is room beside it                              medium
+  clipped_ellipsis      "..." by text-overflow although there is room beside it, or less than 60 % visible    medium
   select_clipped        a drop-down shows its chosen option cut off (the chosen text is wider than the box)   high
   sticks_out_of_card    text runs beyond the edge of its card                                                high
   horizontal_overflow   page wider than the screen                                                           high
   outside_viewport      element outside the screen, not inside a scroller                                    high
   tap_target_small      tap target below the minimum (phone widths only, <= 500 px)                          high
   raw_identifier        slug, entity id, undefined/NaN/[object Object], bare "unknown", path as link text    high
+  scroll_no_hint        sideways scrolling table with a column cut at the edge and no hint that it goes on    medium
+  foreign_language      country name / function words of the other language on a de/en page (html lang)      medium
   page_error            HTTP status >= 400 instead of the page                                               high
   (hints, never red)    empty_space_hint, ellipsis_hint — look at the photo yourself.
 
@@ -52,7 +55,7 @@ SEVERITY = {
     "uneven_bottoms": "high", "edges_misaligned": "medium", "half_row": "medium", "hole_in_grid": "medium",
     "duplicate": "high", "page_error": "high", "clipped": "high", "clipped_ellipsis": "medium", "select_clipped": "high",
     "sticks_out_of_card": "high", "horizontal_overflow": "high", "outside_viewport": "high",
-    "tap_target_small": "high", "raw_identifier": "high",
+    "tap_target_small": "high", "raw_identifier": "high", "scroll_no_hint": "medium", "foreign_language": "medium",
     "empty_space_hint": "low", "ellipsis_hint": "low",
 }
 
@@ -155,6 +158,13 @@ LAYOUT_JS = r"""(opt) => {
       const meanW = others.reduce((x, y) => x + y, 0) / Math.max(1, others.length);
       // a last card that fills the row (spans several columns) is no hole
       if (last.items.length === 1 && last.items[0].r.width < meanW * 1.4) add('half_row', c, 'last row has 1 card ("' + snippet(last.items[0].k).slice(0, 24) + '"), ' + maxN + ' per row above');
+      else if (last.items.length >= 2 && last.items.length < maxN && maxN >= 3) {
+        // incomplete last row in a multi-column grid (3 of 4 columns): a cell is missing on the right. If the row reaches the right
+        // edge of the grid (a wider last card), it is no hole.
+        const rightAll = Math.max(...rows.slice(0, -1).flatMap((rw) => rw.items.map((b) => b.r.right)));
+        const rightLast = Math.max(...last.items.map((b) => b.r.right));
+        if (rightAll - rightLast >= Math.min(...others) * 0.5) add('half_row', c, 'last row incomplete: ' + last.items.length + ' of ' + maxN + ' columns ("' + snippet(last.items[last.items.length - 1].k).slice(0, 24) + '" is the last), a cell is missing on the right');
+      }
     }
     if (/grid/.test(cs.display) && cards.length >= 2) {   // grid fills only part of the width: hint, never red
       const cr = c.getBoundingClientRect();
@@ -206,7 +216,9 @@ LAYOUT_JS = r"""(opt) => {
         // "..." is a finding only if there is room beside it (parent reaches further right); otherwise a hint
         const pa = el.parentElement, pr = pa ? pa.getBoundingClientRect() : null;
         const room = pr ? (pr.right - (parseFloat(getComputedStyle(pa).paddingRight) || 0)) - r.right : 0;
+        const share = el.clientWidth / Math.max(1, el.scrollWidth);
         if (room >= 16) add('clipped_ellipsis', el, 'content ' + el.scrollWidth + ' px wide, visible ' + el.clientWidth + ' px, ' + rd(room) + ' px free beside it');
+        else if (share < 0.6) add('clipped_ellipsis', el, 'name cut to ' + Math.round(share * 100) + ' % (content ' + el.scrollWidth + ' px, visible ' + el.clientWidth + ' px) - below 60 % the name is no longer readable');
         else add('ellipsis_hint', el, 'shortened with "..." (content ' + el.scrollWidth + ' px, visible ' + el.clientWidth + ' px) - look at the photo: is the name important?', undefined, true);
       } else add('clipped', el, 'content ' + el.scrollWidth + ' px wide, visible ' + el.clientWidth + ' px');
     } else if (clipY && el.scrollHeight > el.clientHeight + 1) {
@@ -305,6 +317,71 @@ LAYOUT_JS = r"""(opt) => {
   for (const a of all.filter((e) => e.tagName === 'A')) {
     const t = (a.innerText || '').replace(/\s+/g, ' ').trim();
     if (/^(\/|~\/)\S*$/.test(t) || /^[\w.-]+(\/[\w.-]+){2,}$/.test(t)) add('raw_identifier', a, 'path as link text', t.slice(0, 60));
+  }
+
+  // ---- 7. Sideways scrolling table: a column cut at the edge WITHOUT a hint that it goes on. Hint = edge fade (mask-image, shadow gradient with
+  // background-attachment: local, ::before/::after with a gradient or shadow) on the scroller or its parent, data-scroll-hint, or a swipe/scroll
+  // word next to it. Rows of tabs/chips (no table) are left out.
+  const hasScrollHint = (sc) => {
+    for (const x of [sc, sc.parentElement]) {
+      if (!x) continue;
+      if (x.hasAttribute('data-scroll-hint')) return true;
+      const cs = getComputedStyle(x);
+      if ((cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none')) return true;
+      if (/gradient/.test(cs.backgroundImage || '') && /local/.test(cs.backgroundAttachment || '')) return true;
+      for (const ps of ['::before', '::after']) {
+        const pc = getComputedStyle(x, ps);
+        if (pc && pc.content && pc.content !== 'none' && pc.content !== 'normal' && (/gradient/.test(pc.backgroundImage || '') || (pc.boxShadow && pc.boxShadow !== 'none'))) return true;
+      }
+      if (/(wisch|swipe|scroll|seitlich)/i.test(((x.previousElementSibling && x.previousElementSibling.innerText) || '').slice(-120) + ' ' + ((x.nextElementSibling && x.nextElementSibling.innerText) || '').slice(0, 120))) return true;   // a word beside it (no arrow character: it also appears in running text)
+    }
+    return false;
+  };
+  for (const sc of all) {
+    const cs = getComputedStyle(sc);
+    if (!/(auto|scroll)/.test(cs.overflowX) || sc.scrollWidth <= sc.clientWidth + 2) continue;
+    if (!(sc.tagName === 'TABLE' || sc.querySelector('table, [role=row]'))) continue;
+    const sr = sc.getBoundingClientRect();
+    const cells = Array.from(sc.querySelectorAll('th, td, [role=cell], [role=columnheader], [role=gridcell]')).slice(0, 60).filter((z) => visible(z));
+    const cut = cells.find((z) => { const r = z.getBoundingClientRect(); return r.left < sr.right - 6 && r.right > sr.right + 2; });
+    if (cut && !hasScrollHint(sc)) add('scroll_no_hint', sc, 'table scrolls sideways (content ' + sc.scrollWidth + ' px, visible ' + sc.clientWidth + ' px), column "' + snippet(cut).slice(0, 20) + '" cut at the edge, no fade/arrow as a hint');
+  }
+
+  // ---- 8. Text not in the page language. Deliberately narrow: only html lang de/en, only text without an own lang attribute (on itself or an
+  // ancestor), only fixed lists - a country name of the other language OR at least two function words of the other language in a text of at
+  // least three words. Quotes: lang="en" / data-layout-ok on the element.
+  const pageLang = ((document.documentElement.getAttribute('lang') || '').toLowerCase().split('-')[0]);
+  const FOREIGN = {
+    de: {land: /^(germany|netherlands|switzerland|austria|czechia|czech republic|denmark|norway|belgium|poland|sweden|italy|spain|hungary|slovakia|slovenia|croatia|romania|bulgaria|greece|ireland|united kingdom|great britain|luxembourg|lithuania|latvia|estonia|serbia|bosnia and herzegovina|northern ireland)(?=$|[\s,.:;!?])/i,
+         word: new Set(['the', 'and', 'with', 'from', 'this', 'that', 'are', 'your', 'you', 'has', 'have', 'which', 'when', 'will', 'been', 'their', 'they', 'for', 'not', 'is', 'of', 'to'])},
+    en: {land: /^(deutschland|niederlande|schweiz|österreich|tschechien|dänemark|norwegen|belgien|polen|schweden|italien|spanien|ungarn|frankreich|großbritannien|luxemburg)(?=$|[\s,.:;!?])/i,
+         word: new Set(['der', 'das', 'und', 'mit', 'nicht', 'für', 'ist', 'sind', 'wird', 'eine', 'einen', 'auch', 'oder', 'nur', 'auf', 'aus', 'bei', 'nach', 'über', 'von', 'zum', 'zur'])}
+  };
+  const WEAK_DE = new Set(['for', 'not', 'is', 'of', 'to', 'will']);   // appear in German text as abbreviations/names: count only next to two strong hits
+  if (FOREIGN[pageLang]) {
+    const reg = FOREIGN[pageLang];
+    const tw4 = document.createTreeWalker(b || d, NodeFilter.SHOW_TEXT, null);
+    let fn;
+    while ((fn = tw4.nextNode())) {
+      const t = fn.textContent.replace(/\s+/g, ' ').trim();
+      const pe = fn.parentElement;
+      if (!t || t.length > 160 || !pe || SKIP_RAW.has(pe.tagName) || pe.closest('code, pre, kbd, samp, svg, [data-layout-roh-ok]')) continue;
+      const le = pe.closest('[lang]');
+      if (le && (le.getAttribute('lang') || '').toLowerCase().split('-')[0] !== pageLang) continue;   // quote with an own lang attribute
+      if (!visible(pe) || okReason(pe)) continue;
+      let why = null;
+      for (const part of t.split(/\s*(?:→|->|·|–|—|\/|\|)\s*/)) {
+        const m = part.replace(/^[^\p{L}]+/u, '').match(reg.land);
+        if (m) { why = 'country name "' + m[1] + '" not translated into the page language (' + pageLang + ')'; break; }
+      }
+      const words = t.toLowerCase().replace(/[^\p{L}\s'-]/gu, ' ').split(/\s+/).filter(Boolean);
+      if (!why && words.length >= 3) {
+        const hits = Array.from(new Set(words.filter((w) => reg.word.has(w))));
+        const strong = hits.filter((w) => !(pageLang === 'de' && WEAK_DE.has(w)));
+        if (strong.length >= 2 || (strong.length >= 1 && hits.length >= 3)) why = 'text in the other language ("' + hits.slice(0, 4).join(', ') + '") on a page with lang=' + pageLang;
+      }
+      if (why) add('foreign_language', pe, why, t.slice(0, 60));
+    }
   }
 
   const more = Object.keys(count).filter((k) => count[k] > opt.maxPerKind).map((k) => k + ': +' + (count[k] - opt.maxPerKind) + ' more');

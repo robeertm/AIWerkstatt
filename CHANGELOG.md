@@ -6,7 +6,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Layout check: new kind `scroll_no_hint` (a sideways scrolling table with a column cut at the edge and no fade, shadow, arrow attribute or swipe word as a hint) and new kind `foreign_language` (a country name of the other language, or two function words of the other language, on a page whose `<html lang>` is `de` or `en`; quotes with their own `lang`, code and `data-layout-ok` elements are exempt).
+
 ### Changed
+- Layout check: `half_row` also reports an incomplete last row in a grid of three or more columns when it stops short of the right edge; `clipped_ellipsis` is red when less than 60 % of a shortened text is visible, even without room beside it.
 - Parity check against the private side's wave 17 recorded in `docs/parity-inventory.md` (calendar rot, version drift, review lead time, fewer questions, lane choice: all checked, none applicable to the public app).
 
 ## 0.82.0 — 2026-12-12
