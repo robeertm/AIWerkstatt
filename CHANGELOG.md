@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.82.0 — 2026-12-12
+
 ### Added
 - Release check: signing-key hand-over rule. The newest release is red (`signature` gap `signing-key`) when it is signed with a minisign key that the previous final release does not know; a bridge version listing the new key (optional `json_path_list`) makes the hand-over green, an unreadable previous key file shows as a hint.
 
