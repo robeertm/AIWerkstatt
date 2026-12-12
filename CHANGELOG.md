@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.83.0 — 2026-12-12
+
 ### Added
 - Layout check: new kind `scroll_no_hint` (a sideways scrolling table with a column cut at the edge and no fade, shadow, arrow attribute or swipe word as a hint) and new kind `foreign_language` (a country name of the other language, or two function words of the other language, on a page whose `<html lang>` is `de` or `en`; quotes with their own `lang`, code and `data-layout-ok` elements are exempt).
 
