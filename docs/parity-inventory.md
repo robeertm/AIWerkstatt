@@ -187,3 +187,13 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 | Release | **Fix orders overtaken by a release** (private: UF) | **no counterpart (checked)** | the public train proposes a fix (`fix_proposal`) only for the red gate of the same commit; there is no recurring gap order that a later release can overtake |
 | Release | **Version at merge for small services** (private: VV) | **no counterpart (checked)** | the public merge is a fast-forward; the train assigns the version itself (`plan_version`) |
 | Plans | **Paused plan order not counted as running** (private: PZ) | **no counterpart (checked)** | the public pool has no separate pause state next to a running order; a pause stops the container |
+
+## Parity check, private wave 17 ("AP17")
+
+| Area | Feature | Status | Note |
+| --- | --- | --- | --- |
+| Tests | **Calendar rot: tests re-measured under an advanced clock** (private: KV) | **no counterpart (checked)** | a one-off measurement of fixed dates against a shifted clock on throw-away copies; the public tests use fixed fake timestamps that are compared with each other, not with the wall clock (inspected: date literals in `backend/tests`), and no clock-shifting tool is part of the product; a recurring clock guard would be an operator tool |
+| Pool | **Self-healing for version drift between hosts** (private: VD) | **no counterpart (checked)** | the private side keeps copies of its tools on several hosts and aligns them; the public product ships as one image per release and the updater swaps the whole image, so no per-file copy can drift |
+| Review | **Review lead time: segments and bottleneck, night-report figure** (private: PD) | **no counterpart (checked)** | the public review stores start and end per job and step (`review_jobs`) and the Chief night report lists them; an operator watchdog with a time budget per segment belongs to the private review department |
+| Queue | **Fewer questions to the coordinator: register hits in the start prompt, one hint** (private: RF) | **no counterpart (checked)** | there is no coordinator seat with a decision register in the public app; a worker asks the person at the task directly and the knowledge base is already part of the context pack (`context_pack.py`) |
+| Pool | **Lane choice: heavy browser runs go to the NAS first under host load, throttled otherwise** (private: LV) | **no counterpart (checked)** | host-specific placement between one operator's two machines; the public app runs checks in its runner containers, and the generic remote test runner (`scripts/test-runner/`) already lets an operator choose the host per profile |

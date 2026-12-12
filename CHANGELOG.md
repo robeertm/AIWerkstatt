@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- Parity check against the private side's wave 17 recorded in `docs/parity-inventory.md` (calendar rot, version drift, review lead time, fewer questions, lane choice: all checked, none applicable to the public app).
+
 ## 0.82.0 — 2026-12-12
 
 ### Added
