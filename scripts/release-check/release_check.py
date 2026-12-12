@@ -460,7 +460,7 @@ class Checker:
             self._foreign_version(v, assets, gap)
             self._checksums(decl, v, repo, assets, gap, ok)
             self._updater(decl, v, repo, assets, gap, ok)
-            self._minisign(name, decl, v, repo, assets, gap, ok, res)
+            self._minisign(name, decl, v, repo, assets, gap, ok, res, newest)
         else:
             commit = self.net.gh_json("repos/%s/commits/%s" % (repo, tag))
             if not commit:
@@ -571,19 +571,58 @@ class Checker:
             else:
                 ok()
 
-    def _minisign(self, name, decl, v, repo, assets, gap, ok, res):
+    def _minisign_keys(self, repo, ms, tag):
+        """Key ids the file at `tag` declares: the signing key (`json_path`) plus optional further keys listed at
+        `json_path_list` (a transition list). -> (signing key or None, set of key ids). Raises ValueError/KeyError/TypeError."""
+        value = json.loads(self.net.file(repo, ms.get("repo_file"), tag) or "")
+        for part in str(ms.get("json_path") or "").split("."):
+            value = value[part]
+        pub = minisign_pubkey(str(value))
+        ids = {pub[0]}
+        listed = ms.get("json_path_list")
+        if listed:
+            more = json.loads(self.net.file(repo, ms.get("repo_file"), tag) or "")
+            for part in str(listed).split("."):
+                more = more[part]
+            for item in more if isinstance(more, list) else []:
+                ids.add(minisign_pubkey(str(item))[0])
+        return pub, ids
+
+    def _previous_final(self, repo, v):
+        """Tag of the newest final (no draft, no pre-release) release below version `v`, or None."""
+        rel = self.net.gh_json("repos/%s/releases?per_page=30" % repo) or []
+        cand = [r for r in rel if isinstance(r, dict) and not r.get("draft") and not r.get("prerelease")
+                and vt(r.get("tag_name")) and vt(r["tag_name"]) < vt(v)]
+        return max(cand, key=lambda x: vt(x["tag_name"]))["tag_name"] if cand else None
+
+    def _predecessor_knows_key(self, repo, ms, v, pub, gap, ok, res):
+        """Signing-key rule: a client on the previous release only trusts the keys that release knows. If the new version is
+        signed with a key the previous one does not list, the in-app update fails for everybody. Unknown stays a visible hint."""
+        prev = self._previous_final(repo, v)
+        if not prev:
+            return
+        try:
+            _, known = self._minisign_keys(repo, ms, prev)
+        except (ValueError, KeyError, TypeError):
+            res["hints"].append("signing key of %s not readable - key hand-over not checked" % prev)
+            return
+        if pub[0] in known:
+            ok()
+        else:
+            gap("signature", "signing-key", "v%s is signed with a key that %s does not know: clients on %s cannot "
+                "verify the update (ship a bridge version that lists the new key first)" % (v, prev, prev))
+
+    def _minisign(self, name, decl, v, repo, assets, gap, ok, res, newest=True):
         ms = decl.get("minisign")
         if not isinstance(ms, dict):
             return
         try:
-            raw = self.net.file(repo, ms.get("repo_file"), "v" + v) or ""
-            value = json.loads(raw)
-            for part in str(ms.get("json_path") or "").split("."):
-                value = value[part]
-            pub = minisign_pubkey(str(value))
+            pub, _ = self._minisign_keys(repo, ms, "v" + v)
         except (ValueError, KeyError, TypeError):
             res["hints"].append("signing key not readable at the tag - signatures checked for presence only")
             return
+        if newest:
+            self._predecessor_knows_key(repo, ms, v, pub, gap, ok, res)
         z = self.state.setdefault(name, {})
         confirmed = z.setdefault("minisign_ok", {})
         for d in decl.get("assets") or []:

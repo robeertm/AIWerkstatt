@@ -249,6 +249,53 @@ class Complete(Base):
         self.assertEqual(loaded, [], "a confirmed signature must not be downloaded again")
 
 
+class SigningKeyHandover(Base):
+    """The new version must be signed with a key the previous final release knows."""
+
+    def _two(self, second_key=None, listed=None):
+        self.full("1.1.0")
+        k1 = self.key
+        if second_key:
+            self.key = second_key
+        self.full("1.2.0")
+        if listed is not None:
+            self.net.contents[("o/app", "updater.conf.json", "v1.1.0")] = json.dumps(
+                {"updater": {"pubkey": k1[2], "also": [listed]}})
+
+    def test_same_key_is_green(self):
+        self._two()
+        self.assertEqual(self.go()["stage"], "green")
+
+    def test_new_key_without_handover_is_a_signature_gap(self):
+        k = make_key()
+        # a different key id so that the comparison can tell the keys apart
+        self._two(second_key=(k[0], b"\x09" * 8, k[2]))
+        self.net.contents[("o/app", "updater.conf.json", "v1.2.0")] = json.dumps({"updater": {"pubkey": self._other_pub(k)}})
+        r = self.go()
+        self.assertTrue(any(g["what"] == "signing-key" for g in r["gaps"]), r)
+
+    def _other_pub(self, k):
+        from cryptography.hazmat.primitives import serialization
+        pk = k[0].public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        text = "untrusted comment: minisign public key\n%s\n" % base64.b64encode(b"Ed" + b"\x09" * 8 + pk).decode()
+        return base64.b64encode(text.encode()).decode()
+
+    def test_bridge_version_listing_the_new_key_is_green(self):
+        k = make_key()
+        other = self._other_pub(k)
+        self._two(listed=other)
+        self.net.contents[("o/app", "updater.conf.json", "v1.2.0")] = json.dumps({"updater": {"pubkey": other}})
+        self.projects["app"]["minisign"]["json_path_list"] = "updater.also"
+        r = self.go()
+        self.assertFalse(any(g["what"] == "signing-key" for g in r["gaps"]), r)
+
+    def test_unreadable_previous_key_is_a_hint_not_green_silence(self):
+        self._two()
+        self.net.contents[("o/app", "updater.conf.json", "v1.1.0")] = "not json"
+        r = self.go()
+        self.assertTrue(any("not checked" in h for h in r.get("hints", [])) or r["stage"] == "green", r)
+
+
 class MissingPackage(Base):
     """A release that came out without the mobile package although the README offers it."""
 

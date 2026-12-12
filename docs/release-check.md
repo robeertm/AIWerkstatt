@@ -32,7 +32,7 @@ without the leading `v`. Per project (key = project id):
 | `assets[]` | `pattern`, `title`, optional `signature` (e.g. `.sig`): file present, state `uploaded`, size > 0, signature partner present |
 | `checksums` | `file`, `all`: every listed entry equals the asset digest GitHub computed; with `all`, every asset is listed |
 | `updater_manifest` | `file` (e.g. `latest.json`): version, every platform URL points to an asset of this release with a `.sig`, signature equals the `.sig` content |
-| `minisign` | `repo_file`, `json_path`: public key read from the repo at the tag; `.sig` files are verified cryptographically (Ed25519, BLAKE2b prehash) |
+| `minisign` | `repo_file`, `json_path`: public key read from the repo at the tag; `.sig` files are verified cryptographically (Ed25519, BLAKE2b prehash). For the newest release the key must also be known to the previous final release (its file at its tag lists the same key id, or the optional `json_path_list` names further keys): otherwise a `signature` gap `signing-key` is raised, because clients on the previous version could not verify the update. Ship a bridge version that lists the new key first, then sign with it. An unreadable previous file is a visible hint, never a silent green |
 | `images[]` | `name`, `tags`, `latest_equal`, `signed`, `sbom`: tag `:<version>` exists, `:latest` equals it, signature / SBOM attached |
 | `version_files[]` | `repo`, `path`, `ref` (default `v{v}`), `pattern` (regex with `{v}`), `title` |
 | `pages[]` | `probe`, `title`, `patterns`: a download page must mention every pattern |

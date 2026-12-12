@@ -176,3 +176,14 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 | Review | **Roles in acceptance walks** (private: werkstatt 0.397.0) | **not mirrored** | the public acceptance walk already tests the role matrix over all routes (`test_role_matrix_all_routes.py`); the profile field is private |
 | Review | **Mac first, archive size guard** (private: werkstatt 0.385.0, 0.394.2) | **not mirrored** | depends on one operator's Mac bridge |
 | Plans | **Welfare of the plan chain: data-path rule, merge version of one app, restart window, wave drafts and evaluation** (private: werkstatt 0.383.0, 0.384.0, 0.387.0, 0.389.0, 0.393.0, 0.394.0, 0.395.0) | **private** | operator plans, one app's version file, one host's restart; nothing generic |
+
+## Parity check, private wave 16 ("AP16")
+
+| Area | Feature | Status | Note |
+| --- | --- | --- | --- |
+| Release | **Signing-key rule: the previous version must know the signing key** (private: SK) | **mirrored (Unreleased)** | `scripts/release-check/release_check.py` `_predecessor_knows_key` for the `minisign` declaration (previous final release, optional `json_path_list` as transition list); tests `SigningKeyHandover`; no-network pre-tag command and other signature families (APK lineage, Sigstore, cosign) have no counterpart because the public check declares minisign only |
+| Release | **Release without an agent after a green merge** (private: RA) | **no counterpart (checked)** | the public train already runs gate, tag, verify and promote itself after approval and never opens an agent order; no host roll-out step exists |
+| Release | **Train metrics: one line per gate run** (private: ZK) | **not mirrored** | the public train stores each run with start, end and result in its own table (`list_trains`); an aggregate report and night-report entry belong to the operator's night run |
+| Release | **Fix orders overtaken by a release** (private: UF) | **no counterpart (checked)** | the public train proposes a fix (`fix_proposal`) only for the red gate of the same commit; there is no recurring gap order that a later release can overtake |
+| Release | **Version at merge for small services** (private: VV) | **no counterpart (checked)** | the public merge is a fast-forward; the train assigns the version itself (`plan_version`) |
+| Plans | **Paused plan order not counted as running** (private: PZ) | **no counterpart (checked)** | the public pool has no separate pause state next to a running order; a pause stops the container |
