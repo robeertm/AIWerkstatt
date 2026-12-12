@@ -266,16 +266,22 @@ class DefaultSources(Base):
 
     def test_tasks_and_health_sources_report_real_data(self):
         import db
-        # The task table is shared by the whole run: another test (or a worker thread it started) may still hold a
-        # queued/running row. Those are not this test's rows, so count them first and expect exactly them as "open".
-        open_before = db.query_one("SELECT COUNT(*) n FROM tasks WHERE status IN ('queued','running','retrying','waiting')")["n"]
+        # The task table of the shared engine database is written by many other tests (and worker threads they start),
+        # so this test works on a private database of its own and counts nothing but its own rows.
+        old_conn, old_path = db._conn, db._DB
+        db._conn, db._DB = None, os.path.join(self.t, "tasks-private.db")
+
+        def restore():
+            if db._conn is not None:
+                db._conn.close()
+            db._conn, db._DB = old_conn, old_path
+        self.addCleanup(restore)
+        open_before = 0
         tid = db.execute("INSERT INTO threads(project_id, title, created_at) VALUES ('p', 'Fix the thing', '2026-12-02T01:00:00Z')").lastrowid
         db.execute("INSERT INTO tasks(thread_id, kind, status, created_at, finished_at, error) VALUES (?, 'new', 'failed', "
                    "'2026-12-02T01:00:00Z', '2026-12-02T02:00:00Z', 'boom')", (tid,))
         db.execute("INSERT INTO tasks(thread_id, kind, status, created_at, finished_at) VALUES (?, 'new', 'done', "
                    "'2026-12-02T01:00:00Z', '2026-12-02T03:00:00Z')", (tid,))
-        self.addCleanup(db.execute, "DELETE FROM tasks WHERE thread_id=?", (tid,))
-        self.addCleanup(db.execute, "DELETE FROM threads WHERE id=?", (tid,))
         from firm import register
         register.announce("svc-a", "Service A", "p", every_s=60)
         register.beat("svc-a", "error", "it broke", now=NOON - 100)
