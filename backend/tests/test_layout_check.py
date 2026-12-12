@@ -91,6 +91,9 @@ class Browser(unittest.TestCase):
         # 3 of 4 columns in the last row
         self.assertTrue([b for b in by.get("half_row", []) if b["element"] == "div#gap" and "3 of 4" in b["measured"]], d["findings"])
 
+        # twin tiles 190 and 150 px wide in one row
+        self.assertTrue([b for b in by.get("siblings_unequal", []) if b["element"] == "div#twins" and "190/150" in b["measured"]], d["findings"])
+
     def test_rules_good_probe_is_clean(self):
         rc, d = self.run_fix("layout_rules_good.html", "390")
         self.assertEqual((rc, d["open"]), (0, 0), d["findings"])

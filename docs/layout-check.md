@@ -18,6 +18,7 @@ Options: `--click SELECTOR` (open a view before measuring), `--wait`, `--tap-min
 | `uneven_bottoms` | cards in one row end at different heights |
 | `edges_misaligned` | full rows of a grid do not share left/right edges |
 | `half_row` | the last row holds one lonely card, or is incomplete in a grid of 3 or more columns (for example 3 of 4) and does not reach the right edge; a wider last card that fills the row is no hole |
+| `siblings_unequal` | like siblings (same tag and class set, same parent) in one row differ in size by more than 1 px; chips and buttons that carry text may differ in width, only their height must match |
 | `hole_in_grid` | a gap wider than two grid gaps between neighbours |
 | `duplicate` | two siblings with the same text |
 | `clipped`, `clipped_ellipsis` | text cut off, or `...` although there is room beside it, or with less than 60 % of the text visible (above that, with no room beside it, only a hint) |

@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Layout check: new kind `siblings_unequal`. Like siblings (same tag and class set, same parent) standing in one row must have the same size within 1 px; chips and buttons that carry text may differ in width, only their height must match.
+
+### Changed
+- Parity check against the private side's wave 18 recorded in `docs/parity-inventory.md` (sibling rule mirrored; train liveness rule, merge union for doc appends and wait marks for UI runs have no counterpart).
+
 ## 0.83.0 — 2026-12-12
 
 ### Added

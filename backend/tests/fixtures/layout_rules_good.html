@@ -17,5 +17,8 @@
 <div class="g4" id="full"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card">G<br>x</div><div class="card">H<br>x</div></div>
 <div class="g4" id="on-purpose" data-layout-ok="on purpose: seven values, the gap stays so that all cards are equal"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card">G<br>x</div></div>
 <div class="g4" id="wide"><div class="card">A<br>x</div><div class="card">B<br>x</div><div class="card">C<br>x</div><div class="card">D<br>x</div><div class="card">E<br>x</div><div class="card">F<br>x</div><div class="card" style="grid-column:span 2">G wide<br>x</div></div>
+<!-- like tiles of equal size; chips with different text may differ in width -->
+<div id="twins" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:14px"><div class="tile" style="width:150px;height:120px;background:#e8eef8">Ring one</div><div class="tile" style="width:150px;height:120px;background:#e8eef8">Ring two</div></div>
+<div id="chips" style="display:flex;gap:6px;margin-bottom:14px"><span class="chip" style="display:inline-block;height:28px;padding:0 8px;background:#e8eef8">Short</span><span class="chip" style="display:inline-block;height:28px;padding:0 8px;background:#e8eef8">A much longer chip text</span></div>
 <script>var e=document.getElementById('ell-light');e.style.width='1px';var c=e.scrollWidth;var w=Math.round(c*0.75);e.style.width=w+'px';e.parentNode.style.width=w+'px';</script>
 </body></html>

@@ -23,6 +23,8 @@ Kinds (severity):
   clipped               text/chip cut off at the edge (overflow hidden/clip)                                 high
   clipped_ellipsis      "..." by text-overflow although there is room beside it, or less than 60 % visible    medium
   select_clipped        a drop-down shows its chosen option cut off (the chosen text is wider than the box)   high
+  siblings_unequal      like siblings (same tag and classes, same parent) in one row differ in size by more     medium
+                        than 1 px; text chips and buttons may differ in width, only their height must match
   sticks_out_of_card    text runs beyond the edge of its card                                                high
   horizontal_overflow   page wider than the screen                                                           high
   outside_viewport      element outside the screen, not inside a scroller                                    high
@@ -53,7 +55,7 @@ HEIGHTS = {320: 568, 375: 812, 390: 844, 430: 932, 1440: 900, 1512: 982, 1280: 8
 
 SEVERITY = {
     "uneven_bottoms": "high", "edges_misaligned": "medium", "half_row": "medium", "hole_in_grid": "medium",
-    "duplicate": "high", "page_error": "high", "clipped": "high", "clipped_ellipsis": "medium", "select_clipped": "high",
+    "siblings_unequal": "medium", "duplicate": "high", "page_error": "high", "clipped": "high", "clipped_ellipsis": "medium", "select_clipped": "high",
     "sticks_out_of_card": "high", "horizontal_overflow": "high", "outside_viewport": "high",
     "tap_target_small": "high", "raw_identifier": "high", "scroll_no_hint": "medium", "foreign_language": "medium",
     "empty_space_hint": "low", "ellipsis_hint": "low",
@@ -181,6 +183,46 @@ LAYOUT_JS = r"""(opt) => {
           const between = kids.some((k) => { if (cards.includes(k)) return false; const kr = k.getBoundingClientRect();
             return kr.left >= before.right - 1 && kr.right <= after.left + 1 && kr.bottom > rw.from && kr.top < rw.to; });
           if (hole > gap * 2 + 12 && !between) { add('hole_in_grid', c, 'gap ' + rd(hole) + ' px between "' + snippet(rw.items[i - 1].k).slice(0, 18) + '" and "' + snippet(rw.items[i].k).slice(0, 18) + '" (grid gap ' + rd(gap) + ' px)'); break; }
+        }
+      }
+    }
+  }
+
+  // ---- 1b. like siblings in one row (same tag and same class set, same parent): same size within 1 px
+  const seenSib = new Set();
+  for (const el of all) {
+    const p = el.parentElement;
+    if (!p || seenSib.has(p) || p.children.length < 2 || p.children.length > 60) continue;
+    seenSib.add(p);
+    const groups = new Map();
+    for (const k of Array.from(p.children)) {
+      if (SKIP_TAG.has(k.tagName.toUpperCase()) || !visible(k) || okReason(k) || !k.className || typeof k.className !== 'string') continue;
+      const ps = getComputedStyle(k).position;
+      if (ps === 'absolute' || ps === 'fixed') continue;
+      const key = k.tagName + '.' + k.className.trim().split(/\s+/).sort().join('.');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(k);
+    }
+    for (const [key, list] of groups) {
+      if (list.length < 2) continue;
+      const bx = list.map((k) => ({k, r: k.getBoundingClientRect()})).filter((b) => b.r.width >= 24 && b.r.height >= 16);
+      if (bx.length < 2) continue;
+      const rows = [];
+      for (const b of bx) {
+        const mid = (b.r.top + b.r.bottom) / 2;
+        const rw = rows.find((x) => Math.abs(x.mid - mid) <= 4);
+        if (rw) rw.items.push(b); else rows.push({mid, items: [b]});
+      }
+      for (const rw of rows) {
+        if (rw.items.length < 2) continue;
+        // chips and buttons that carry text may differ in width; only their height must match
+        const small = rw.items.every((b) => b.r.height <= 56 && ((b.k.innerText || '').trim().length > 0));
+        const ws = rw.items.map((b) => b.r.width), hs = rw.items.map((b) => b.r.height);
+        const dw = Math.max(...ws) - Math.min(...ws), dh = Math.max(...hs) - Math.min(...hs);
+        if ((!small && dw > 1) || dh > 1) {
+          add('siblings_unequal', p, rw.items.length + ' like siblings in one row, widths ' + ws.map(rd).join('/') + ', heights ' + hs.map(rd).join('/'),
+              rw.items.map((b) => snippet(b.k).slice(0, 20)).join(' | '));
+          break;
         }
       }
     }
