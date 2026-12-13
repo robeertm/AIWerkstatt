@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.84.2 — 2026-12-13
+
 ### Changed
 - Parity check against the private side's wave 20 recorded in `docs/parity-inventory.md` (commit checker git time limit, train metrics writer, core hours per consumer, finding book IDs and phone version list have no counterpart).
 
