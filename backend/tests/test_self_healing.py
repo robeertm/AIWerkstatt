@@ -181,6 +181,8 @@ class SelfHealing(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         engine.resurrect_stale_tasks = cls._real_heal
+        # a test sets MAX_RETRIES itself: give the module its own values back for whoever runs next
+        engine.RETRY_BASE_SEC, engine.RETRY_CAP_SEC, engine.MAX_RETRIES, engine.RETRY_MAX_AGE_SEC = cls._saved
 
     def setUp(self):
         engine.RETRY_BASE_SEC, engine.RETRY_CAP_SEC, engine.MAX_RETRIES, \
