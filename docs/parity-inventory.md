@@ -216,3 +216,13 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 | Review | **Walk library: cancelled-request messages after a page change are tool noise** (private: RA) | **mirrored (Unreleased)** | `is_navigation_noise` in `scripts/acceptance_rundgang.py` (console and page errors, 5 second window after a main-frame navigation); test `NavigationNoise` in `backend/tests/test_acceptance_rundgang.py`; the shared walk library itself has no counterpart, each public walk script has its own handler |
 | Plans | **Idle time counts only free build seats** (private: LL) | **no counterpart (checked)** | the public capacity view (`backend/firm/capacity.py`) reports idle seats per department as a plain count and has no idle-time metric or alarm that could count review seats by mistake |
 | Knowledge | **Archive writer diverts notes that would pass the size limit of the knowledge store, with a warning at 90 %** (private: WG) | **no counterpart (checked)** | the public knowledge store rejects a document over `MAX_BYTES` with a clear message (`backend/firm/knowledge.py`); there is no sorter that appends notes to master documents |
+
+## Parity check, private wave 20 ("AP20")
+
+| Area | Feature | Status | Note |
+| --- | --- | --- | --- |
+| Release | **Commit checker: a time limit per git call (fetch, remote listing)** (private: CT) | **no counterpart (checked)** | the public product has no commit checker that sweeps clones; the release train talks to the forge over HTTP only, and every request there already carries `TIMEOUT_S` (`backend/firm/forge.py`) |
+| Release | **Train metrics: the writer for the gate-run log must not fail silently** (private: ZK) | **no counterpart (checked)** | the public train keeps its runs in the `release_trains` table with start, state and end; there is no separate log file, no file permission split between users and no metrics page |
+| Pool | **Core hours per permanent consumer from cgroup counters** (private: KS) | **no counterpart (checked)** | the public pool only reads the host load per core for its remaining-time estimate (`backend/eta.py`); it has no load log, no per-service accounting and no cgroup access |
+| Review | **Finding book: unique finding IDs and a stock of noise entries** (private: BZ) | **no counterpart (checked)** | the public review stores one finding file per job (`review_jobs.py`), keyed by the unique job ID, so IDs cannot collide; there is no aggregated finding book and no import from source files |
+| Issue watch | **Compact version list in the page head on a phone** (private: IW) | **no counterpart (checked)** | the public issue view (`frontend/src/issues.ts`) shows cases and stages and has no list of installed versions in its head |
