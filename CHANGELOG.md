@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Flaky tests that depended on test order: the night report tasks test now uses a private database instead of the shared task table, the pool snapshot remaining-time test ignores finished tasks left by other tests, and the self-healing tests restore the retry settings after the class. Verified with 20 random-order runs.
+
 ## 0.82.0 — 2026-12-12
 
 ### Added
