@@ -8,6 +8,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - Acceptance walk: the engine's "due to access control checks" and "Frame load interrupted" messages for requests that a page change cancelled count as tool noise when the page navigated within the last 5 seconds; the same text later is still an error.
+- Flaky tests that depended on test order: the night report tasks test now uses a private database instead of the shared task table, the pool snapshot remaining-time test ignores finished tasks left by other tests, and the self-healing tests restore the retry settings after the class. Verified with 20 random-order runs.
 
 ### Changed
 - Parity check against the private side's wave 19 recorded in `docs/parity-inventory.md` (walk noise mirrored; commit checker time budget, idle-time rule and archive size guard have no counterpart).
