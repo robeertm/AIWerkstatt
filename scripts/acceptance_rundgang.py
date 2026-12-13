@@ -101,6 +101,19 @@ def totp(secret, ts):
     return str((struct.unpack(">I", mac[off:off + 4])[0] & 0x7FFFFFFF) % 1000000).zfill(6)
 
 
+NAVIGATION_NOISE = ("due to access control checks", "Frame load interrupted")
+NAVIGATION_WINDOW_S = 5.0
+
+
+def is_navigation_noise(text, seconds_since_navigation):
+    """The engine reports requests that a page change cancelled as an error; that is tool noise, not an app error.
+
+    Only when the page navigated within the last few seconds; the same text long after a navigation stays an error."""
+    if seconds_since_navigation is None or seconds_since_navigation > NAVIGATION_WINDOW_S:
+        return False
+    return any(n in (text or "") for n in NAVIGATION_NOISE)
+
+
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -208,6 +221,8 @@ class Round:
         cx.add_init_script("localStorage.setItem('aiw_onboarded','1'); localStorage.setItem('aiw_lang','%s')" % lang)
         p = cx.new_page()
         p.aiw_errors, p.aiw_firm_calls = [], []
+        nav = {"at": None}
+        p.on("framenavigated", lambda f: nav.update(at=time.monotonic()) if f == p.main_frame else None)
         self.pages.append(p)
 
         def on_console(m):
@@ -216,10 +231,12 @@ class Round:
             # a refused write (403 asking for the fresh confirmation) is logged by the engine as a failed resource; the
             # response watcher below judges HTTP answers
             if m.type == "error" and "Refused to apply" not in t and "Content Security Policy" not in t \
-                    and "Failed to load resource" not in t:
+                    and "Failed to load resource" not in t \
+                    and not is_navigation_noise(t, None if nav["at"] is None else time.monotonic() - nav["at"]):
                 p.aiw_errors.append("console: " + t[:200])
         p.on("console", on_console)
-        p.on("pageerror", lambda e: p.aiw_errors.append("pageerror: %s" % str(e)[:200]))
+        p.on("pageerror", lambda e: p.aiw_errors.append("pageerror: %s" % str(e)[:200])
+             if not is_navigation_noise(str(e), None if nav["at"] is None else time.monotonic() - nav["at"]) else None)
 
         def on_response(r):
             if "/api/" not in r.url:

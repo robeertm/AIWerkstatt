@@ -87,3 +87,14 @@ class Table(FreshStore):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NavigationNoise(unittest.TestCase):
+    def test_noise_only_right_after_a_page_change(self):
+        m = load_script()
+        txt = "Fetch API cannot load https://x/api/y due to access control checks."
+        self.assertTrue(m.is_navigation_noise(txt, 1.0))
+        self.assertTrue(m.is_navigation_noise("Frame load interrupted", 0.0))
+        self.assertFalse(m.is_navigation_noise(txt, 30.0))
+        self.assertFalse(m.is_navigation_noise(txt, None))
+        self.assertFalse(m.is_navigation_noise("TypeError: x is undefined", 1.0))

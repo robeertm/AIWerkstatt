@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Acceptance walk: the engine's "due to access control checks" and "Frame load interrupted" messages for requests that a page change cancelled count as tool noise when the page navigated within the last 5 seconds; the same text later is still an error.
+
+### Changed
+- Parity check against the private side's wave 19 recorded in `docs/parity-inventory.md` (walk noise mirrored; commit checker time budget, idle-time rule and archive size guard have no counterpart).
+
 ## 0.84.0 — 2026-12-12
 
 ### Added

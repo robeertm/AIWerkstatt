@@ -207,3 +207,12 @@ copy), and run `python3 backend/scrub/scan.py .` before pushing.
 | Release | **One liveness, hang and abort rule for every gate path** (private: ZL) | **no counterpart (checked)** | the public train has a single gate path in `release_train.py`, with one stall rule (`stall_state`, reported once as `release.train.stalled`); there is no chain, no second gate wrapper and no foreign gate that could run beside it |
 | Plans | **Merge resolves pure appends in doc files** (private: MK) | **no counterpart (checked)** | the public merge is a fast-forward after a rebase by the builder and the train assigns the version; there is no merge helper (same finding as MJ in wave 15) |
 | Queue | **Wait marks: a seat waits only for its own UI runs** (private: UW) | **no counterpart (checked)** | the public pool has no shared host with several seats polling process lists; each run is its own container and the app tracks it by task id |
+
+## Parity check, private wave 19 ("AP19")
+
+| Area | Feature | Status | Note |
+| --- | --- | --- | --- |
+| Release | **Commit checker: fewer recomputations and a time budget per run** (private: PP) | **no counterpart (checked)** | the private checker sweeps hundreds of finished orders across many clones every 15 minutes; the public app has no such sweep or timer, and the train verifies one commit at a time |
+| Review | **Walk library: cancelled-request messages after a page change are tool noise** (private: RA) | **mirrored (Unreleased)** | `is_navigation_noise` in `scripts/acceptance_rundgang.py` (console and page errors, 5 second window after a main-frame navigation); test `NavigationNoise` in `backend/tests/test_acceptance_rundgang.py`; the shared walk library itself has no counterpart, each public walk script has its own handler |
+| Plans | **Idle time counts only free build seats** (private: LL) | **no counterpart (checked)** | the public capacity view (`backend/firm/capacity.py`) reports idle seats per department as a plain count and has no idle-time metric or alarm that could count review seats by mistake |
+| Knowledge | **Archive writer diverts notes that would pass the size limit of the knowledge store, with a warning at 90 %** (private: WG) | **no counterpart (checked)** | the public knowledge store rejects a document over `MAX_BYTES` with a clear message (`backend/firm/knowledge.py`); there is no sorter that appends notes to master documents |
