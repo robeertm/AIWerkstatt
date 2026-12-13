@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 _TMP_DATA = tempfile.mkdtemp(prefix="aiw-snap-data-")
 _TMP_WS = tempfile.mkdtemp(prefix="aiw-snap-ws-")
@@ -104,6 +105,10 @@ class PoolSnapshot(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("AIWERKSTATT_PROGRESS_DIR") if old is None
                         else os.environ.__setitem__("AIWERKSTATT_PROGRESS_DIR", old))
         o = Snap()
+        # "unknown" below is the no-experience path: finished tasks of other tests in the shared task table must not count
+        p = mock.patch.object(Snap, "_experience_s", lambda self: None)
+        p.start()
+        self.addCleanup(p.stop)
         t1 = o.add_run("alpha")
         o.add_run("beta")
         drop(201, "gamma", 9001)
