@@ -56,87 +56,87 @@ No SaaS, no lock-in, no data leaving your box. Bring your own AI key.
 
 **Watch the agent work — every step it takes — and jump in any time. It builds, deploys, and keeps going as you chat. Stop or steer it whenever.**
 
-<img src="docs/screenshots/14-live-agent.png" alt="A live task thread: a vital-signs line (command running for 1 min, last activity, task since), the agent's step-by-step activity feed with a timestamp on every line, a live session bar, and a Stop button" width="860">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/14-live-agent-dark.png"><img src="docs/screenshots/14-live-agent.png" alt="A live task thread: a vital-signs line (command running for 1 min, last activity, task since), the agent's step-by-step activity feed with a timestamp on every line, a live session bar, and a Stop button" width="860"></picture>
 
 </div>
 
 **The agent at work, across the project**
 
-<p align="center"><img src="docs/screenshots/13-activity.png" alt="Project view with a live activity ticker and an unread badge" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/13-activity-dark.png"><img src="docs/screenshots/13-activity.png" alt="Project view with a live activity ticker and an unread badge" width="640"></picture></p>
 
 **The finished conversation**
 
-<p align="center"><img src="docs/screenshots/04-thread.png" alt="A completed task thread with an Open live link" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/04-thread-dark.png"><img src="docs/screenshots/04-thread.png" alt="A completed task thread with an Open live link" width="640"></picture></p>
 
 **Your project gallery**
 
-<p align="center"><img src="docs/screenshots/02-gallery.png" alt="Project gallery with the Agents at work strip: slot switch, remaining time per run, waiting orders and test runner load" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/02-gallery-dark.png"><img src="docs/screenshots/02-gallery.png" alt="Project gallery with the Agents at work strip: slot switch, remaining time per run, waiting orders and test runner load" width="640"></picture></p>
 
 **Priority in the queue** — urgent, next, up/down and drag and drop for waiting orders (running orders are never touched)
 
-<p align="center"><img src="docs/screenshots/15-queue-priority.png" alt="The Queue list of the Agents at work strip: waiting orders in start order, one marked urgent, buttons for urgent, next, up and down" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/15-queue-priority-dark.png"><img src="docs/screenshots/15-queue-priority.png" alt="The Queue list of the Agents at work strip: waiting orders in start order, one marked urgent, buttons for urgent, next, up and down" width="640"></picture></p>
 
 **Build → review flow** — builders hand over and are free at once, reviewers have their own slot, rework goes back to the same builder session
 
-<p align="center"><img src="docs/screenshots/16-review-flow.png" alt="Agents at work with one slot reserved for a reviewer, and the Build to review flow card: counts for plan, build, review, rework, release and live, one row per task with its stage, round and state, and the reviewer slot switch" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/16-review-flow-dark.png"><img src="docs/screenshots/16-review-flow.png" alt="Agents at work with one slot reserved for a reviewer, and the Build to review flow card: counts for plan, build, review, rework, release and live, one row per task with its stage, round and state, and the reviewer slot switch" width="640"></picture></p>
 
 **Quota controller** — keeps the weekly spend of a plan on a target curve (90 % twelve hours before the reset) by moving the number of build slots; urgent orders keep a reserve, a person's slot setting always wins, and it only watches until you switch it on ([details](docs/quota-controller.md))
 
-<p align="center"><img src="docs/screenshots/17-quota-controller.png" alt="The Quota card: mode buttons Off, Observe and On, one sentence about the state, four figures (used, target now, gap, build slots), and the week chart with the target curve, the used line, the forecast and the goal marker" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/17-quota-controller-dark.png"><img src="docs/screenshots/17-quota-controller.png" alt="The Quota card: mode buttons Off, Observe and On, one sentence about the state, four figures (used, target now, gap, build slots), and the week chart with the target curve, the used line, the forecast and the goal marker" width="640"></picture></p>
 
 **Your own machines** — let agents reach a desktop, laptop, server or NAS: add it on the Machines page, run the downloaded setup once, choose read, folders or full rights per project; every access is audited and one click revokes it ([details](docs/remote-machines.md))
 
 **Inside a project**
 
-<p align="center"><img src="docs/screenshots/03-project.png" alt="Project view with per-project provider and model" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/03-project-dark.png"><img src="docs/screenshots/03-project.png" alt="Project view with per-project provider and model" width="640"></picture></p>
 
 **Connect any AI provider**
 
-<p align="center"><img src="docs/screenshots/05-providers.png" alt="Connect Claude, OpenAI or Gemini — or use the zero-key demo" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/05-providers-dark.png"><img src="docs/screenshots/05-providers.png" alt="Connect Claude, OpenAI or Gemini — or use the zero-key demo" width="640"></picture></p>
 
 **The live app it built**
 
-<p align="center"><img src="docs/screenshots/06-live-app.png" alt="A live app the agent built, served from its own container" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/06-live-app-dark.png"><img src="docs/screenshots/06-live-app.png" alt="A live app the agent built, served from its own container" width="640"></picture></p>
 
 **Publish — leak-scanned first**
 
-<p align="center"><img src="docs/screenshots/10-publish.png" alt="Publish panel: scan for secrets, download a zip, or push to GitHub" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/10-publish-dark.png"><img src="docs/screenshots/10-publish.png" alt="Publish panel: scan for secrets, download a zip, or push to GitHub" width="640"></picture></p>
 
 **See what it costs**
 
-<p align="center"><img src="docs/screenshots/08-usage.png" alt="Usage: tokens and cost, today and all-time, per provider" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/08-usage-dark.png"><img src="docs/screenshots/08-usage.png" alt="Usage: tokens and cost, today and all-time, per provider" width="640"></picture></p>
 
 **Manage your household or team**
 
-<p align="center"><img src="docs/screenshots/09-users.png" alt="Admin user manager" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/09-users-dark.png"><img src="docs/screenshots/09-users.png" alt="Admin user manager" width="640"></picture></p>
 
 **Your account &amp; PIN**
 
-<p align="center"><img src="docs/screenshots/11-account.png" alt="Change your PIN" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/11-account-dark.png"><img src="docs/screenshots/11-account.png" alt="Change your PIN" width="640"></picture></p>
 
 **Pick a model for a single task**
 
-<p align="center"><img src="docs/screenshots/12-task-model.png" alt="New task form with the optional Model field, set to Sonnet 5.5 for this one task" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/12-task-model-dark.png"><img src="docs/screenshots/12-task-model.png" alt="New task form with the optional Model field, set to Sonnet 5.5 for this one task" width="640"></picture></p>
 
 **A task in progress**
 
-<p align="center"><img src="docs/screenshots/12-working.png" alt="A running task with the live feed, model and effort chips and a Stop button" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/12-working-dark.png"><img src="docs/screenshots/12-working.png" alt="A running task with the live feed, model and effort chips and a Stop button" width="640"></picture></p>
 
 **A short first-run guide**
 
-<p align="center"><img src="docs/screenshots/07-onboarding.png" alt="Onboarding overlay" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/07-onboarding-dark.png"><img src="docs/screenshots/07-onboarding.png" alt="Onboarding overlay" width="640"></picture></p>
 
 **Simple PIN sign-in**
 
-<p align="center"><img src="docs/screenshots/01-login.png" alt="PIN login screen" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/01-login-dark.png"><img src="docs/screenshots/01-login.png" alt="PIN login screen" width="640"></picture></p>
 
 **On a phone**
 
-<p align="center"><img src="docs/screenshots/03-project-phone.png" alt="Project view on a phone (390 px wide): provider, model and effort fields share one width inside the card" width="300"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/03-project-phone-dark.png"><img src="docs/screenshots/03-project-phone.png" alt="Project view on a phone (390 px wide): provider, model and effort fields share one width inside the card" width="300"></picture></p>
 
-<p align="center"><img src="docs/screenshots/12-task-model-phone.png" alt="New task form on a phone (cropped to the form) with the Model field inside the card" width="300"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/12-task-model-phone-dark.png"><img src="docs/screenshots/12-task-model-phone.png" alt="New task form on a phone (cropped to the form) with the Model field inside the card" width="300"></picture></p>
 
-<p align="center"><img src="docs/screenshots/10-publish-phone.png" alt="Publish panel on a phone (cropped to the panel)" width="300"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/10-publish-phone-dark.png"><img src="docs/screenshots/10-publish-phone.png" alt="Publish panel on a phone (cropped to the panel)" width="300"></picture></p>
 
 ## ✨ Why AIWerkstatt
 
@@ -423,39 +423,39 @@ Demo data only; every picture shows the real pages.
 
 **Company** — the Chief, the Build and Review departments with their busy and free slots, and the watchers with an emergency stop each
 
-<p align="center"><img src="docs/screenshots/18-company.png" alt="Company view: the Chief card with mode, model and open questions, the Build department with two busy slots, the Review department with one busy slot, and the watchers with an emergency stop" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/18-company-dark.png"><img src="docs/screenshots/18-company.png" alt="Company view: the Chief card with mode, model and open questions, the Build department with two busy slots, the Review department with one busy slot, and the watchers with an emergency stop" width="640"></picture></p>
 
 **Chief chat** — one conversation; the Chief asks a question or proposes a task, and nothing starts without a click
 
-<p align="center"><img src="docs/screenshots/19-chat.png" alt="Chief chat with messages and attachments, a question with two answer buttons, a task proposal with Approve and Reject, and the At work now panel" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/19-chat-dark.png"><img src="docs/screenshots/19-chat.png" alt="Chief chat with messages and attachments, a question with two answer buttons, a task proposal with Approve and Reject, and the At work now panel" width="640"></picture></p>
 
 **Knowledge** — plain markdown notes with search, kinds, history and restore
 
-<p align="center"><img src="docs/screenshots/20-knowledge.png" alt="Knowledge page: the list of notes by kind on the left and one open note with its text, a table and a code block on the right" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/20-knowledge-dark.png"><img src="docs/screenshots/20-knowledge.png" alt="Knowledge page: the list of notes by kind on the left and one open note with its text, a table and a code block on the right" width="640"></picture></p>
 
 **Plans** — larger goals as plans with a reserve, priority, pause and approval
 
-<p align="center"><img src="docs/screenshots/21-plans.png" alt="Plans page: a reserve figure, filters by state, and four plan cards with progress bars" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/21-plans-dark.png"><img src="docs/screenshots/21-plans.png" alt="Plans page: a reserve figure, filters by state, and four plan cards with progress bars" width="640"></picture></p>
 
 **Issues** — cases from your repositories with analysis, trust level and answer deadline
 
-<p align="center"><img src="docs/screenshots/22-issues.png" alt="Issues page: counters for open, overdue and waiting cases and four case cards with stage, reporter trust and deadline" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/22-issues-dark.png"><img src="docs/screenshots/22-issues.png" alt="Issues page: counters for open, overdue and waiting cases and four case cards with stage, reporter trust and deadline" width="640"></picture></p>
 
 **Releases** — one train per repository with its gate steps and an approval button
 
-<p align="center"><img src="docs/screenshots/23-releases.png" alt="Releases page: two repositories with main version, latest release, a train with seven steps, gate results and the Approve release and Cancel train buttons" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/23-releases-dark.png"><img src="docs/screenshots/23-releases.png" alt="Releases page: two repositories with main version, latest release, a train with seven steps, gate results and the Approve release and Cancel train buttons" width="640"></picture></p>
 
 **Updates** — your own containers kept current with care
 
-<p align="center"><img src="docs/screenshots/24-updates.png" alt="Updates page: update watch status with an emergency stop, the own-stack card, filters and container cards with installed and available versions" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/24-updates-dark.png"><img src="docs/screenshots/24-updates.png" alt="Updates page: update watch status with an emergency stop, the own-stack card, filters and container cards with installed and available versions" width="640"></picture></p>
 
 **Night report** — one tickable report per night
 
-<p align="center"><img src="docs/screenshots/25-report.png" alt="Reports page: the list of nightly reports and one open report with sections of overdue decisions and tasks, each item with a checkbox" width="640"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/25-report-dark.png"><img src="docs/screenshots/25-report.png" alt="Reports page: the list of nightly reports and one open report with sections of overdue decisions and tasks, each item with a checkbox" width="640"></picture></p>
 
 **On a phone**
 
-<p align="center"><img src="docs/screenshots/18-company-phone.png" alt="Company view on a phone: the Chief card and the Build department above a bottom navigation" width="300"> <img src="docs/screenshots/19-chat-phone.png" alt="Chief chat on a phone with a question, a proposal and the message field above a bottom navigation" width="300"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/18-company-phone-dark.png"><img src="docs/screenshots/18-company-phone.png" alt="Company view on a phone: the Chief card and the Build department above a bottom navigation" width="300"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/19-chat-phone-dark.png"><img src="docs/screenshots/19-chat-phone.png" alt="Chief chat on a phone with a question, a proposal and the message field above a bottom navigation" width="300"></picture></p>
 
 **Setup:** admins open the setup wizard (and later the switch page under *Settings*) and pick `off`, `simple` or `full`. Safe
 defaults apply everywhere (Chief observes, quota controller observes, issue posts need a click, update watch observes). A demo

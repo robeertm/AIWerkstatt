@@ -6,7 +6,9 @@ Run (after `cd frontend && npm run build`, needs playwright + Pillow; WebKit for
   python3 scripts/readme_images.py [--out docs/screenshots] [--work DIR] [--only 02,18,25]
   python3 scripts/readme_images.py --check [--out docs/screenshots]   # strict: every picture shows the pyproject version
 Writes 01-17 (scripts/readme_scenes.py: the classic app), 18-19 (company, chat), 20-25 (knowledge, plans, issues, releases,
-updates, reports) as light pictures: wide 1280 px and phone 390 px at scale 2 (the classic app wide ones at scale 2).
+updates, reports): wide 1280 px and phone 390 px at scale 2 (the classic app wide ones at scale 2). Every picture is rendered
+twice with the browser's colour scheme emulated: NN-name.png (light) and NN-name-dark.png (dark). The README shows both with
+<picture> and prefers-color-scheme (scripts/readme_images.py --check also verifies the pairs). --scheme light|dark|both.
 """
 import argparse
 import os
@@ -27,6 +29,7 @@ PAGES = [("company", "01-company", "18-company", "18-company-phone"), ("chat", "
          ("knowledge", "03-doc", "20-knowledge", None), ("plans", "01-list", "21-plans", None),
          ("issues", "01-list", "22-issues", None), ("releases", "01-list", "23-releases", None),
          ("updates", "01-list", "24-updates", None), ("reports", "01-report", "25-report", None)]
+SCHEMES = {"light": ("hell", ""), "dark": ("dunkel", "-dark")}   # scheme -> (rundgang colour name, file suffix)
 CLASSIC = ["01-login", "02-gallery", "03-project", "03-project-phone", "04-thread", "05-providers", "06-live-app", "07-onboarding",
            "08-usage", "09-users", "10-publish", "10-publish-phone", "11-account", "12-task-model", "12-task-model-phone",
            "12-working", "13-activity", "14-live-agent", "15-queue-priority", "16-review-flow", "17-quota-controller"]
@@ -74,7 +77,11 @@ def pictures_in_readme():
 
 def check(out):
     bad = []
-    for name in pictures_in_readme():
+    names = pictures_in_readme()
+    for name in names:
+        if not name.endswith("-dark.png") and name[:-4] + "-dark.png" not in names:
+            bad.append("%s: no dark picture in the README" % name)
+    for name in names:
         path = os.path.join(out, name)
         got = stamp_of(path) if os.path.isfile(path) else "missing"
         if got != world.VERSION:
@@ -90,6 +97,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "docs", "screenshots"))
     ap.add_argument("--work", default="")
     ap.add_argument("--only", default="", help="comma list of picture numbers, e.g. 02,18")
+    ap.add_argument("--scheme", default="both", choices=["light", "dark", "both"], help="which colour scheme(s) to render")
     ap.add_argument("--check", action="store_true", help="only verify the stamps against pyproject.toml")
     ap.add_argument("--crop-only", action="store_true", help="the walk-throughs already ran into --work")
     a = ap.parse_args()
@@ -103,36 +111,46 @@ def main():
     work = a.work or tempfile.mkdtemp(prefix="aiw-readme-")
     env = dict(os.environ, RUNDGANG_HOEHE="1120")   # the whole chat page in one picture
     env.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.path.expanduser("~"), ".cache", "ms-playwright"))
+    schemes = ["light", "dark"] if a.scheme == "both" else [a.scheme]
+    farben = ",".join(SCHEMES[x][0] for x in schemes)
     if not a.crop_only:
-        # the classic app (01-17)
+        # the classic app (01-17), one pass per colour scheme (dark pictures get the suffix -dark)
         sel = ",".join(sorted({n[:2] for n in CLASSIC if wanted(n)}))
         if sel:
-            subprocess.run([browser_python(), os.path.join(HERE, "readme_scenes.py"), "--out", os.path.join(work, "classic"), "--only", sel],
-                           check=True, cwd=ROOT, env=env)
+            for sch in schemes:
+                subprocess.run([browser_python(), os.path.join(HERE, "readme_scenes.py"), "--out", os.path.join(work, "classic"),
+                                "--only", sel, "--scheme", sch], check=True, cwd=ROOT, env=env)
         for script, scene, wide, phone in PAGES:
             if not (wanted(wide) or (phone and wanted(phone))):
                 continue
             wd = os.path.join(work, script)
             engine = [] if phone else ["--engine", "chromium"]
-            subprocess.run([browser_python(), os.path.join(HERE, script + "_rundgang.py"), "--out", wd,
-                            "--breiten", "390,1280" if phone else "1280", "--farben", "hell"] + engine,
-                           check=True, cwd=ROOT, env=env)
+            # the walk-throughs exit 1 on layout findings in scenes that are not README pictures: only the pictures count here
+            done = subprocess.run([browser_python(), os.path.join(HERE, script + "_rundgang.py"), "--out", wd,
+                                   "--breiten", "390,1280" if phone else "1280", "--farben", farben] + engine,
+                                  cwd=ROOT, env=env)
+            need = ["%s-%d-%s.png" % (scene, w, SCHEMES[x][0]) for x in schemes for w in ((390, 1280) if phone else (1280,))]
+            missing = [n for n in need if not os.path.isfile(os.path.join(wd, n))]
+            if missing:
+                raise SystemExit("%s_rundgang.py (exit %d) did not write %s" % (script, done.returncode, ", ".join(missing)))
     os.makedirs(a.out, exist_ok=True)
-    for n in CLASSIC:
-        src = os.path.join(work, "classic", n + ".png")
-        if wanted(n) and os.path.isfile(src):
-            save(Image.open(src), os.path.join(a.out, n + ".png"))
-    for script, scene, wide, phone in PAGES:
-        wd = os.path.join(work, script)
-        for pic, width, is_phone in ((wide, 1280, False), (phone, 390, True)):
-            if not pic or not wanted(pic):
-                continue
-            img = Image.open(os.path.join(wd, "%s-%d-hell.png" % (scene, width)))
-            if is_phone:   # one screen of the phone, not the whole page
-                img = img.crop((0, 0, img.width, min(img.height, 844 * 2)))
-            else:
-                img = trim_blank(img)
-            save(img, os.path.join(a.out, pic + ".png"))
+    for sch in schemes:
+        color, suffix = SCHEMES[sch]
+        for n in CLASSIC:
+            src = os.path.join(work, "classic", n + suffix + ".png")
+            if wanted(n) and os.path.isfile(src):
+                save(Image.open(src), os.path.join(a.out, n + suffix + ".png"))
+        for script, scene, wide, phone in PAGES:
+            wd = os.path.join(work, script)
+            for pic, width, is_phone in ((wide, 1280, False), (phone, 390, True)):
+                if not pic or not wanted(pic):
+                    continue
+                img = Image.open(os.path.join(wd, "%s-%d-%s.png" % (scene, width, color)))
+                if is_phone:   # one screen of the phone, not the whole page
+                    img = img.crop((0, 0, img.width, min(img.height, 844 * 2)))
+                else:
+                    img = trim_blank(img)
+                save(img, os.path.join(a.out, pic + suffix + ".png"))
     if not a.work:
         shutil.rmtree(work, ignore_errors=True)
     return 0

@@ -55,6 +55,18 @@ class ReadmePictures(unittest.TestCase):
         self.assertNotIn(None, stamps.values(), "pictures without a version stamp: %s" % [n for n, s in stamps.items() if s is None])
         self.assertEqual(len(set(stamps.values())), 1, "pictures from different render passes: %s" % stamps)
 
+    def test_every_picture_comes_light_and_dark_in_a_picture_element(self):
+        readme = read("README.md")
+        names = readme_pictures()
+        light = [n for n in names if not n.endswith("-dark.png")]
+        self.assertGreaterEqual(len(light), 30)
+        for n in light:
+            dark = n[:-4] + "-dark.png"
+            self.assertIn(dark, names, n + " has no dark counterpart in the README")
+            self.assertIn('<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/%s"><img src="docs/screenshots/%s"' % (dark, n),
+                          readme, n + " is not shown with <picture> and prefers-color-scheme")
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "screenshots", dark)), dark + " is missing")
+
     def test_stamp_is_not_newer_than_the_project(self):
         project = re.search(r'^version\s*=\s*"([^"]+)"', read("pyproject.toml"), re.M).group(1)
         stamp = png_stamp(os.path.join(ROOT, "docs", "screenshots", readme_pictures()[0]))

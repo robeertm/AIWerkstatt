@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- README pictures now come in a light and a dark variant: `scripts/readme_images.py` renders every picture twice with the browser's colour scheme emulated (`NN-name.png` and `NN-name-dark.png`, option `--scheme light|dark|both`, `--check` also verifies the pairs), and the README shows both with `<picture>` and `prefers-color-scheme`, so the project page matches the reader's GitHub theme. A unit test guards the pairs.
+
 ## 0.84.2 — 2026-12-13
 
 ### Changed

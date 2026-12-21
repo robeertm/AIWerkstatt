@@ -3,7 +3,7 @@
 Fixture + intercepted API answers, no backend: the built UI (frontend/dist) is served statically. The version in every
 picture is the one of pyproject.toml (demo_world.VERSION). Called by scripts/readme_images.py; can run alone:
   python3 scripts/readme_scenes.py --out DIR [--only 02,03]
-Wide pictures: Chromium 1280 px (scale 2), phone pictures: WebKit 390 px (scale 2), light.
+Wide pictures: Chromium 1280 px (scale 2), phone pictures: WebKit 390 px (scale 2), light (--scheme dark: the same scenes with a "-dark" name suffix).
 """
 import argparse
 import datetime
@@ -227,6 +227,8 @@ class Scene:
             return 200, self.update
         if path == "/api/limit":
             return 200, {"active": False}
+        if path == "/api/machines/choices":
+            return 200, {"machines": []}
         if path.endswith("/activity"):
             return 200, {"activity": self.activity}
         if path.endswith("/vault"):
@@ -246,7 +248,7 @@ button{background:#7c6cf0;color:#fff;border:0;border-radius:8px;padding:8px 14px
 <div class=p><span>Tea sampler<br><small>12.00</small></span><button>Add</button></div></main>"""
 
 
-def run(out, only=None, widths=("wide", "phone")):
+def run(out, only=None, widths=("wide", "phone"), scheme="light"):
     from playwright.sync_api import sync_playwright
     os.makedirs(out, exist_ok=True)
     srv = base.serve()
@@ -263,7 +265,7 @@ def run(out, only=None, widths=("wide", "phone")):
                 br = (pw.chromium if wide else pw.webkit).launch()
             except Exception:  # noqa: BLE001 (WebKit missing on this machine)
                 br = pw.chromium.launch()
-            opts = dict(viewport={"width": 1280 if wide else 390, "height": 900 if wide else 844}, color_scheme="light", reduced_motion="reduce",
+            opts = dict(viewport={"width": 1280 if wide else 390, "height": 900 if wide else 844}, color_scheme=scheme, reduced_motion="reduce",
                         device_scale_factor=2)
             if not wide:
                 opts.update(is_mobile=True, has_touch=True)
@@ -292,7 +294,7 @@ def run(out, only=None, widths=("wide", "phone")):
                 p.wait_for_timeout(900)
                 p.evaluate("document.getAnimations().forEach(a => { try { a.finish() } catch (e) {} })")
                 p.wait_for_timeout(150)
-                path = os.path.join(out, name + ".png")
+                path = os.path.join(out, name + ("-dark" if scheme == "dark" else "") + ".png")
                 if locator:
                     p.locator(locator).first.screenshot(path=path)
                 elif height:
@@ -388,5 +390,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", default="")
+    ap.add_argument("--scheme", default="light", choices=["light", "dark"], help="colour scheme emulated in the browser (prefers-color-scheme)")
     a = ap.parse_args()
-    run(a.out, a.only or None)
+    run(a.out, a.only or None, scheme=a.scheme)
