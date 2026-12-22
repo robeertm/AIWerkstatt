@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.85.1 — 2026-12-22
+
 ### Fixed
 - Phone header: all chips in the header (guest chip included) are at least 44 px tall and wide up to the 720 px switch to the compact header, and share one height in the row; before, the guest chip stayed 26 px between 561 and 720 px.
 
