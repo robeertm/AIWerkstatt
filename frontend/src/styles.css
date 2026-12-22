@@ -67,6 +67,8 @@ button { font: inherit; }
   .hdrwide { display: none; }
   .hdrphone { display: flex; align-items: center; gap: .5rem; }
   .hdr .hdrphone .hdricon { min-width: 44px; min-height: 44px; justify-content: center; font-size: 1.05rem; }
+  /* every chip in the phone header is a 44 px tap target, same height in the row (guest chip too, up to 720 px) */
+  .hdr .chip { min-height: 44px; min-width: 44px; justify-content: center; }
   .hdr .brand { min-width: 0; }
 }
 .hdrsheet { place-items: start center; }
