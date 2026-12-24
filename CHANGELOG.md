@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Demo company: the decision book no longer shows the raw demo key or the author word "demo"; entries read "Demo company" (German: "Demo-Firma") and the technical key is hidden for demo entries. Empty lists already explain themselves (decisions, requests, plans, gallery).
+
 ## 0.85.1 — 2026-12-22
 
 ### Fixed

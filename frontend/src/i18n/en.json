@@ -38,6 +38,7 @@
   "book.close": "Close",
   "book.confirm": "Confirm",
   "book.dec.aria": "Decision {key}",
+  "book.author.demo": "Demo company",
   "book.dec.meta": "{author} · {when}",
   "book.dec.metaRevision": "{author} · {when} · revision {n}",
   "book.edit": "Edit",

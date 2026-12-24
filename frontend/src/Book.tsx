@@ -174,6 +174,9 @@ function Requests() {
 const EMPTY = { topic: '', key: '', state: 'approved', text: '' }
 const DECISION_STATES = ['approved', 'running', 'declined', 'done', 'info']
 
+// the demo company writes as "demo" — show a name, never the raw word
+const who = (a: string) => (a === 'demo' ? t('book.author.demo') : a)
+
 function Decisions() {
   const [state, setState] = useState(''); const [topic, setTopic] = useState(''); const [q, setQ] = useState('')
   const [data, setData] = useState<DecisionList | null>(null)
@@ -234,12 +237,12 @@ function Decisions() {
       {data?.decisions.map((d) => (
         <article key={d.id} className="card pad stack bk-card" aria-label={t('book.dec.aria', { key: d.key })}>
           <div className="between bk-top">
-            <div className="bk-ids"><span className="chip nowrap bk-chip">{d.topic}</span><span className="muted bk-key">{d.key}</span></div>
+            <div className="bk-ids"><span className="chip nowrap bk-chip">{d.topic}</span>{d.source !== 'demo' && <span className="muted bk-key">{d.key}</span>}</div>
             <StatePill kind="decision" state={d.state} />
           </div>
           <div className="bk-text">{d.text}</div>
           <div className="bk-foot">
-            <div className="muted bk-meta">{d.revision > 1 ? t('book.dec.metaRevision', { author: d.author, when: ago(d.updated), n: d.revision }) : t('book.dec.meta', { author: d.author, when: ago(d.updated) })}</div>
+            <div className="muted bk-meta">{d.revision > 1 ? t('book.dec.metaRevision', { author: who(d.author), when: ago(d.updated), n: d.revision }) : t('book.dec.meta', { author: who(d.author), when: ago(d.updated) })}</div>
             <button className="btn" onClick={() => edit(d)}>{t('book.edit')}</button>
           </div>
         </article>
