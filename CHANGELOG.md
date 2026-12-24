@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Click walk-through in WebKit (phone and wide, light and dark, English and German): the header links "Machines" and "Company settings" are no longer underlined like text links (they look like the other chips), the repository filter of the issues page and the reading-proof choice of the project page are wide enough for their longest option, and the German placeholder of the task title is no longer cut off on a phone.
+
+### Added
+- `scripts/qw30_rundgang.py`: click walk-through against a real instance (every tab, project page with the new-task form, header dialogs, language switch) with layout measurement and click timing.
+
 ## 0.85.2 — 2026-12-24
 
 ### Fixed

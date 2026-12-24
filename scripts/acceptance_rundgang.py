@@ -172,7 +172,7 @@ def start_backend(py, dist, firm):
     port = free_port()
     proc = subprocess.Popen([py, "-c", "import app; app.app.run(host='127.0.0.1', port=%d, threaded=True)" % port],
                             cwd=BACKEND, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(120):
+    for _ in range(int(120 * max(1.0, FACTOR))):
         try:
             urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port, timeout=2)
             return proc, port, data
