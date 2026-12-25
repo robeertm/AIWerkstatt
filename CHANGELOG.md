@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Replace a provider key without risk: the new Claude key or sign-in code is tested with the smallest possible request first (`POST /api/providers/<id>/replace`), and only a working one is stored. A wrong key, an unreachable provider or a missing test setup leaves the old credential untouched, with a plain sentence saying why. The provider card shows "Last checked: <date>" for the last finished test. Keys are never shown and never logged.
+
 ## 0.85.2 — 2026-12-24
 
 ### Fixed

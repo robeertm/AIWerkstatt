@@ -700,6 +700,35 @@ def providers_connect(pid):
     return jsonify(ok=True, connected=True, credential=provider_signin.view(pid))
 
 
+@app.post("/api/providers/<pid>/replace")
+@admin_required
+def providers_replace(pid):
+    """Swap the stored key or token: the new one is tested first, the old one stays until that test worked."""
+    spec = providers.get_spec(pid)
+    if not spec:
+        return jsonify(error="Unknown provider."), 404
+    if pid not in provider_signin.SIGNIN_PROVIDERS:
+        return jsonify(error="cannot_test", code="cannot_test"), 409
+    d = request.get_json(silent=True) or {}
+    value = provider_signin.clean(d.get("value"))
+    found = provider_signin.classify(pid, value)
+    if not found["use"]:
+        return jsonify(error="format", code="format", kind=found["kind"]), 400
+    if found["use"] == "api_key" and found["kind"] == "api_key" and pid == "claude" and not d.get("accept_api_key"):
+        slot_now = provider_signin.stored(pid)[0]
+        if slot_now != "api_key":
+            return jsonify(error="need_accept", code="need_accept", kind="api_key", need_accept=True), 400
+    if found["use"] == "api_key" and not spec.validate_key(value):
+        return jsonify(error="format", code="format", kind=found["kind"]), 400
+    try:
+        ok, result, cred = provider_signin.replace(pid, value, by=current_user()["name"], probes=PROBES)
+    except store.SecretKeyError as e:
+        return jsonify(error="secret_key", code="secret_key", detail=str(e)), 500
+    if not ok:
+        return jsonify(error="probe_failed", code="probe_failed", result=result, kept=bool(cred), credential=cred), 422
+    return jsonify(ok=True, result=result, credential=cred)
+
+
 @app.delete("/api/providers/<pid>/credentials")
 @admin_required
 def providers_disconnect(pid):

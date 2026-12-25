@@ -102,3 +102,22 @@ export function cleanPaste(v: string): string {
   s = s.trim().replace(/^['"`]+|['"`]+$/g, '').trim()
   return s.replace(/\s+/g, '')
 }
+
+/** What to tell the person after a "replace key" request: catalog key + whether it worked. The old key is never lost. */
+export function replaceOutcome(status: number, data: { ok?: boolean; code?: string; result?: string; kind?: string }): { ok: boolean; key: string; detailKey: string | null } {
+  if (data.ok) return { ok: true, key: 'providers.replaceDone', detailKey: null }
+  if (data.code === 'cannot_test') return { ok: false, key: 'providers.replaceCannotTest', detailKey: null }
+  if (data.code === 'format' || status === 400) return { ok: false, key: 'providers.replaceFormat', detailKey: null }
+  if (data.code === 'probe_failed') {
+    const r = data.result || 'unknown'
+    if (r === 'not_checked') return { ok: false, key: 'providers.replaceCannotTest', detailKey: null }
+    return { ok: false, key: 'providers.replaceKept', detailKey: checkView(r).key }
+  }
+  return { ok: false, key: 'providers.replaceKept', detailKey: 'signin.check.unknown' }
+}
+
+/** "Last checked" needs a real finished test: a time and not a test that is still running. */
+export function checkedAt(c: Credential): number | null {
+  const at = c.check?.at
+  return at && c.check.result !== 'running' && c.check.result !== 'not_checked' ? at : null
+}
