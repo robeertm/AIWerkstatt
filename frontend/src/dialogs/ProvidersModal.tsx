@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Provider } from '../types'
 import * as api from '../api'
 import { t } from '../i18n'
-import { type Classified, cleanPaste, needsRenewal, pasteKey, pasteTone } from '../signin'
+import { type Classified, cleanPaste, needsRenewal, pasteKey, pasteTone, replaceOutcome } from '../signin'
 import { CredentialStatus, SubscriptionSignin } from './SubscriptionSignin'
 import { CopilotPanel } from './CopilotSignin'
 import { isTesting } from '../copilot'
@@ -67,9 +67,56 @@ function PasteBox({ p, onSaved }: { p: Provider; onSaved: () => void }) {
   )
 }
 
+/** Replace the stored key or code: the new one is tested first; the old one stays connected until that works. */
+function ReplaceBox({ p, onDone, onCancel }: { p: Provider; onDone: () => void; onCancel: () => void }) {
+  const [value, setValue] = useState('')
+  const [acceptKey, setAcceptKey] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [out, setOut] = useState<{ key: string; detailKey: string | null; needAccept?: boolean } | null>(null)
+  const submit = async () => {
+    setBusy(true); setOut(null)
+    try {
+      const r = await api.replaceProvider(p.id, cleanPaste(value), acceptKey)
+      if (r.data.need_accept) { setOut({ key: 'signin.paste.acceptApiKey', detailKey: null, needAccept: true }); return }
+      const o = replaceOutcome(r.status, r.data)
+      if (o.ok) { setValue(''); onDone() } else setOut(o)
+    } catch { setOut({ key: 'providers.replaceKept', detailKey: 'signin.check.unreachable' }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="stack" style={{ gap: '.45rem' }} data-replace={p.id}>
+      <div className="muted si-note">{t('providers.replaceNote')}</div>
+      <input className="input" type="password" autoComplete="off" spellCheck={false}
+        placeholder={t('providers.pasteClaude')} aria-label={t('providers.pasteClaude')}
+        value={value} onChange={(e) => { setValue(e.target.value); setOut(null) }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && value.trim() && !busy) submit() }} />
+      {out?.needAccept && (
+        <label className="row si-accept">
+          <input type="checkbox" checked={acceptKey} onChange={(e) => setAcceptKey(e.target.checked)} />
+          <span>{t('signin.paste.acceptApiKey')}</span>
+        </label>
+      )}
+      {out && !out.needAccept && (
+        <div className="si-error stack" role="alert" style={{ gap: '.2rem' }}>
+          <div>{t(out.key)}</div>  {/* i18n-ok: key from replaceOutcome in signin.ts */}
+          {out.detailKey && <div>{t(out.detailKey)}</div>}  {/* i18n-ok: key from the tables in signin.ts */}
+        </div>
+      )}
+      {busy && <div className="row muted si-text"><span className="spin" aria-hidden="true" />{t('providers.replaceTesting')}</div>}
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <button className="btn primary" disabled={busy || !value.trim()} title={value.trim() ? undefined : t('providers.needValue')} onClick={submit}>
+          {t('providers.replaceSubmit')}
+        </button>
+        <button className="chip" disabled={busy} onClick={onCancel}>{t('providers.replaceCancel')}</button>
+      </div>
+    </div>
+  )
+}
+
 function ProviderCard({ p, isAdmin, reload, autoRenew }: { p: Provider; isAdmin: boolean; reload: () => void; autoRenew: boolean }) {
   const [wizard, setWizard] = useState(autoRenew)
   const [busy, setBusy] = useState(false)
+  const [replacing, setReplacing] = useState(false)
   const c = p.credential
   const canSignin = p.id === 'claude' && p.signin
   const done = useCallback(() => { setWizard(false); reload() }, [reload])
@@ -104,7 +151,9 @@ function ProviderCard({ p, isAdmin, reload, autoRenew }: { p: Provider; isAdmin:
       ) : c ? (
         <>
           <CredentialStatus c={c} />
+          {replacing && <ReplaceBox p={p} onDone={() => { setReplacing(false); reload() }} onCancel={() => setReplacing(false)} />}
           <div className="row" style={{ flexWrap: 'wrap' }}>
+            {p.id === 'claude' && !replacing && <button className="btn" disabled={busy} onClick={() => setReplacing(true)}>🔑 {t('providers.replace')}</button>}
             {c.kind === 'subscription' && p.id === 'claude' && (
               <button className={needsRenewal(c) ? 'btn primary' : 'btn'} disabled={busy} onClick={() => setWizard(true)}>↻ {t('providers.renew')}</button>
             )}

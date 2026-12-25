@@ -183,6 +183,27 @@ def save(pid, value, *, by, source, now=None) -> dict:
     return m
 
 
+# A replacement is stored only after one of these answers (the second one: the key works, the plan is just used up).
+REPLACE_OK = ("ok", "limited")
+
+
+def replace(pid, value, *, by, probes, now=None):
+    """Swap the stored credential for a new one, but only after a test call with the NEW value worked. Until then the
+    old credential stays untouched. Returns ``(ok, result, view_or_None)``; ``result`` is a PROBE_RESULTS word."""
+    v = clean(value)
+    c = classify(pid, v)
+    if not c["use"]:
+        raise SigninError("format:%s" % c["kind"])
+    result, detail = probes.test_value(pid, c["use"], v)
+    if result not in PROBE_RESULTS:
+        result = "unknown"
+    if result not in REPLACE_OK:
+        return False, result, view(pid, now)
+    save(pid, v, by=by, source="replace", now=now)
+    _set_check(pid, result, detail, now)
+    return True, result, view(pid, now)
+
+
 def forget(pid):
     for k in ("key", "oauth", "meta"):
         store.delete_secret("provider:%s:%s" % (pid, k))
@@ -559,12 +580,24 @@ class Probes:
         threading.Thread(target=self._run, args=(pid, slot, value), daemon=True, name="probe-%s" % pid).start()
         return "running"
 
+    def test_value(self, pid, slot, value):
+        """Test a credential that is NOT stored (the replace dialog) and wait for the answer: (result, detail).
+        Nothing is written; ``not_checked`` when this provider or installation cannot test."""
+        if pid not in SIGNIN_PROVIDERS:
+            return "not_checked", ""
+        try:
+            return self._test(pid, slot, value)
+        except Exception:
+            return "unknown", ""
+
+    def _test(self, pid, slot, value):
+        if slot == "api_key" and pid == "claude":
+            return self._api_check(value), ""
+        return self._via_cli(value, pid)
+
     def _run(self, pid, slot, value):
         try:
-            if slot == "api_key" and pid == "claude":
-                result, detail = self._api_check(value), ""
-            else:
-                result, detail = self._via_cli(value, pid)
+            result, detail = self._test(pid, slot, value)
             if stored(pid)[1] == value:              # still the same credential (not replaced meanwhile)
                 _set_check(pid, result if result in PROBE_RESULTS else "unknown", detail)
         except Exception:

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api'
 import { t, fmtDateTime } from '../i18n'
 import {
-  type Credential, type Signin, checkView, expiryLine, isActive, reasonKey, stepOf, needsRenewal,
+  type Credential, type Signin, checkView, expiryLine, checkedAt, isActive, reasonKey, stepOf, needsRenewal,
 } from '../signin'
 
 // ---------- Guided subscription sign-in (docs/providers.md, "Subscription sign-in") ----------
@@ -64,6 +64,7 @@ export function CredentialStatus({ c }: { c: Credential }) {
       <div><b>{c.kind === 'subscription' ? t('signin.status.subscription') : t('signin.status.apiKey')}</b></div>
       {exp && <div style={{ color: needsRenewal(c) ? 'var(--warn)' : undefined }}>{t(exp.key, { ...exp.params, date })}</div>}  {/* i18n-ok: key from the tables in signin.ts */}
       <div style={{ color: TONE[chk.tone] }}>{chk.icon} {t(chk.key)}</div>  {/* i18n-ok: key from the tables in signin.ts */}
+      {checkedAt(c) !== null && <div className="muted si-note">{t('signin.checkedAt', { date: fmtDateTime(checkedAt(c)! * 1000) })}</div>}
     </div>
   )
 }

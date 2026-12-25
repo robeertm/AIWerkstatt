@@ -142,6 +142,9 @@ async function body<T>(r: Response): Promise<{ ok: boolean; status: number; data
 }
 export const connectProvider = (id: string, mode: string, value: string, acceptApiKey = false) =>
   req(`/api/providers/${id}/credentials`, 'POST', { mode, value, accept_api_key: acceptApiKey }).then(body<{ ok?: boolean; kind?: string; need_accept?: boolean; credential?: Credential }>)
+export const replaceProvider = (id: string, value: string, acceptApiKey = false) =>
+  req(`/api/providers/${id}/replace`, 'POST', { value, accept_api_key: acceptApiKey })
+    .then(body<{ ok?: boolean; code?: string; result?: string; kind?: string; need_accept?: boolean; credential?: Credential }>)
 export const checkProviderValue = (id: string, value: string) =>
   req(`/api/providers/${id}/check`, 'POST', { value }).then(j<Classified>)
 export const probeProvider = (id: string) =>

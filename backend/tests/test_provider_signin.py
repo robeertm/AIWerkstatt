@@ -396,6 +396,72 @@ class Probe(Base):
             self.probes().start("claude")
 
 
+# ---------------------------------------------------------------- replacing a key (test first, old one stays)
+class Replace(Base):
+    OLD = API + "o" * 90
+    NEW = API + "n" * 90
+
+    def setUp(self):
+        super().setUp()
+        ps.save("claude", self.OLD, by="admin", source="paste", now=1000)
+
+    def probes(self, answer):
+        return ps.Probes(lambda: None, self.base, api_check=lambda key: answer(key))
+
+    def test_works_then_swaps_and_records_the_check_time(self):
+        seen = []
+        ok, result, cred = ps.replace("claude", self.NEW, by="admin2", probes=self.probes(lambda k: seen.append(k) or "ok"),
+                                      now=2000)
+        self.assertTrue(ok)
+        self.assertEqual(result, "ok")
+        self.assertEqual(seen, [self.NEW])                      # the NEW value was tested, not the stored one
+        self.assertEqual(ps.stored("claude"), ("api_key", self.NEW))
+        self.assertEqual(cred["check"], {"result": "ok", "at": 2000, "detail": ""})
+
+    def test_wrong_key_keeps_the_old_one_untouched(self):
+        before = dict(self.mem.d)
+        ok, result, cred = ps.replace("claude", self.NEW, by="admin", probes=self.probes(lambda k: "invalid"), now=2000)
+        self.assertFalse(ok)
+        self.assertEqual(result, "invalid")
+        self.assertEqual(self.mem.d, before)
+        self.assertEqual(ps.stored("claude"), ("api_key", self.OLD))
+
+    def test_unreachable_or_untestable_or_crashing_test_keeps_the_old_one(self):
+        def boom(key):
+            raise RuntimeError(key)
+        for answer in (lambda k: "unreachable", lambda k: "not_checked", boom, lambda k: "nonsense"):
+            with self.subTest():
+                ok, result, _ = ps.replace("claude", self.NEW, by="admin", probes=self.probes(answer))
+                self.assertFalse(ok)
+                self.assertEqual(ps.stored("claude")[1], self.OLD)
+
+    def test_a_used_up_plan_still_counts_as_a_working_key(self):
+        ok, result, _ = ps.replace("claude", self.NEW, by="admin", probes=self.probes(lambda k: "limited"))
+        self.assertTrue(ok)
+        self.assertEqual(ps.view("claude")["check"]["result"], "limited")
+
+    def test_bad_format_is_refused_before_any_test(self):
+        called = []
+        with self.assertRaises(ps.SigninError):
+            ps.replace("claude", "short", by="admin", probes=self.probes(lambda k: called.append(k) or "ok"))
+        self.assertEqual(called, [])
+
+    def test_subscription_token_is_tested_through_the_cli_with_the_new_value(self):
+        launcher = ps.LocalLauncher(script=HELPER, cli=self.cli)
+        pr = ps.Probes(lambda: launcher, self.base, poll=0.05)
+        ok, result, _ = ps.replace("claude", SUB + "o" * 80 + "BROKEN", by="admin", probes=pr)
+        self.assertEqual((ok, result), (False, "invalid"))
+        self.assertEqual(ps.stored("claude")[1], self.OLD)
+        ok, result, cred = ps.replace("claude", SUB + "o" * 90, by="admin", probes=pr)
+        self.assertEqual((ok, result), (True, "ok"))
+        self.assertEqual(ps.stored("claude"), ("oauth", SUB + "o" * 90))
+        self.assertIsNone(self.mem.d.get("provider:claude:key"))   # exactly one credential per provider
+
+    def test_the_view_never_holds_the_value(self):
+        _, _, cred = ps.replace("claude", self.NEW, by="admin", probes=self.probes(lambda k: "ok"))
+        self.assertNotIn(self.NEW, json.dumps(cred))
+
+
 # ---------------------------------------------------------------- the web routes
 class Api(Base):
     @classmethod
@@ -426,6 +492,35 @@ class Api(Base):
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(lambda: [flows.cancel(x["id"], x["user"]) for x in list(flows._flows.values())])
+
+    def test_replace_route_tests_first_and_keeps_the_old_key_on_failure(self):
+        old = SUB + "o" * 90
+        ps.save("claude", old, by="admin", source="paste")
+        bad = SUB + "o" * 80 + "BROKEN"
+        r = self.admin.post("/api/providers/claude/replace", json={"value": bad})
+        self.assertEqual(r.status_code, 422, r.get_data(as_text=True))
+        body = r.get_json()
+        self.assertEqual((body["code"], body["result"], body["kept"]), ("probe_failed", "invalid", True))
+        self.assertNotIn(bad, r.get_data(as_text=True))
+        self.assertEqual(ps.stored("claude"), ("oauth", old))
+        good = SUB + "g" * 90
+        r = self.admin.post("/api/providers/claude/replace", json={"value": good})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["credential"]["check"]["result"], "ok")
+        self.assertNotIn(good, r.get_data(as_text=True))
+        self.assertEqual(ps.stored("claude"), ("oauth", good))
+        self.assertIsNotNone(r.get_json()["credential"]["check"]["at"])
+
+    def test_replace_route_rules(self):
+        ps.save("claude", SUB + "o" * 90, by="admin", source="paste")
+        self.assertEqual(self.member.post("/api/providers/claude/replace", json={"value": SUB + "x" * 90}).status_code, 403)
+        r = self.admin.post("/api/providers/claude/replace", json={"value": "nope"})
+        self.assertEqual((r.status_code, r.get_json()["code"]), (400, "format"))
+        r = self.admin.post("/api/providers/claude/replace", json={"value": API + "x" * 90})   # per-use key: needs a yes
+        self.assertEqual((r.status_code, r.get_json()["code"]), (400, "need_accept"))
+        r = self.admin.post("/api/providers/codex/replace", json={"value": "sk-" + "x" * 40})
+        self.assertEqual((r.status_code, r.get_json()["code"]), (409, "cannot_test"))
+        self.assertEqual(self.admin.post("/api/providers/nope/replace", json={}).status_code, 404)
 
     def test_guided_sign_in_end_to_end(self):
         r = self.admin.post("/api/providers/claude/signin")
