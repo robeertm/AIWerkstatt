@@ -1,0 +1,1065 @@
+{
+ "_comment": "Expected access per endpoint (kind, minimum role). A new endpoint must be added here on purpose; None role = public.",
+ "endpoints": {
+  "app_wish_create": [
+   "write",
+   "member"
+  ],
+  "app_wish_get": [
+   "read",
+   "guest"
+  ],
+  "app_wish_image": [
+   "read",
+   "admin"
+  ],
+  "app_wish_list": [
+   "read",
+   "guest"
+  ],
+  "app_wish_pending": [
+   "read",
+   "admin"
+  ],
+  "app_wish_release": [
+   "write",
+   "admin"
+  ],
+  "app_wish_resolve": [
+   "write",
+   "admin"
+  ],
+  "change_pin": [
+   "self",
+   "guest"
+  ],
+  "chat_attachment": [
+   "read",
+   "member"
+  ],
+  "chat_get": [
+   "read",
+   "member"
+  ],
+  "chat_model_set": [
+   "write",
+   "admin"
+  ],
+  "chat_post": [
+   "write",
+   "member"
+  ],
+  "chat_proposal_approve": [
+   "write",
+   "admin"
+  ],
+  "chat_question_answer": [
+   "write",
+   "member"
+  ],
+  "chat_read": [
+   "self",
+   "member"
+  ],
+  "chat_settings_set": [
+   "write",
+   "admin"
+  ],
+  "chat_work": [
+   "read",
+   "member"
+  ],
+  "chief_accept": [
+   "write",
+   "admin"
+  ],
+  "chief_act": [
+   "write",
+   "admin"
+  ],
+  "chief_ask": [
+   "write",
+   "admin"
+  ],
+  "chief_book_propose": [
+   "write",
+   "admin"
+  ],
+  "chief_get": [
+   "read",
+   "admin"
+  ],
+  "chief_handover": [
+   "write",
+   "admin"
+  ],
+  "chief_issue_draft": [
+   "write",
+   "admin"
+  ],
+  "chief_knowledge_search": [
+   "read",
+   "admin"
+  ],
+  "chief_knowledge_show": [
+   "read",
+   "admin"
+  ],
+  "chief_message": [
+   "write",
+   "admin"
+  ],
+  "chief_mode_set": [
+   "write",
+   "admin"
+  ],
+  "chief_proposal_decide": [
+   "write",
+   "admin"
+  ],
+  "chief_propose": [
+   "write",
+   "admin"
+  ],
+  "chief_question_answer": [
+   "write",
+   "admin"
+  ],
+  "chief_reply": [
+   "write",
+   "admin"
+  ],
+  "chief_say": [
+   "write",
+   "admin"
+  ],
+  "chief_status": [
+   "read",
+   "admin"
+  ],
+  "chief_tiers": [
+   "read",
+   "admin"
+  ],
+  "confirm_begin": [
+   "self",
+   "guest"
+  ],
+  "confirm_finish": [
+   "self",
+   "guest"
+  ],
+  "copilot_settings_put": [
+   "write",
+   "admin"
+  ],
+  "firm_accounts_create": [
+   "write",
+   "admin"
+  ],
+  "firm_accounts_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_accounts_list": [
+   "read",
+   "admin"
+  ],
+  "firm_accounts_secret_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_accounts_secret_put": [
+   "write",
+   "admin"
+  ],
+  "firm_accounts_update": [
+   "write",
+   "admin"
+  ],
+  "firm_audit_verify": [
+   "read",
+   "admin"
+  ],
+  "firm_capacity_get": [
+   "read",
+   "guest"
+  ],
+  "firm_decision_get": [
+   "read",
+   "admin"
+  ],
+  "firm_decision_set": [
+   "write",
+   "admin"
+  ],
+  "firm_decisions_list": [
+   "read",
+   "admin"
+  ],
+  "firm_department_off": [
+   "write",
+   "admin"
+  ],
+  "firm_department_on": [
+   "write",
+   "admin"
+  ],
+  "firm_events_list": [
+   "read",
+   "admin"
+  ],
+  "firm_flow_get": [
+   "read",
+   "guest"
+  ],
+  "firm_issue_case_analyse": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_case_fix": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_case_get": [
+   "read",
+   "admin"
+  ],
+  "firm_issue_case_proof": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_case_stage": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_case_task": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_draft_create": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_draft_decide": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_ledger_list": [
+   "read",
+   "admin"
+  ],
+  "firm_issue_policy_set": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_repo_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_repo_poll": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_repo_save": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_reporter_set": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_reporters_list": [
+   "read",
+   "admin"
+  ],
+  "firm_issue_token_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_issue_token_put": [
+   "write",
+   "admin"
+  ],
+  "firm_issues_get": [
+   "read",
+   "admin"
+  ],
+  "firm_knowledge_adopt": [
+   "write",
+   "admin"
+  ],
+  "firm_knowledge_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_knowledge_export": [
+   "read",
+   "member"
+  ],
+  "firm_knowledge_get": [
+   "read",
+   "member"
+  ],
+  "firm_knowledge_import": [
+   "write",
+   "admin"
+  ],
+  "firm_knowledge_index": [
+   "read",
+   "member"
+  ],
+  "firm_knowledge_list": [
+   "read",
+   "member"
+  ],
+  "firm_knowledge_rebuild": [
+   "write",
+   "admin"
+  ],
+  "firm_knowledge_restore": [
+   "write",
+   "admin"
+  ],
+  "firm_knowledge_revisions": [
+   "read",
+   "member"
+  ],
+  "firm_knowledge_save": [
+   "write",
+   "admin"
+  ],
+  "firm_knowledge_search": [
+   "read",
+   "member"
+  ],
+  "firm_notify_get": [
+   "read",
+   "admin"
+  ],
+  "firm_notify_put": [
+   "write",
+   "admin"
+  ],
+  "firm_notify_secret_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_notify_secret_put": [
+   "write",
+   "admin"
+  ],
+  "firm_notify_test": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_approve": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_diff": [
+   "read",
+   "admin"
+  ],
+  "firm_plan_draft": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_entry": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_get": [
+   "read",
+   "admin"
+  ],
+  "firm_plan_pause": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_priority": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_resume": [
+   "write",
+   "admin"
+  ],
+  "firm_plan_schedule": [
+   "read",
+   "admin"
+  ],
+  "firm_plan_withdraw": [
+   "write",
+   "admin"
+  ],
+  "firm_plans_list": [
+   "read",
+   "admin"
+  ],
+  "firm_plans_settings_get": [
+   "read",
+   "admin"
+  ],
+  "firm_plans_settings_set": [
+   "write",
+   "admin"
+  ],
+  "firm_plans_validate": [
+   "write",
+   "admin"
+  ],
+  "firm_prices_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_prices_put": [
+   "write",
+   "admin"
+  ],
+  "firm_project_account": [
+   "write",
+   "admin"
+  ],
+  "firm_proposal_create": [
+   "write",
+   "admin"
+  ],
+  "firm_proposal_decide": [
+   "write",
+   "admin"
+  ],
+  "firm_proposals_list": [
+   "read",
+   "admin"
+  ],
+  "firm_quota_list": [
+   "read",
+   "admin"
+  ],
+  "firm_quota_set": [
+   "write",
+   "admin"
+  ],
+  "firm_register_list": [
+   "read",
+   "admin"
+  ],
+  "firm_related_get": [
+   "read",
+   "guest"
+  ],
+  "firm_related_put": [
+   "write",
+   "admin"
+  ],
+  "firm_releases_get": [
+   "read",
+   "admin"
+  ],
+  "firm_repo_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_repo_refresh": [
+   "write",
+   "admin"
+  ],
+  "firm_repo_save": [
+   "write",
+   "admin"
+  ],
+  "firm_report_get": [
+   "read",
+   "admin"
+  ],
+  "firm_report_item": [
+   "write",
+   "admin"
+  ],
+  "firm_report_run": [
+   "write",
+   "admin"
+  ],
+  "firm_reports_list": [
+   "read",
+   "admin"
+  ],
+  "firm_repos_list": [
+   "read",
+   "admin"
+  ],
+  "firm_request_create": [
+   "write",
+   "admin"
+  ],
+  "firm_request_get": [
+   "read",
+   "admin"
+  ],
+  "firm_request_status": [
+   "write",
+   "admin"
+  ],
+  "firm_requests_list": [
+   "read",
+   "admin"
+  ],
+  "firm_service_off": [
+   "write",
+   "admin"
+  ],
+  "firm_service_on": [
+   "write",
+   "admin"
+  ],
+  "firm_tiers_list": [
+   "read",
+   "admin"
+  ],
+  "firm_tiers_reset": [
+   "write",
+   "admin"
+  ],
+  "firm_tiers_set": [
+   "write",
+   "admin"
+  ],
+  "firm_train_approve": [
+   "write",
+   "admin"
+  ],
+  "firm_train_cancel": [
+   "write",
+   "admin"
+  ],
+  "firm_train_confirm": [
+   "write",
+   "admin"
+  ],
+  "firm_train_get": [
+   "read",
+   "admin"
+  ],
+  "firm_train_log": [
+   "read",
+   "admin"
+  ],
+  "firm_train_start": [
+   "write",
+   "admin"
+  ],
+  "firm_trains_list": [
+   "read",
+   "admin"
+  ],
+  "firm_update_watch_apply_now": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_check": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_get": [
+   "read",
+   "admin"
+  ],
+  "firm_update_watch_hold": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_item": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_project_add": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_project_remove": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_registry_delete": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_registry_put": [
+   "write",
+   "admin"
+  ],
+  "firm_update_watch_run": [
+   "read",
+   "admin"
+  ],
+  "firm_update_watch_skip": [
+   "write",
+   "admin"
+  ],
+  "firm_view_get": [
+   "read",
+   "guest"
+  ],
+  "github_connect": [
+   "write",
+   "admin"
+  ],
+  "github_disconnect": [
+   "write",
+   "admin"
+  ],
+  "github_status": [
+   "read",
+   "guest"
+  ],
+  "health": [
+   "public",
+   null
+  ],
+  "import_folders": [
+   "write",
+   "admin"
+  ],
+  "import_repo": [
+   "write",
+   "member"
+  ],
+  "import_scan": [
+   "read",
+   "admin"
+  ],
+  "import_sources": [
+   "read",
+   "member"
+  ],
+  "import_workspaces": [
+   "read",
+   "admin"
+  ],
+  "index": [
+   "public",
+   null
+  ],
+  "limit": [
+   "read",
+   "guest"
+  ],
+  "login": [
+   "public",
+   null
+  ],
+  "login_second": [
+   "public",
+   null
+  ],
+  "logout": [
+   "public",
+   null
+  ],
+  "machine_audit_get": [
+   "read",
+   "admin"
+  ],
+  "machine_check": [
+   "write",
+   "admin"
+  ],
+  "machine_get": [
+   "read",
+   "admin"
+  ],
+  "machine_grants_set": [
+   "write",
+   "admin"
+  ],
+  "machine_pair_report": [
+   "write",
+   "admin"
+  ],
+  "machine_pairing": [
+   "write",
+   "admin"
+  ],
+  "machine_removal": [
+   "read",
+   "admin"
+  ],
+  "machine_reply": [
+   "write",
+   "admin"
+  ],
+  "machine_revoke": [
+   "write",
+   "admin"
+  ],
+  "machine_run": [
+   "write",
+   "admin"
+  ],
+  "machine_setup_file": [
+   "read",
+   "admin"
+  ],
+  "machine_update": [
+   "write",
+   "admin"
+  ],
+  "machines_choices": [
+   "read",
+   "member"
+  ],
+  "machines_create": [
+   "write",
+   "admin"
+  ],
+  "machines_list": [
+   "read",
+   "admin"
+  ],
+  "me": [
+   "public",
+   null
+  ],
+  "me_factors": [
+   "self",
+   "guest"
+  ],
+  "model_usage": [
+   "read",
+   "guest"
+  ],
+  "passkey_begin": [
+   "self",
+   "guest"
+  ],
+  "passkey_finish": [
+   "self",
+   "guest"
+  ],
+  "passkey_remove": [
+   "self",
+   "guest"
+  ],
+  "password_clear": [
+   "self",
+   "guest"
+  ],
+  "password_set": [
+   "self",
+   "guest"
+  ],
+  "planlimit_status": [
+   "read",
+   "guest"
+  ],
+  "pool": [
+   "read",
+   "admin"
+  ],
+  "pool_slots_get": [
+   "read",
+   "admin"
+  ],
+  "pool_slots_set": [
+   "write",
+   "admin"
+  ],
+  "project_activity": [
+   "read",
+   "guest"
+  ],
+  "project_delete": [
+   "write",
+   "member"
+  ],
+  "project_detail": [
+   "read",
+   "guest"
+  ],
+  "project_file_raw": [
+   "read",
+   "member"
+  ],
+  "project_files": [
+   "read",
+   "member"
+  ],
+  "project_settings": [
+   "write",
+   "member"
+  ],
+  "project_vault": [
+   "read",
+   "member"
+  ],
+  "projects_create": [
+   "write",
+   "member"
+  ],
+  "projects_list": [
+   "read",
+   "guest"
+  ],
+  "providers_check": [
+   "write",
+   "admin"
+  ],
+  "providers_connect": [
+   "write",
+   "admin"
+  ],
+  "providers_disconnect": [
+   "write",
+   "admin"
+  ],
+  "providers_list": [
+   "read",
+   "guest"
+  ],
+  "providers_probe": [
+   "write",
+   "admin"
+  ],
+  "providers_signin_cancel": [
+   "write",
+   "admin"
+  ],
+  "providers_signin_code": [
+   "write",
+   "admin"
+  ],
+  "providers_signin_get": [
+   "read",
+   "admin"
+  ],
+  "providers_signin_start": [
+   "write",
+   "admin"
+  ],
+  "publish_export": [
+   "read",
+   "member"
+  ],
+  "publish_go": [
+   "write",
+   "member"
+  ],
+  "publish_scan": [
+   "write",
+   "member"
+  ],
+  "queue_priority_set": [
+   "write",
+   "admin"
+  ],
+  "quota_get": [
+   "read",
+   "admin"
+  ],
+  "quota_set": [
+   "write",
+   "admin"
+  ],
+  "recovery_new": [
+   "self",
+   "guest"
+  ],
+  "release_go": [
+   "write",
+   "member"
+  ],
+  "review_cancel": [
+   "write",
+   "admin"
+  ],
+  "review_finding": [
+   "write",
+   "admin"
+  ],
+  "review_flow_view": [
+   "read",
+   "admin"
+  ],
+  "review_handover": [
+   "write",
+   "admin"
+  ],
+  "review_job_get": [
+   "read",
+   "admin"
+  ],
+  "review_jobs_list": [
+   "read",
+   "admin"
+  ],
+  "review_mode": [
+   "write",
+   "admin"
+  ],
+  "review_status": [
+   "read",
+   "admin"
+  ],
+  "review_step_log": [
+   "read",
+   "admin"
+  ],
+  "security_settings_get": [
+   "read",
+   "admin"
+  ],
+  "security_settings_set": [
+   "write",
+   "admin"
+  ],
+  "setup_apply": [
+   "write",
+   "admin"
+  ],
+  "setup_demo_off": [
+   "write",
+   "admin"
+  ],
+  "setup_demo_on": [
+   "write",
+   "admin"
+  ],
+  "setup_emergency_stop": [
+   "write",
+   "admin"
+  ],
+  "setup_get": [
+   "read",
+   "admin"
+  ],
+  "setup_skip": [
+   "write",
+   "admin"
+  ],
+  "setup_switch_set": [
+   "write",
+   "admin"
+  ],
+  "setup_switches_get": [
+   "read",
+   "admin"
+  ],
+  "static_proxy": [
+   "public",
+   null
+  ],
+  "thread_comment": [
+   "write",
+   "member"
+  ],
+  "thread_compact": [
+   "write",
+   "member"
+  ],
+  "thread_create": [
+   "write",
+   "member"
+  ],
+  "thread_get": [
+   "read",
+   "guest"
+  ],
+  "thread_live": [
+   "read",
+   "member"
+  ],
+  "thread_peer_note": [
+   "write",
+   "admin"
+  ],
+  "thread_review": [
+   "write",
+   "admin"
+  ],
+  "thread_seen": [
+   "self",
+   "guest"
+  ],
+  "thread_stop": [
+   "write",
+   "member"
+  ],
+  "thread_stop_coordinator": [
+   "write",
+   "admin"
+  ],
+  "totp_begin": [
+   "self",
+   "guest"
+  ],
+  "totp_finish": [
+   "self",
+   "guest"
+  ],
+  "totp_remove": [
+   "self",
+   "guest"
+  ],
+  "update_cancel": [
+   "write",
+   "admin"
+  ],
+  "update_check": [
+   "read",
+   "guest"
+  ],
+  "update_install": [
+   "write",
+   "admin"
+  ],
+  "update_rollback": [
+   "write",
+   "admin"
+  ],
+  "update_settings_get": [
+   "read",
+   "admin"
+  ],
+  "update_settings_put": [
+   "write",
+   "admin"
+  ],
+  "update_setup_updater": [
+   "write",
+   "admin"
+  ],
+  "update_status": [
+   "read",
+   "admin"
+  ],
+  "usage": [
+   "read",
+   "guest"
+  ],
+  "user_factors_reset": [
+   "write",
+   "admin"
+  ],
+  "user_role_set": [
+   "write",
+   "admin"
+  ],
+  "users_add": [
+   "write",
+   "admin"
+  ],
+  "users_list": [
+   "read",
+   "admin"
+  ],
+  "users_remove": [
+   "write",
+   "admin"
+  ]
+ }
+}

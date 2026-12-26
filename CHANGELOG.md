@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Access matrix pinned to a file: `backend/tests/test_zugriff_matrix.py` with `backend/tests/daten/zugriff.json` lists every endpoint with its kind and minimum role; the route count of the test must equal the app's, a new endpoint fails until it is listed on purpose, and every non-public route must answer 401 without a sign-in.
+
 ## 0.86.0 — 2026-12-26
 
 ### Added
