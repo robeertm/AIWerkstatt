@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Updater failure cases are now tested for both install kinds (git checkout and release archive): no network, a release without archive or checksum, a half-loaded or cut-off archive, a file that is no archive, an unreadable checksum, an older or the same version offered. Each case leaves the running version, the data and the containers untouched and names the reason.
+
 ## 0.86.0 — 2026-12-26
 
 ### Added
