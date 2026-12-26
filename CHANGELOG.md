@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- First-install smoke test `tests/smoke/install_smoke.sh`: follows the README quickstart in a fresh throw-away container (image build, health, first-run sign-in and PIN change, first demo project) and reports every difference between the instructions and reality as a finding. Manual workflow `install-smoke.yml` (path-filtered, `workflow_dispatch`).
+
 ## 0.85.2 — 2026-12-24
 
 ### Fixed

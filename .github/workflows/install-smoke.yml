@@ -1,0 +1,25 @@
+name: Install smoke
+
+# Fresh-install check of the README quickstart. Not part of every push: only when the
+# install path changes, or by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - Dockerfile
+      - docker-compose.yml
+      - docker-entrypoint.sh
+      - AIWerkstatt.sh
+      - AIWerkstatt.bat
+      - AIWerkstatt.command
+      - tests/smoke/**
+      - .github/workflows/install-smoke.yml
+
+jobs:
+  install-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install smoke test
+        run: bash tests/smoke/install_smoke.sh
