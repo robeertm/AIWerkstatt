@@ -10,7 +10,7 @@ One `docker compose up`. Any AI provider. Runs on your machine — Windows, macO
 [![License: Source-available](https://img.shields.io/badge/license-source--available-blue.svg)](LICENSE)
 [![Runs on Docker](https://img.shields.io/badge/runs%20on-Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![Providers](https://img.shields.io/badge/providers-Claude%20·%20OpenAI%20·%20Gemini%20·%20Copilot-6E56CF)](#-connect-your-ai-provider)
-[![Free to self-host](https://img.shields.io/badge/free%20to-self--host-brightgreen.svg)](#-quickstart-1-minute)
+[![Free to self-host](https://img.shields.io/badge/free%20to-self--host-brightgreen.svg)](#-quickstart)
 
 </div>
 
@@ -264,7 +264,7 @@ the end date and reminds you two weeks before. Details: [docs/providers.md](docs
 - Each **agent run** gets its own throwaway container with the provider CLI; it works in an
   isolated **workspace volume** and streams progress back over a shared **events volume**.
 - The **app the agent builds** runs as a sibling container and is served live locally.
-- Two small helpers run next to `web`: the one-click **updater** and the **firm** worker for the upcoming company
+- Two small helpers run next to `web`: the one-click **updater** and the **firm** worker for the company
   features (idle while `AIWERKSTATT_FIRM=off`, the default; see [docs/firm-core.md](docs/firm-core.md)).
 
 ### 📚 Knowledge folder and memory folder
@@ -342,6 +342,9 @@ set of endpoints. Each token has a **profile**:
   projects in `AIWERKSTATT_CHAIN_PLAN_PROJECTS` with their own title prefix
   (`AIWERKSTATT_CHAIN_PLAN_PREFIX`); `AIWERKSTATT_CHAIN_PLAN_EXCLUDED` projects stay unreachable.
 
+- **chief**: for the Chief of the company part ([docs/chief.md](docs/chief.md)). A positive list of routes
+  only (its chat, proposals and the task actions its mode allows); it can never release, publish, approve a plan or
+  change settings, users, providers or secrets.
 - **app**: for a self-hosted app instance, bound to one project and one instance. It can only submit
   a wish (`POST /api/app-feedback/<project>/wishes`) and read the state of its own instance's wishes,
   from allowed networks only, with an hourly limit. See [docs/app-feedback.md](docs/app-feedback.md).
@@ -467,20 +470,33 @@ install an update. The update watch only touches your own stack (shown, never ap
 
 ## 🗺 Company features: blueprint and building blocks
 
-AIWerkstatt is growing from a workshop into a self-hosted AI company: a Chief agent, Build and Review departments,
-watchers, shared knowledge and a night report, all behind switches with safe defaults (observer first). The blueprint with
-milestones, data model, rights and decisions is in [docs/firm-blueprint.md](docs/firm-blueprint.md). The first building
-block, the company core (event bus, service register, audit chain, `firm` worker, master switch), is in
-[docs/firm-core.md](docs/firm-core.md); the decision register and request book (a request is accepted only after it was
-published and with a proof) are in [docs/firm-book.md](docs/firm-book.md). All of it stays off until the full acceptance
-(`AIWERKSTATT_FIRM=off`). The page side is in too: a hash router, a navigation shell behind the same switch (see
-[docs/navigation.md](docs/navigation.md)) and the language catalogs. The engine of the update watch for your own containers
-(opt-in by label, maturity time, observe by default, before/after check with rollback) is described in
-[docs/update-watch.md](docs/update-watch.md). The core of the issue watch for your own repositories (polling with ETag,
-trusted reporters by numeric id, a ledger of every contribution, one open task per issue, every post needs a click by
-default) is described in [docs/issue-watch.md](docs/issue-watch.md). Sign-in security for the company part (roles
-admin/member/guest, passkeys and authenticator codes, a fresh confirmation for every critical change, CSRF, rate limits and
-an optional TLS sidecar for passkeys on the LAN) is described in [docs/sign-in-security.md](docs/sign-in-security.md).
+AIWerkstatt can also run as a small self-hosted AI company: a Chief agent, Build and Review departments, watchers, shared
+knowledge and a night report, all behind switches with safe defaults (observer first). The company part is **off by
+default** (`AIWERKSTATT_FIRM=off`) and an existing installation behaves exactly as before until an admin switches it on in the
+setup wizard or under *Settings*. Overview: [docs/company.md](docs/company.md); the blueprint with milestones, data model,
+rights and decisions: [docs/firm-blueprint.md](docs/firm-blueprint.md).
+
+Building blocks and where they are described:
+
+| Block | Page |
+|---|---|
+| Company core: event bus, service register, audit chain, `firm` worker, master switch | [firm-core.md](docs/firm-core.md) |
+| Decision register and request book (a request is accepted only after it was published and with a proof) | [firm-book.md](docs/firm-book.md) |
+| Navigation shell, hash router, phone layout | [navigation.md](docs/navigation.md), [phone-layout.md](docs/phone-layout.md) |
+| Company view, flow and capacity, related apps | [firm-view.md](docs/firm-view.md), [firm-flow.md](docs/firm-flow.md), [related-apps.md](docs/related-apps.md) |
+| Chief: runtime, chat, events, central role | [chief.md](docs/chief.md), [chief-runtime.md](docs/chief-runtime.md), [chief-chat.md](docs/chief-chat.md), [chief-events.md](docs/chief-events.md), [chief-central.md](docs/chief-central.md) |
+| Knowledge store and view | [knowledge-store.md](docs/knowledge-store.md), [knowledge-view.md](docs/knowledge-view.md) |
+| Plans and the task chain | [firm-plans.md](docs/firm-plans.md), [chain.md](docs/chain.md), [queue-priority.md](docs/queue-priority.md) |
+| Issue watch (polling with ETag, trusted reporters by numeric id, a ledger of every contribution, one open task per issue, every post needs a click by default) | [issue-watch.md](docs/issue-watch.md), [firm-issues-view.md](docs/firm-issues-view.md) |
+| Release train and releases view, branch check, release check | [release-train.md](docs/release-train.md), [release-view.md](docs/release-view.md), [branch-check.md](docs/branch-check.md), [release-check.md](docs/release-check.md) |
+| Update watch for your own containers (opt-in by label, maturity time, observe by default, before/after check with rollback) | [update-watch.md](docs/update-watch.md), [firm-updates.md](docs/firm-updates.md) |
+| Night report and notifier | [night-report.md](docs/night-report.md), [notify.md](docs/notify.md) |
+| Accounts, token metering and the quota controller | [provider-accounts.md](docs/provider-accounts.md), [quota-accounts.md](docs/quota-accounts.md), [quota-controller.md](docs/quota-controller.md) |
+| Stall guard | [stall-guard.md](docs/stall-guard.md) |
+| Sign-in security: roles admin/member/guest, passkeys and authenticator codes, a fresh confirmation for every critical change, CSRF, rate limits, optional TLS sidecar for passkeys on the LAN | [sign-in-security.md](docs/sign-in-security.md) |
+| Secret washing and the credential mask, security gate | [secret-mask.md](docs/secret-mask.md), [security-gate.md](docs/security-gate.md) |
+| Acceptance walk-throughs | [acceptance-m1.md](docs/acceptance-m1.md), [acceptance-a4.md](docs/acceptance-a4.md) |
+| Maintainers: releasing, parity tracking | [releasing.md](docs/releasing.md), [parity-inventory.md](docs/parity-inventory.md) |
 
 ## 💬 Feedback
 
