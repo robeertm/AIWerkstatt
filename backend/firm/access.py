@@ -94,6 +94,7 @@ RULES = {
     "user_role_set": _r("admin", "write", "users", "security"),
     "user_factors_reset": _r("admin", "write", "users", "security"),
     "providers_connect": _r("admin", "write", "providers"),
+    "providers_replace": _r("admin", "write", "providers"),     # swap a key after a test call with the new one
     "providers_disconnect": _r("admin", "write", "providers"),
     # guided sign-in: the fresh confirmation is asked once when it starts; the flow then belongs to that admin
     "providers_signin_start": _r("admin", "write", "providers"),
