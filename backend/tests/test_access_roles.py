@@ -79,7 +79,7 @@ class AccessMatrix(SecurityCase):
 
     def test_critical_writes_need_a_confirmation(self):
         need = {"publish_go", "release_go", "users_add", "users_remove", "user_role_set", "user_factors_reset",
-                "providers_connect", "providers_disconnect", "github_connect", "github_disconnect",
+                "providers_connect", "providers_replace", "providers_disconnect", "github_connect", "github_disconnect",
                 "pool_slots_set", "quota_set", "review_mode", "security_settings_set", "update_install",
                 "project_delete", "password_set", "password_clear", "totp_remove", "passkey_remove",
                 "recovery_new", "firm_plan_approve", "firm_accounts_secret_put", "firm_issue_token_put", "firm_issue_draft_decide", "firm_knowledge_restore",
