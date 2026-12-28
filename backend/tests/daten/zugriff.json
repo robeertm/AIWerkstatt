@@ -825,6 +825,10 @@
    "write",
    "admin"
   ],
+  "providers_replace": [
+   "write",
+   "admin"
+  ],
   "providers_signin_cancel": [
    "write",
    "admin"
