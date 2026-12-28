@@ -35,6 +35,21 @@ class Pure(unittest.TestCase):
         self.assertEqual(d["trivial"][0], auto[-1])            # the cheapest
         self.assertEqual(automode.default_policy("no-such-provider"), {})
 
+    def test_claude_5_6_offered_and_5_5_stays_valid(self):
+        import store   # noqa: PLC0415
+        spec = providers.get_spec("claude")
+        by_id = {m.id: m for m in spec.models}
+        self.assertEqual(spec.default_model, "claude-opus-5-6")
+        ladder = automode.default_policy("claude")
+        self.assertEqual((ladder["critical"][0], ladder["standard"][0]), ("claude-opus-5-6", "claude-sonnet-5-6"))
+        for fam, name in (("opus", "Opus"), ("sonnet", "Sonnet")):
+            for v in ("5-6", "5-5"):
+                mid = "claude-%s-%s" % (fam, v)
+                self.assertIn(mid, by_id)
+                self.assertEqual(store._MODEL_LABEL[mid], "%s %s" % (name, v.replace("-", ".")))
+            old = by_id["claude-%s-5-5" % fam]
+            self.assertEqual((old.in_auto, old.chain_ok), (False, True))
+
     def test_effective_merges_and_never_keeps_a_model_that_is_gone(self):
         defaults = {c: ("m-default", "high") for c in tiers.CLASSES}
         rows = {"hard": {"model": "m-x", "effort": "max"}, "light": {"model": "m-gone", "effort": "low"}}

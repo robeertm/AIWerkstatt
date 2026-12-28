@@ -63,7 +63,7 @@ IMAGES = [
 ]
 # The provider CLIs installed into the agent-runner image at build time (agent-runner/Dockerfile).
 PROVIDER_CLIS = [
-    ("@anthropic-ai/claude-code", "2.1.332", "Proprietary - (c) Anthropic PBC. All rights reserved. Use is subject to Anthropic's legal agreements (https://www.anthropic.com/legal)."),
+    ("@anthropic-ai/claude-code", "2.1.358", "Proprietary - (c) Anthropic PBC. All rights reserved. Use is subject to Anthropic's legal agreements (https://www.anthropic.com/legal)."),
     ("@openai/codex", "latest at build time", "Apache-2.0 - Copyright OpenAI"),
     ("@google/gemini-cli", "latest at build time", "Apache-2.0 - Copyright Google LLC"),
 ]

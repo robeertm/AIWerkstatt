@@ -25,7 +25,7 @@ Paths and settings come from options or the environment: `--root` /
 
 ```json
 {
-  "tasks": [{"id": "api-schema", "track": "api", "title": "…", "model": "claude-sonnet-5-5",
+  "tasks": [{"id": "api-schema", "track": "api", "title": "…", "model": "claude-sonnet-5-6",
              "effort": "medium", "depends_on": ["other-id", "ext:key"], "prompt": "…",
              "check": "…", "release": false, "optional": false, "hours": 1}],
   "order": ["api-schema"],
@@ -183,7 +183,7 @@ The same engine also runs inside the app (database, internal task function, appr
                "release": {"kind": "train", "slug": "webshop", "repo": "owner/webshop", "how": "text"},
                "limits": {"per_project": 1, "per_day": 4},
                "history": [{"date": "2026-11-10", "title": "…", "result": "published", "version": "1.4.0"}],
-               "tasks": [{"id": "A1", "track": "ui", "title": "…", "model": "claude-sonnet-5-5", "effort": "medium",
+               "tasks": [{"id": "A1", "track": "ui", "title": "…", "model": "claude-sonnet-5-6", "effort": "medium",
                           "hours": 2, "priority": 1, "depends_on": ["A0", "api-core/C1"], "release": "train",
                           "release_fix": false, "optional": false, "prompt": "…"}]}]}
 ```

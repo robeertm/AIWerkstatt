@@ -19,6 +19,7 @@ class ModelChoice:
     label: str
     context_window: int = 200_000
     in_auto: bool = True        # False = valid choice, but never picked by the Auto ladder
+    chain_ok: bool = False      # True = chain tokens may still name it although Auto does not pick it
 
 
 @dataclass(frozen=True)

@@ -16,4 +16,4 @@ Issues = "https://github.com/robeertm/AIWerkstatt/issues"
 # Pinned Claude CLI shipped in the agent-runner image. The backend reads it for the
 # User-Agent it sends; agent-runner/Dockerfile must carry the same value (CI checks this).
 [tool.aiwerkstatt]
-claude_cli = "2.1.332"
+claude_cli = "2.1.358"

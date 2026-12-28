@@ -227,7 +227,7 @@ class ClaudeAdapter(AgentAdapter):
     id = "claude"
 
     def __init__(self):
-        self.model = "claude-opus-4-8"
+        self.model = "claude-opus-5-6"
         self._tasks: dict = {}
 
     def build_argv(self, ctx: RunContext) -> list[str]:

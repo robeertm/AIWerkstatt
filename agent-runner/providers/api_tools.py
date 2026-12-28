@@ -44,7 +44,7 @@ DEFAULT_BASE = {"messages": "https://api.anthropic.com/v1", "chat": "https://api
                 "responses": "https://api.openai.com/v1", "gemini": "https://generativelanguage.googleapis.com/v1beta"}
 KEY_VARS = {"messages": ("ANTHROPIC_API_KEY",), "chat": ("OPENAI_API_KEY",), "responses": ("OPENAI_API_KEY",),
             "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
-DEFAULT_MODEL = {"messages": "claude-sonnet-5-5", "chat": "gpt-5.1", "responses": "gpt-5.1", "gemini": "gemini-2.5-pro"}
+DEFAULT_MODEL = {"messages": "claude-sonnet-5-6", "chat": "gpt-5.1", "responses": "gpt-5.1", "gemini": "gemini-2.5-pro"}
 DEFAULT_WINDOW = {"messages": 200_000, "chat": 128_000, "responses": 400_000, "gemini": 1_000_000}
 MESSAGES_VERSION = "2023-06-01"
 
