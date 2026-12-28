@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.89.0 — 2026-12-28
+
 ### Added
 - Replace a provider key without risk: the new Claude key or sign-in code is tested with the smallest possible request first (`POST /api/providers/<id>/replace`), and only a working one is stored. A wrong key, an unreachable provider or a missing test setup leaves the old credential untouched, with a plain sentence saying why. The provider card shows "Last checked: <date>" for the last finished test. Keys are never shown and never logged.
 - Claude Opus 5.6 and Sonnet 5.6. 🤖 Auto, new defaults and the example plans use them; Haiku stays at 5.5.
