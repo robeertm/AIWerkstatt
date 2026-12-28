@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.88.1 — 2026-12-28
+
 ### Fixed
 - README: the company section no longer says the features are upcoming or "stay off until the full acceptance" (they ship, off by default, switched on in the setup wizard); the **chief** service-token profile is listed next to the others; the broken quickstart badge link points at the quickstart again; every page under `docs/` is now reachable from the README (building-block table).
 
