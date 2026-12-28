@@ -32,6 +32,7 @@ import time
 import config
 import eta
 import pool_slots
+import providers
 import queue_priority
 import review_flow
 import review_jobs
@@ -442,6 +443,14 @@ class Orchestrator:
         return False
 
     # ---- launch -----------------------------------------------------------
+    def _start_model(self, d, resume):
+        """A new session of a task queued before a model switch starts with the successor (providers.start_model)."""
+        old = d.get("model", "")
+        new = providers.start_model(providers.get_spec(d.get("provider") or "claude"), old, d.get("catalog", ""), resume)
+        if new != old:
+            _log("queued %s/%s: model %s replaced by %s" % (d.get("slug"), d.get("thread_id"), old, new))
+            d["model"] = new
+
     def _launch(self, d):
         slug = d["slug"]
         if slug == issue_flow.PROJECT:
@@ -463,6 +472,7 @@ class Orchestrator:
             _log("resume store missing for %s/%s (sid=%s) — starting a fresh session on the "
                  "existing workspace" % (slug, thread_id, resume_sid))
             resume_sid = ""
+        self._start_model(d, bool(resume_sid))
         # 📚 Prepare the shared project vault and tell the agent about it. Only prepend the
         # instruction on a NEW thread (a follow-up runs in the same live session that already
         # heard it); the vault path is still exported for every run.
@@ -672,6 +682,7 @@ class Orchestrator:
         (``_import_analysis``)."""
         slug, thread_id = d["slug"], int(d["thread_id"])
         provider = d.get("provider") or "claude"
+        self._start_model(d, bool(d.get("session_id")))
         creds = self._creds_fn(provider) or {}
         acct = None
         if self.account_fn:

@@ -20,6 +20,7 @@ class ModelChoice:
     context_window: int = 200_000
     in_auto: bool = True        # False = valid choice, but never picked by the Auto ladder
     chain_ok: bool = False      # True = chain tokens may still name it although Auto does not pick it
+    replaced_by: str = ""       # newer model of the same family; queued tasks start with it (see start_model)
 
 
 @dataclass(frozen=True)
@@ -72,3 +73,13 @@ def all_specs() -> list[ProviderSpec]:
 
 def get_spec(pid: str) -> ProviderSpec | None:
     return _REGISTRY.get(pid)
+
+
+def start_model(spec: ProviderSpec | None, model: str, catalog: str, resume: bool) -> str:
+    """Model for a run that starts now. A queued task keeps the ID it was given when it was requested; ``catalog`` is the
+    default model at that time. If the catalogue has changed since and the ID has a successor, a NEW session starts with
+    the successor. A resumed session keeps its model, and a choice made under the current catalogue is respected."""
+    if resume or not spec or catalog == spec.default_model:
+        return model
+    choice = next((m for m in spec.models if m.id == model), None)
+    return (choice.replaced_by if choice else "") or model
