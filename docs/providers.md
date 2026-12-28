@@ -15,7 +15,7 @@ CLI. You pick **which provider and model per project**.
   sign-in below — no terminal needed — **or** an Anthropic **API key**
   (`ANTHROPIC_API_KEY`, billed per use).
 - **Get a key:** [console.anthropic.com/settings/keys](https://console.anthropic.com/settings/keys)
-- **Models:** Opus 5.5 (most capable), Sonnet 5.5 (balanced), Haiku 5.5 (fast & cheap), Fable 5.1 (older IDs stay valid; needs claude-code >= 2.1.280), with
+- **Models:** Opus 5.6 (most capable, default), Sonnet 5.6 (balanced), Haiku 5.5 (fast & cheap), Fable 5.1 (older IDs stay valid; needs claude-code >= 2.1.358), with
   selectable reasoning effort.
 
 ### Subscription sign-in (one click, no terminal)

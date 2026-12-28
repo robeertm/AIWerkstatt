@@ -12,11 +12,11 @@
       "live": {"kind": "rollout", "instances": ["webshop-prod", "webshop-staging"], "how": "the project's deploy script"},
       "history": [{"date": "2026-11-10", "title": "Checkout rewrite", "result": "published", "version": "1.4.0"}],
       "tasks": [
-        {"id": "A1", "track": "ui", "title": "Cart page", "model": "claude-sonnet-5-5", "effort": "medium", "hours": 2, "priority": 1,
+        {"id": "A1", "track": "ui", "title": "Cart page", "model": "claude-sonnet-5-6", "effort": "medium", "hours": 2, "priority": 1,
          "prompt": "Build the cart page with quantity controls."},
-        {"id": "A2", "track": "ui", "title": "Cart totals", "model": "claude-sonnet-5-5", "effort": "medium", "hours": 1, "priority": 2,
+        {"id": "A2", "track": "ui", "title": "Cart totals", "model": "claude-sonnet-5-6", "effort": "medium", "hours": 1, "priority": 2,
          "depends_on": ["A1"], "prompt": "Show totals and taxes on the cart page."},
-        {"id": "A3", "track": "api", "title": "Use the new pricing endpoint", "model": "claude-sonnet-5-5", "hours": 1.5, "priority": 2,
+        {"id": "A3", "track": "api", "title": "Use the new pricing endpoint", "model": "claude-sonnet-5-6", "hours": 1.5, "priority": 2,
          "depends_on": ["api-core/C1"], "prompt": "Switch the cart to the pricing endpoint of the core API."}
       ]
     },
@@ -26,7 +26,7 @@
       "tasks": [
         {"id": "B1", "track": "docs", "title": "Audit the guide", "model": "claude-haiku-5-5", "effort": "low", "hours": 0.5, "priority": 4,
          "prompt": "List outdated pages and write the list into docs/audit.md."},
-        {"id": "B2", "track": "docs", "title": "Optional restyle", "model": "claude-sonnet-5-5", "hours": 1, "priority": 4,
+        {"id": "B2", "track": "docs", "title": "Optional restyle", "model": "claude-sonnet-5-6", "hours": 1, "priority": 4,
          "optional": true, "depends_on": ["B1"], "prompt": "Restyle the headings of the guide."}
       ]
     },
@@ -35,9 +35,9 @@
       "release": {"kind": "train", "slug": "api-core", "repo": "owner/api-core"},
       "limits": {"per_day": 3},
       "tasks": [
-        {"id": "C1", "track": "api", "title": "Pricing endpoint", "model": "claude-opus-5-5", "effort": "high", "hours": 2.5, "priority": 1,
+        {"id": "C1", "track": "api", "title": "Pricing endpoint", "model": "claude-opus-5-6", "effort": "high", "hours": 2.5, "priority": 1,
          "prompt": "Add the pricing endpoint with tests."},
-        {"id": "C2", "track": "api", "title": "Pricing hotfix path", "model": "claude-sonnet-5-5", "hours": 0.5, "priority": 3,
+        {"id": "C2", "track": "api", "title": "Pricing hotfix path", "model": "claude-sonnet-5-6", "hours": 0.5, "priority": 3,
          "depends_on": ["C1"], "release": "own", "release_fix": true, "prompt": "Fix rounding in the pricing endpoint and publish the fix."}
       ]
     }

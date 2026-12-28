@@ -122,7 +122,8 @@ class ChainToken(unittest.TestCase):
         p = {"provider": "claude"}
         ok = lambda m: wk._chain_request_ok(p, {"model": m}, PREFIX + "t")  # noqa: E731
         os.environ["AIWERKSTATT_CHAIN_PROJECT"] = "p"
-        for m in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "auto", ""):
+        for m in ("claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+                  "auto", ""):
             self.assertTrue(ok(m), m)
         for m in ("claude-fable-5-1", "claude-opus-4-8", "claude-sonnet-5", "nope"):
             self.assertFalse(ok(m), m)

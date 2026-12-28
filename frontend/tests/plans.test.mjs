@@ -48,6 +48,7 @@ test('entry states and tiers never show raw ids', () => {
   assert.equal(entryTone('ready'), 'muted')
   assert.equal(tierOf('claude-sonnet-5-5', 'high'), 'sonnet · high')
   assert.equal(tierOf('claude-opus-5-5', null), 'opus')
+  assert.equal(tierOf('claude-opus-5-6', null), 'opus')
   assert.equal(tierOf('some-local-model', 'low'), 'some · low')
   assert.equal(tierOf(null, null), '')
   assert.equal(entryId('alpha/A2'), 'A2')

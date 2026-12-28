@@ -99,7 +99,8 @@ export function LiveRow({ e, showFull, onToggle }: { e: LiveRowT; showFull: bool
 // Short labels for the "which model / intensity" chip in the live view. Unknown ids fall
 // back to the raw id (other providers), effort '' → nothing.
 export const MODEL_LABEL: Record<string, string> = {
-  auto: '🤖 Auto', 'claude-opus-5-5': 'Opus 5.5', 'claude-sonnet-5-5': 'Sonnet 5.5',
+  auto: '🤖 Auto', 'claude-opus-5-6': 'Opus 5.6', 'claude-sonnet-5-6': 'Sonnet 5.6',
+  'claude-opus-5-5': 'Opus 5.5', 'claude-sonnet-5-5': 'Sonnet 5.5',
   'claude-haiku-5-5': 'Haiku 5.5', 'claude-fable-5-1': 'Fable 5.1',
   'claude-opus-4-8': 'Opus 4.8', 'claude-opus-5': 'Opus 5', 'claude-sonnet-5': 'Sonnet 5',
   'claude-haiku-4-5': 'Haiku 4.5', 'claude-haiku-4-5-20251001': 'Haiku 4.5', 'claude-fable-5': 'Fable 5',

@@ -9,16 +9,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Provider CLIs. Each is optional at runtime — only the selected provider is used.
-# The Claude CLI is pinned: the 5.5 model family needs claude-code >= 2.1.280.
+# The Claude CLI is pinned: the 5.6 models need a newer claude-code than 2.1.332.
 # A failed install or a wrong version fails the build (no `|| echo` fallback).
 RUN set -eu; \
     npm install -g \
-      @anthropic-ai/claude-code@2.1.332 \
+      @anthropic-ai/claude-code@2.1.358 \
       @openai/codex \
       @google/gemini-cli \
       @github/copilot@1.0.120; \
     got="$(claude --version | cut -d' ' -f1)"; \
-    [ "$got" = "2.1.332" ] || { echo "claude CLI version mismatch: got '$got', expected 2.1.332" >&2; exit 1; }
+    [ "$got" = "2.1.358" ] || { echo "claude CLI version mismatch: got '$got', expected 2.1.358" >&2; exit 1; }
 
 # GitHub Copilot CLI (docs/providers-copilot.md): pinned, never updates itself inside a run, and its runtime is unpacked
 # once at build time (otherwise every ephemeral run would unpack ~300 MB first).

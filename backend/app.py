@@ -305,7 +305,7 @@ def _chain_request_ok(p, d, title, prefix=None):
     effort = (d.get("effort") or "").strip() if isinstance(d.get("effort"), (str, type(None))) else None
     if model is None or effort is None or spec is None:
         return False
-    if model and model != automode.AUTO_MODEL and model not in {m.id for m in spec.models if m.in_auto}:
+    if model and model != automode.AUTO_MODEL and model not in {m.id for m in spec.models if m.in_auto or m.chain_ok}:
         return False   # only the standard list: no special-purpose or legacy model
     return not effort or effort in spec.efforts
 
