@@ -14,6 +14,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The default Claude model is Opus 5.6 (before: Opus 4.8). The 5.5 and earlier IDs stay valid and are marked "older"; chain tokens may still use the 5.5 ones.
 - The agent-runner image pins the Claude CLI to 2.1.358; 2.1.332 does not recognise the 5.6 models.
 
+### Fixed
+- Tasks still waiting in the queue when the models were switched started with the old model they had been stored with. They now start with the newer model of the same family; resumed sessions and choices made after the switch keep theirs.
+
 ## 0.88.1 — 2026-12-28
 
 ### Fixed
