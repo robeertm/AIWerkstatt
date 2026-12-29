@@ -31,7 +31,9 @@ class ServiceToken(unittest.TestCase):
     def setUpClass(cls):
         cls.token = store.api_token_create("assistant")
         cls.open_p = engine.create_project("Open App", "x", "d", "admin", provider="demo")
-        cls.blocked = engine.create_project("Secret App", "x", "d", "admin", provider="demo")
+        # pytest-xdist may run this class set-up again in the same process: the blocklisted id must not become "secret-app-2"
+        cls.blocked = (engine.get_project("secret-app")
+                       or engine.create_project("Secret App", "x", "d", "admin", provider="demo"))
         assert cls.blocked["id"] == "secret-app"
         cls.c = wk.app.test_client()
 

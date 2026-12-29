@@ -26,12 +26,6 @@ git, snapshot = base.git, base.snapshot
 class Cases:
     """Mixed into the two install kinds. Needs self.proj, self.upd() and self.before()/self.unchanged()."""
 
-    def run_update(self, proj, **extra):
-        # The script runs `git config --global --add safe.directory`. With the harness default (/dev/null) a root
-        # user (container test runs) would replace /dev/null by a plain file; own throw-away config file instead.
-        extra.setdefault("GIT_CONFIG_GLOBAL", os.path.join(self.t, "gitconfig-global"))
-        return super().run_update(proj, **extra)
-
     def named(self, r, text):
         self.assertIn(text, r.stderr, r.stdout + r.stderr)
         self.assertTrue(self.last_result(self.proj).startswith("%d " % r.returncode))

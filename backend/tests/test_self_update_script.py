@@ -282,7 +282,9 @@ class Harness(unittest.TestCase):
         env = dict(os.environ, UPDATE_PROJECT=proj, DOCKER_BIN=os.path.join(self.bin, "docker"),
                    FAKE_LOG=self.log, FAKE_STATE=self.state, HEALTH_CMD=cmd, HEALTH_TRIES="2", HEALTH_WAIT="0",
                    UPDATE_API="file://" + self.latest, UPDATE_DOWNLOAD_BASE="file://" + self.releases,
-                   GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
+                   # the script writes ``git config --global``: a throw-away file, never /dev/null (as root, e.g. in a test
+                   # container, git would replace the device by a plain file and every later git call would fail)
+                   GIT_CONFIG_GLOBAL=os.path.join(self.t, "gitconfig-global"), GIT_CONFIG_SYSTEM="/dev/null",
                    HOME=self.t, PATH=os.environ["PATH"])
         env.update(extra_env)
         return subprocess.run(["sh", SCRIPT, *args], env=env, capture_output=True, text=True, timeout=60)

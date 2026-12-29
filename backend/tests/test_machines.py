@@ -6,6 +6,7 @@ Run: cd backend && python3 -m unittest tests.test_machines
 import base64
 import glob
 import io
+import itertools
 import os
 import re
 import subprocess
@@ -20,6 +21,8 @@ from tests import security_base as sb  # noqa: E402
 
 PIN = "4821"
 HERE = os.path.dirname(os.path.abspath(__file__))
+# a counter, not the clock: a fast host creates two machines of one test within the same millisecond
+NAMES = itertools.count(1)
 
 
 def report_for(m, code, level=None, roots=None, home="/home/alice"):
@@ -46,7 +49,7 @@ class Base(sb.SecurityCase):
         self.api._FAILS.clear()
 
     def new(self, level="folders", folders=("~/projects",), name=None, projects=None, system="linux"):
-        name = name or "box-%s-%d" % (self.id().rsplit(".", 1)[-1][-20:], int(time.time() * 1000) % 100000)
+        name = name or "box-%s-%d" % (self.id().rsplit(".", 1)[-1][-20:], next(NAMES))
         m, code = self.M.create(name, "server", system, level, list(folders), "tester", "http://192.0.2.1:8095",
                                 projects)
         self.addCleanup(self._gone, m["id"])
