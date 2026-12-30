@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.89.1 — 2026-12-30
+
 ### Fixed
 - Tasks still waiting in the queue when the models were switched started with the old model they had been stored with. They now start with the newer model of the same family, and every later start of that thread (resumed session, re-queue after a hung run, automatic retry, follow-up) stays on it instead of falling back. An older model picked explicitly after the switch is respected.
 
