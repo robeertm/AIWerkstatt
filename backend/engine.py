@@ -284,6 +284,13 @@ def _drop_descriptor(task_id, project, thread_id, kind, text, session_id="", log
     d = {"id": task_id, "slug": project["id"], "thread_id": thread_id, "repo": "",
          "kind": kind, "text": text, "provider": provider,
          "model": model, "effort": effort, "session_id": session_id or "", **extra}
+    if req_model and req_model == model:
+        d["asked"] = True          # picked by the requester (providers.start_model)
+    spec = providers.get_spec(provider)
+    if log and spec:        # a request (not a retry): remember the catalogue it was made under
+        db.execute("UPDATE tasks SET catalog=? WHERE id=?", (spec.default_model, task_id))
+    row = db.query_one("SELECT catalog FROM tasks WHERE id=?", (task_id,))
+    d["catalog"] = (row["catalog"] if row else "") or ""
     if urgent:
         d["urgent"] = True          # queue_priority reads it (a rework from the review starts before normal work)
     p = os.path.join(TASK_QUEUE, "%d.json" % task_id)

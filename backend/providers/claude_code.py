@@ -17,9 +17,12 @@ register(ProviderSpec(
         ModelChoice("claude-haiku-5-5", "Claude Haiku 5.5 (fast & cheap)", 200_000),
         ModelChoice("claude-fable-5-1", "Claude Fable 5.1", 200_000, in_auto=False),
         # Older IDs stay valid so existing project settings keep working. The 5.5 ones also stay usable for chain
-        # tokens (chain_ok), so plans written for them keep running.
-        ModelChoice("claude-opus-5-5", "Claude Opus 5.5 (older)", 1_000_000, in_auto=False, chain_ok=True),
-        ModelChoice("claude-sonnet-5-5", "Claude Sonnet 5.5 (older)", 200_000, in_auto=False, chain_ok=True),
+        # tokens (chain_ok), so plans written for them keep running. Tasks still queued from before the switch start
+        # with the successor (replaced_by).
+        ModelChoice("claude-opus-5-5", "Claude Opus 5.5 (older)", 1_000_000, in_auto=False, chain_ok=True,
+                    replaced_by="claude-opus-5-6"),
+        ModelChoice("claude-sonnet-5-5", "Claude Sonnet 5.5 (older)", 200_000, in_auto=False, chain_ok=True,
+                    replaced_by="claude-sonnet-5-6"),
         ModelChoice("claude-opus-4-8", "Claude Opus 4.8 (older)", 1_000_000, in_auto=False),
         ModelChoice("claude-sonnet-5", "Claude Sonnet 5 (older)", 200_000, in_auto=False),
         ModelChoice("claude-haiku-4-5", "Claude Haiku 4.5 (older)", 200_000, in_auto=False),

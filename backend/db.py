@@ -109,6 +109,9 @@ def conn():
 # existing table, so a database created by an older version lacks them until ``migrate``
 # adds them. Order matters only for readability; every entry is checked on its own.
 #   tasks.req_model / req_effort  model/effort chosen by the requester (kept across retries)
+#   tasks.catalog                 default model at the time the task was requested (queued tasks move to the successor
+#                                 of a replaced model, see providers.start_model)
+#   tasks.run_model               model the latest run of the task started with (a later start of the thread never falls back)
 #   threads.origin / review       review gate of restricted tasks ("api:<service>", bound to
 #                                 the token) plus the review state as JSON
 #   threads.origin_profile        token profile that created the thread; only the explicit
@@ -125,6 +128,8 @@ _ADDED_COLUMNS = (
     ("threads", "origin_profile"), ("tasks", "origin"),
     ("tasks", "started_at"), ("tasks", "error"),
     ("tasks", "first_started_at"),
+    ("tasks", "catalog"),
+    ("tasks", "run_model"),
     ("projects", "reading_proof"),
 )
 
