@@ -419,7 +419,7 @@ export type IssueDraft = {
   kind?: 'interim' | 'final' | 'close'; way?: 'human' | 'alone' | ''
 }
 export type IssueTask = { id: number; thread_id: number | null; state: 'open' | 'closed'; created: number; notes: number }
-export type IssueReporter = { forge: string; user_id: number; login: string; trusted: boolean; alone: boolean; note: string; first_seen: number | null; last_seen: number | null; ledger?: Record<string, number> }
+export type IssueReporter = { forge: string; user_id: number; login: string; trusted: boolean; alone: boolean; note: string; first_seen: number | null; last_seen: number | null; open_cases?: number; ledger?: Record<string, number> }
 export type IssueLedgerRow = { id: number; forge: string; user_id: number; repo_id: string; number: number; kind: string; at: string; via: string }
 export type IssueCaseDetail = {
   case: IssueCase; reporter: IssueReporter | null; tasks: IssueTask[]; drafts: IssueDraft[]; ledger: IssueLedgerRow[]

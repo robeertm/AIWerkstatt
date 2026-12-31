@@ -92,7 +92,7 @@ All routes answer 404 while the switches are off.
 | --- | --- | --- |
 | `GET /api/firm/issues` | admin, coordinator token, Chief token | overview, repos (no ETags), token fingerprints, policy, `footer`, `now`, cases (with `reporter_trusted`, `reporter_alone`) (`repo`, `state`, `stage`, `open=1`, `limit`, `offset`) |
 | `GET /api/firm/issues/cases/<id>` | admin, coordinator token, Chief token | one case with reporter, tasks, drafts (with `kind` interim/final/close and `way`), ledger, `may_act_alone` per stage, `analysis` (newest), `proofs`, `proof` (accepted), `analysis_mode`, `footers` |
-| `GET /api/firm/issues/reporters` | admin, coordinator token | reporters (`trusted=1`), each with its ledger counts |
+| `GET /api/firm/issues/reporters` | admin, coordinator token | reporters (`trusted=1`), each with its ledger counts and `open_cases` |
 | `GET /api/firm/issues/ledger` | admin, coordinator token | ledger rows (`forge`, `user_id`, `repo`) |
 | `PUT /api/firm/issues/repos/<id>` | admin | watch a repo: `{"remote": "owner/name", "forge_url": "https://…", "project": "<app project>", "poll_s": 600, "enabled": true}`; `<id>` is the remote in lower case with `/` as `-` |
 | `DELETE /api/firm/issues/repos/<id>` | admin | stop watching |

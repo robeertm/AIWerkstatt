@@ -315,7 +315,13 @@ def get_reporter(forge, uid):
 def list_reporters(trusted_only=False, limit=LIST_MAX):
     sql = "SELECT * FROM reporters" + (" WHERE trusted=1" if trusted_only else "") + \
           " ORDER BY trusted DESC, last_seen DESC LIMIT ?"
-    return [_reporter(r) for r in store.query_all(sql, (int(limit),))]
+    rows = [_reporter(r) for r in store.query_all(sql, (int(limit),))]
+    waiting = {(r["reporter_forge"], r["reporter_id"]): r["n"] for r in store.query_all(
+        "SELECT reporter_forge, reporter_id, COUNT(*) AS n FROM issue_cases WHERE forge_state='open' AND own_issue=0 "
+        "AND reporter_id IS NOT NULL GROUP BY reporter_forge, reporter_id")}
+    for r in rows:
+        r["open_cases"] = waiting.get((r["forge"], r["user_id"]), 0)
+    return rows
 
 
 def set_reporter(forge, uid, data, by):

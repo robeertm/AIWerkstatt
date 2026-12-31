@@ -80,9 +80,9 @@ FAILED_PROOF = {"id": 1, "kind": "release", "tag": "v1.2.0", "release_url": "htt
                            {"what": "src/theme.css contains the fix text", "key": "text", "ok": False, "detail": "text not found in the file"}]}
 
 REPORTERS = [{"forge": "forge.example", "user_id": 101, "login": "reporter-a", "trusted": True, "alone": False, "note": "", "first_seen": NOW - 90 * H,
-              "last_seen": NOW - H, "ledger": {"issue_opened": 3, "comment": 6, "edited": 1}},
+              "last_seen": NOW - H, "open_cases": 2, "ledger": {"issue_opened": 3, "comment": 6, "edited": 1}},
              {"forge": "forge.example", "user_id": 103, "login": "reporter-c", "trusted": False, "alone": False, "note": "", "first_seen": NOW - 30 * H,
-              "last_seen": NOW - 2 * H, "ledger": {"issue_opened": 1}}]
+              "last_seen": NOW - 2 * H, "open_cases": 1, "ledger": {"issue_opened": 1}}]
 LEDGER = [{"id": 1, "forge": "forge.example", "user_id": 101, "repo_id": "demo-shop", "number": 41, "kind": "issue_opened", "at": "2026-12-01T10:00:00Z", "via": "poll"},
           {"id": 2, "forge": "forge.example", "user_id": 101, "repo_id": "demo-shop", "number": 41, "kind": "comment", "at": "2026-12-01T11:30:00Z", "via": "poll"}]
 
@@ -266,6 +266,16 @@ def main():
                 p.wait_for_selector("[data-section=ledger] li")
                 rows_flush("[data-reporter-id]", "reporters")
                 shot("06-reporters")
+                # letting a reporter run alone asks first; nothing is sent before the answer
+                p.locator("[data-reporter-id='101'] .isswitch input").nth(1).click()
+                p.wait_for_selector("[data-section=ask-alone]")
+                if any(c[0] == "reporter" for c in state["calls"]):
+                    problems.append("reporters %d %s: the switch was sent before the question was answered" % (b, farbe))
+                shot("06b-ask-alone")
+                p.locator("[data-confirm=alone]").click()
+                p.wait_for_timeout(300)
+                if ("reporter", {"alone": True}) not in state["calls"]:
+                    problems.append("reporters %d %s: running alone was not sent after the answer" % (b, farbe))
                 p.locator("[data-reporter-id='103'] input[type=checkbox]").first.click()
                 p.wait_for_timeout(300)
                 if not any(c[0] == "reporter" and c[1].get("trusted") for c in state["calls"]):

@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Issue watch, reporters: search by name, reporters with open cases first, and the number of open cases per reporter. Switching on "May run alone" now asks first and says in plain words what then happens without a click and what still needs a person.
+
 ## 0.89.1 — 2026-12-30
 
 ### Fixed

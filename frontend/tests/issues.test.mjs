@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  issuesPage, issuesHash, caseHash, draftStage, draftAction, kindOfDraft, canSave, deadlineLight, secondsLeft, reporterState,
+  issuesPage, issuesHash, caseHash, draftStage, draftAction, kindOfDraft, canSave, deadlineLight, secondsLeft, reporterState, reporterList,
   stageKey, oddKey, ledgerKey, classKey, analysisStateKey, analysisBusy, canFileProposal, proofStepKey, PROOF_STEPS, ANALYSIS_CLASSES, ANALYSIS_STATES, ledgerTotal, safeHttps, previewText, repoId, validRemote, STAGES, ODD_REASONS, LEDGER_KINDS, DRAFT_KINDS,
 } from '../src/issues.ts'
 import { parseRoute, formatRoute, navItems } from '../src/router.ts'
@@ -82,6 +82,26 @@ test('the deadline light: answered, none, green, amber (last quarter), red', () 
   assert.equal(deadlineLight({ ...base, answer_due: null, forge_state: 'closed' }, 5), 'none')
   assert.equal(secondsLeft(base, 1000), 24 * 3600)
   assert.equal(secondsLeft({ answer_due: null }, 1000), null)
+})
+
+test('reporter list: open cases first, then most recent; search by name or id', () => {
+  const rows = [
+    { login: 'ada', user_id: 1, last_seen: 30, open_cases: 0 }, { login: 'Ben', user_id: 2, last_seen: 10, open_cases: 2 },
+    { login: 'cleo', user_id: 3, last_seen: 40 }, { login: '', user_id: 4, last_seen: null, open_cases: 0 },
+  ]
+  assert.deepEqual(reporterList(rows).map((r) => r.user_id), [2, 3, 1, 4])
+  assert.deepEqual(reporterList(rows, ' BEN ').map((r) => r.user_id), [2])
+  assert.deepEqual(reporterList(rows, '4').map((r) => r.user_id), [4])
+  assert.deepEqual(rows.map((r) => r.user_id), [1, 2, 3, 4])      // the input is not reordered
+  for (const c of Object.values(catalogs)) {
+    for (const k of ['openCases', 'search', 'noMatch', 'ask.title', 'ask.does', 'ask.stays', 'ask.open', 'ask.go', 'ask.cancel']) assert.ok(c[`issues.rep.${k}`], k)
+  }
+})
+
+test('running alone is only switched on after the question', () => {
+  const src = fs.readFileSync(path.join(here, '..', 'src', 'views', 'Issues.tsx'), 'utf8')
+  assert.equal(src.match(/set\(\{ alone: true \}\)/g).length, 1)
+  assert.match(src, /onClick=\{\(\) => set\(\{ alone: true \}\)\} data-confirm="alone"/)
 })
 
 test('reporter state: team, trusted, new, unknown', () => {

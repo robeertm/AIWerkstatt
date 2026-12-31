@@ -6,7 +6,7 @@ import { t, fmtAgo, fmtDateTime } from '../i18n'
 import { fmtSpan } from '../project/Live'
 import {
   ISSUES_TABS, issuesHash, caseHash, issuesPage, STAGES, stageKey, DRAFT_KINDS, draftStage, draftAction, kindOfDraft, canSave,
-  deadlineLight, secondsLeft, reporterState, oddKey, ledgerKey, ledgerTotal, safeHttps, previewText, MAX_DRAFT, repoId, validRemote,
+  deadlineLight, secondsLeft, reporterState, reporterList, oddKey, ledgerKey, ledgerTotal, safeHttps, previewText, MAX_DRAFT, repoId, validRemote,
   classKey, analysisStateKey, analysisBusy, canFileProposal, proofStepKey,
   type DraftKind, type IssuesTab, type Light,
 } from '../issues'
@@ -391,8 +391,10 @@ function ReporterRow({ r, remotes, onChange }: { r: IssueReporter; remotes: Reco
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<IssueLedgerRow[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [ask, setAsk] = useState(false)
   const set = (body: { trusted?: boolean; alone?: boolean }) => {
     setErr(null)
+    setAsk(false)
     api.setIssueReporter(r.forge, r.user_id, body).then(onChange).catch((e) => setErr(errText(e)))
   }
   const toggle = () => {
@@ -404,12 +406,25 @@ function ReporterRow({ r, remotes, onChange }: { r: IssueReporter; remotes: Reco
     <li className="card pad isrep" data-reporter-id={r.user_id}>
       <div className="between ishead">
         <b className="isrepname">{r.login || t('issues.reporter.unknownName')}</b>
+        {!!r.open_cases && <span className="chip nowrap" data-open-cases={r.open_cases}>{t('issues.rep.openCases', { n: r.open_cases })}</span>}
         <span className="muted tnum">{t('issues.rep.count', { n: ledgerTotal(r.ledger) })}</span>
       </div>
       <div className="isswitches">
         <label className="isswitch"><input type="checkbox" checked={r.trusted} onChange={(e) => set({ trusted: e.target.checked, ...(e.target.checked ? {} : { alone: false }) })} /> <span>{t('issues.rep.trusted')}</span></label>
-        <label className="isswitch"><input type="checkbox" checked={r.alone} disabled={!r.trusted} onChange={(e) => set({ alone: e.target.checked })} /> <span>{t('issues.rep.alone')}</span></label>
+        <label className="isswitch"><input type="checkbox" checked={r.alone} disabled={!r.trusted} onChange={(e) => (e.target.checked ? setAsk(true) : set({ alone: false }))} /> <span>{t('issues.rep.alone')}</span></label>
       </div>
+      {ask && !r.alone && r.trusted && (
+        <div className="isask" role="group" aria-label={t('issues.rep.ask.title')} data-section="ask-alone">
+          <b>{t('issues.rep.ask.title')}</b>
+          <p className="isnote">{t('issues.rep.ask.does')}</p>
+          <p className="isnote">{t('issues.rep.ask.stays')}</p>
+          {!!r.open_cases && <p className="isnote">{t('issues.rep.ask.open', { n: r.open_cases })}</p>}
+          <div className="isactions">
+            <button type="button" className="btn primary" onClick={() => set({ alone: true })} data-confirm="alone">{t('issues.rep.ask.go')}</button>
+            <button type="button" className="btn ghost" onClick={() => setAsk(false)}>{t('issues.rep.ask.cancel')}</button>
+          </div>
+        </div>
+      )}
       {r.alone && <p className="muted isnote">{t('issues.rep.aloneNote')}</p>}
       {err && <div role="alert"><ErrMsg text={err} /></div>}
       <button type="button" className="btn ghost" aria-expanded={open} onClick={toggle} data-action="ledger">{open ? t('issues.rep.hideBook') : t('issues.rep.showBook')}</button>
@@ -436,6 +451,7 @@ function ReporterRow({ r, remotes, onChange }: { r: IssueReporter; remotes: Reco
 function Reporters() {
   const [rows, setRows] = useState<IssueReporter[] | null>(null)
   const [remotes, setRemotes] = useState<Record<string, string>>({})
+  const [q, setQ] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const load = useCallback(() => {
     api.getIssueReporters().then((x) => { setRows(x.reporters); setErr(null) }).catch((e) => setErr(errText(e)))
@@ -444,11 +460,14 @@ function Reporters() {
   useEffect(() => { load() }, [load])
   if (err) return <div role="alert"><ErrMsg text={err} /></div>
   if (!rows) return <p className="muted">{t('app.loading')}</p>
+  const shown = reporterList(rows, q)
   return (
     <>
       <p className="muted orgnote">{t('issues.rep.intro')}</p>
+      {rows.length > 1 && <input className="input issearch" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('issues.rep.search')} placeholder={t('issues.rep.search')} />}
+      {rows.length > 0 && shown.length === 0 && <p className="muted">{t('issues.rep.noMatch')}</p>}
       {rows.length === 0 ? <div className="card pad"><p className="muted" style={{ margin: 0 }}>{t('issues.rep.none')}</p></div>
-        : <ul className="isgrid isreps">{rows.map((r) => <ReporterRow key={`${r.forge}:${r.user_id}`} r={r} remotes={remotes} onChange={load} />)}</ul>}
+        : <ul className="isgrid isreps">{shown.map((r) => <ReporterRow key={`${r.forge}:${r.user_id}`} r={r} remotes={remotes} onChange={load} />)}</ul>}
     </>
   )
 }

@@ -1776,6 +1776,18 @@
     "one": "{n} contribution",
     "other": "{n} contributions"
   },
+  "issues.rep.openCases": {
+    "one": "{n} open case",
+    "other": "{n} open cases"
+  },
+  "issues.rep.search": "Search by name",
+  "issues.rep.noMatch": "Nobody found.",
+  "issues.rep.ask.title": "Let this reporter run alone?",
+  "issues.rep.ask.does": "Analysis, task, reply and close then go ahead without a click, wherever the stage level allows it.",
+  "issues.rep.ask.stays": "A person still decides on odd cases: credentials, money, legal, security, code in a pull request, a strange tone or instructions to the AI. Switching it off works at once.",
+  "issues.rep.ask.open": "This also covers the open cases of this reporter ({n}).",
+  "issues.rep.ask.go": "Let run alone",
+  "issues.rep.ask.cancel": "Cancel",
   "issues.rep.showBook": "Show the book",
   "issues.rep.hideBook": "Hide the book",
   "issues.rep.bookEmpty": "No contribution on record.",

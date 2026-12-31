@@ -1,7 +1,7 @@
 // Issue watch view: routes and small rules (docs/firm-issues-view.md).
 // Pure functions only (no catalog import), so `node --test frontend/tests/` can check them without a browser.
 // The words come from the catalog (`issues.*`); the view passes these keys to t().
-import type { IssueCase, IssueDraft, IssueStage } from './types'
+import type { IssueCase, IssueDraft, IssueReporter, IssueStage } from './types'
 
 export type IssuesTab = 'cases' | 'reporters' | 'repos'
 export const ISSUES_TABS: IssuesTab[] = ['cases', 'reporters', 'repos']
@@ -62,6 +62,13 @@ export function reporterState(c: Pick<IssueCase, 'reporter_id' | 'reporter_trust
   if (c.own_issue) return 'member'
   if (c.reporter_id == null) return 'unknown'
   return c.reporter_trusted ? 'trusted' : 'new'
+}
+
+/** Reporters for the list: search by name (or numeric id), open cases first, then the most recently active. */
+export function reporterList<R extends Pick<IssueReporter, 'login' | 'user_id' | 'last_seen' | 'open_cases'>>(rows: R[], query = ''): R[] {
+  const q = query.trim().toLowerCase()
+  return rows.filter((r) => !q || (r.login || '').toLowerCase().includes(q) || String(r.user_id) === q)
+    .sort((a, b) => (b.open_cases || 0) - (a.open_cases || 0) || (b.last_seen || 0) - (a.last_seen || 0))
 }
 
 /** Odd reasons the backend can name; an unknown one (newer server) is shown as the generic reason. */

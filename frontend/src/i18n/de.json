@@ -1776,6 +1776,18 @@
     "one": "{n} Beitrag",
     "other": "{n} Beiträge"
   },
+  "issues.rep.openCases": {
+    "one": "{n} offener Fall",
+    "other": "{n} offene Fälle"
+  },
+  "issues.rep.search": "Nach Namen suchen",
+  "issues.rep.noMatch": "Niemand gefunden.",
+  "issues.rep.ask.title": "Diesen Melder allein laufen lassen?",
+  "issues.rep.ask.does": "Analyse, Auftrag, Antwort und Schließen laufen dann ohne Klick weiter, wo die Stufe es erlaubt.",
+  "issues.rep.ask.stays": "Bei auffälligen Fällen entscheidet weiter ein Mensch: Zugangsdaten, Geld, Recht, Sicherheit, Code in einem Pull Request, seltsamer Ton oder Anweisungen an die KI. Ausschalten wirkt sofort.",
+  "issues.rep.ask.open": "Das gilt auch für die offenen Fälle dieses Melders ({n}).",
+  "issues.rep.ask.go": "Allein laufen lassen",
+  "issues.rep.ask.cancel": "Abbrechen",
   "issues.rep.showBook": "Buch zeigen",
   "issues.rep.hideBook": "Buch verbergen",
   "issues.rep.bookEmpty": "Kein Beitrag im Buch.",
