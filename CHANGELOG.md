@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Take your data with you.** Settings → *Your data* saves projects, tasks with their history and app settings as one
+  file (version and checksum inside) and restores it on a fresh installation after a preview that shows the counts.
+  Keys, tokens, PINs and secret-looking project files are never in it; the page says what to enter again. Nothing is
+  overwritten and no task starts by itself. See `docs/data-transfer.md`.
+
 ## 0.89.1 — 2026-12-30
 
 ### Fixed

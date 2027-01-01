@@ -1363,3 +1363,13 @@ span.chatmode { cursor: default; }
 .updauto input[type="checkbox"] { width: 1.35rem; height: 1.35rem; margin: .1rem 0 0; flex: 0 0 auto; accent-color: var(--accent); }
 .updsettings .plactrow .btn { min-height: 44px; }
 .update-busy .plactrow { margin-top: .55rem; }
+
+/* ---- "Your data": export and restore (views/DataTransfer.tsx) ---- */
+.databox { border-top: 1px solid var(--border); padding-top: .8rem; min-width: 0; }
+.datahash code, .dataleft code { overflow-wrap: anywhere; }
+.dataleft summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.datalist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.datalist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .8rem; align-items: center; padding: .55rem 0; border-top: 1px solid var(--border); }
+.datalist li > .muted { grid-column: 1; }
+.datalist li > .chip { grid-column: 2; grid-row: 1 / span 2; cursor: default; }
+.datalist .dataname { overflow-wrap: anywhere; font-weight: 600; }

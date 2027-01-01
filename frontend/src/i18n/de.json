@@ -2377,5 +2377,59 @@
   "update.back.body": "AIWerkstatt geht auf v{previous} zurück (jetzt v{current}). Es prüft zuerst, behält deine Projekte und Daten und startet neu. Startet die alte Version nicht, kommt v{current} von selbst zurück. Danach wird v{previous} gehalten, bis du es aufhebst.",
   "update.back.secrets": "Zugangsschlüssel und Token, die die neuere Version verschlüsselt hat, müssen in der älteren neu eingegeben werden.",
   "update.back.now": "Jetzt zurückgehen",
-  "update.settings.loadFailed": "Die Update-Einstellungen ließen sich nicht laden. Was nun? Seite neu laden."
+  "update.settings.loadFailed": "Die Update-Einstellungen ließen sich nicht laden. Was nun? Seite neu laden.",
+  "data.title": "Deine Daten",
+  "data.pageTitle": "Einstellungen",
+  "data.intro": "Projekte, Aufträge samt Verlauf und App-Einstellungen als eine Datei sichern und in einer frischen Installation wiederherstellen.",
+  "data.notIncluded": "Nie in der Datei: API-Schlüssel, Tokens, PINs und Passkeys; die trägst du neu ein. Nicht enthalten: Firmen-Unterlagen wie Pläne, Issues und Entscheidungen (das Wissen hat einen eigenen Export). Die Git-Historie eines Projekts wird unverändert mitgenommen.",
+  "data.export": "Export-Datei erstellen",
+  "data.exporting": "Wird erstellt…",
+  "data.download": "Datei herunterladen",
+  "data.file": "{size}, aus Version {version}. Der Download bleibt eine Stunde verfügbar.",
+  "data.checksum": "Prüfsumme (SHA-256):",
+  "data.import": "Aus Datei wiederherstellen",
+  "data.checking": "Datei wird geprüft…",
+  "data.preview.title": "Vorschau: Version {version}, gesichert {when}",
+  "data.preview.safe": "Nichts wird überschrieben. Nicht abgeschlossene Aufträge kommen als fehlgeschlagen zurück, damit nichts von selbst startet.",
+  "data.new": "wird angelegt",
+  "data.skip.exists": "schon vorhanden, übersprungen",
+  "data.skip.folder": "Ordner belegt, übersprungen",
+  "data.skip.no_port": "kein freier Port, übersprungen",
+  "data.skip.unsafe": "unsicherer Name, übersprungen",
+  "data.skip.failed": "konnte nicht wiederhergestellt werden",
+  "data.settings": "Einstellungen mit wiederherstellen",
+  "data.settings.hint": "Firmen-Schalter, automatisches Update, aktive Arbeitsplätze und Modellstufen.",
+  "data.settingsFailed": "Diese Einstellungen ließen sich nicht wiederherstellen: {names}",
+  "data.cancel": "Abbrechen",
+  "data.restoring": "Wird wiederhergestellt…",
+  "data.done": "Wiederhergestellt",
+  "data.reenter.title": "Neu eintragen",
+  "data.reenter.provider": "Schlüssel oder Anmeldung für den KI-Anbieter „{name}“",
+  "data.reenter.github": "GitHub-Token",
+  "data.reenter.users": "Konten für diese Personen: {names}",
+  "confirm.purpose.data": "Das Sichern oder Wiederherstellen deiner Daten braucht eine neue Bestätigung.",
+  "data.count.projects": {
+    "one": "{n} Projekt",
+    "other": "{n} Projekte"
+  },
+  "data.count.tasks": {
+    "one": "{n} Auftrag",
+    "other": "{n} Aufträge"
+  },
+  "data.count.messages": {
+    "one": "{n} Nachricht",
+    "other": "{n} Nachrichten"
+  },
+  "data.count.files": {
+    "one": "{n} Datei",
+    "other": "{n} Dateien"
+  },
+  "data.leftOut": {
+    "one": "{n} Datei weggelassen, weil sie nach Schlüssel aussieht",
+    "other": "{n} Dateien weggelassen, weil sie nach Schlüsseln aussehen"
+  },
+  "data.restore": {
+    "one": "Wiederherstellen ({n} neues Projekt)",
+    "other": "Wiederherstellen ({n} neue Projekte)"
+  }
 }

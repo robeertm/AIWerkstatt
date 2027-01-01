@@ -2377,5 +2377,59 @@
   "update.back.body": "AIWerkstatt returns to v{previous} (now v{current}). It checks first, keeps your projects and data and restarts. If the old version does not start, v{current} comes back by itself. Afterwards v{previous} is held until you release it.",
   "update.back.secrets": "Provider keys and tokens that the newer version encrypted must be entered again in the older one.",
   "update.back.now": "Go back now",
-  "update.settings.loadFailed": "The update settings could not be loaded. What now? Reload the page."
+  "update.settings.loadFailed": "The update settings could not be loaded. What now? Reload the page.",
+  "data.title": "Your data",
+  "data.pageTitle": "Settings",
+  "data.intro": "Save projects, tasks with their history and app settings as one file, and restore them on a fresh installation.",
+  "data.notIncluded": "Never in the file: API keys, tokens, PINs and passkeys; you enter them again. Not covered: company records such as plans, issues and decisions (knowledge has its own export). Git history inside a project is copied as it is.",
+  "data.export": "Create export file",
+  "data.exporting": "Creating…",
+  "data.download": "Download file",
+  "data.file": "{size}, from version {version}. The download stays available for one hour.",
+  "data.checksum": "Checksum (SHA-256):",
+  "data.import": "Restore from a file",
+  "data.checking": "Checking the file…",
+  "data.preview.title": "Preview: version {version}, saved {when}",
+  "data.preview.safe": "Nothing here is overwritten. Tasks that had not finished come back as failed, so nothing starts by itself.",
+  "data.new": "will be added",
+  "data.skip.exists": "already there, skipped",
+  "data.skip.folder": "folder in use, skipped",
+  "data.skip.no_port": "no free port, skipped",
+  "data.skip.unsafe": "unsafe name, skipped",
+  "data.skip.failed": "could not be restored",
+  "data.settings": "Restore settings too",
+  "data.settings.hint": "Company switches, automatic update, active worker slots and model tiers.",
+  "data.settingsFailed": "These settings could not be restored: {names}",
+  "data.cancel": "Cancel",
+  "data.restoring": "Restoring…",
+  "data.done": "Restored",
+  "data.reenter.title": "Enter again",
+  "data.reenter.provider": "Key or sign-in for the AI provider “{name}”",
+  "data.reenter.github": "GitHub token",
+  "data.reenter.users": "Accounts for these users: {names}",
+  "confirm.purpose.data": "Exporting or restoring your data needs a fresh confirmation.",
+  "data.count.projects": {
+    "one": "{n} project",
+    "other": "{n} projects"
+  },
+  "data.count.tasks": {
+    "one": "{n} task",
+    "other": "{n} tasks"
+  },
+  "data.count.messages": {
+    "one": "{n} message",
+    "other": "{n} messages"
+  },
+  "data.count.files": {
+    "one": "{n} file",
+    "other": "{n} files"
+  },
+  "data.leftOut": {
+    "one": "{n} file left out because it looks like a key",
+    "other": "{n} files left out because they look like keys"
+  },
+  "data.restore": {
+    "one": "Restore ({n} new project)",
+    "other": "Restore ({n} new projects)"
+  }
 }

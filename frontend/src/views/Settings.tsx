@@ -4,6 +4,7 @@ import type { SetupState, SwitchPage, SwitchRow } from '../types'
 import { ErrMsg, NoAccessPage } from '../ui'
 import { t, getLang, fmtDateTime } from '../i18n'
 import { canStop, lockedRows, rowState, switchable } from '../setup'
+import { DataTransfer } from './DataTransfer'
 
 type Props = { isAdmin: boolean; setup: SetupState | undefined; onWizard: () => void; onChanged: () => void }
 
@@ -36,13 +37,23 @@ export function Settings({ isAdmin, setup, onWizard, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const load = useCallback(() => api.getSwitches().then((p) => { setPage(p); setErr(null) }).catch((e) => setErr(String((e as Error).message))), [])
-  useEffect(() => { if (isAdmin) load() }, [isAdmin, load])
+  const company = !!setup?.available
+  useEffect(() => { if (isAdmin && company) load() }, [isAdmin, company, load])
   if (!isAdmin) return <NoAccessPage icon="🎚️" title={t('settings.title')} text={t('settings.adminOnly')} />
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true); setErr(null)
     try { await fn(); await load(); onChanged() } catch (e) { setErr(String((e as Error).message)) } finally { setBusy(false) }
   }
+  // an installation that never touched the company part shows only its own data here, nothing about the company
+  if (!company) return (
+    <div className="wrap fadein">
+      <div className="stack orgpage settingspage">
+        <h2 className="firmtitle"><span aria-hidden>🎚️</span> {t('data.pageTitle')}</h2>
+        <DataTransfer onRestored={onChanged} />
+      </div>
+    </div>
+  )
   const masterOn = !!page?.master.on
   const emergency = page?.emergency ?? setup?.emergency ?? null
   return (
@@ -95,6 +106,7 @@ export function Settings({ isAdmin, setup, onWizard, onChanged }: Props) {
                 ))}
               </ul>
             </section>
+            <DataTransfer onRestored={() => { load(); onChanged() }} />
             <section className="card pad stack" data-section="demo">
               <div className="between swmaster">
                 <div className="stack" style={{ gap: '.2rem', minWidth: 0 }}>

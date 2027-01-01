@@ -22,6 +22,7 @@ from flask import Flask, g, jsonify, request, send_from_directory, send_file, ab
 import app_feedback
 import automode
 import config
+import data_transfer
 import db
 import store
 import engine
@@ -2729,6 +2730,7 @@ API_ENDPOINTS["coordinator"] |= set(issue_api.install(app, admin_required, _firm
 
 # ---- knowledge store (docs/knowledge-store.md): members read, admins write; no token profile reaches it yet ----
 knowledge_api.install(app, admin_required, current_user)
+data_transfer.install(app, admin_required, current_user)   # export/import of your own data (docs/data-transfer.md)
 
 # ---- setup wizard, switch page, demo company (docs/firm-setup.md): admins only, reachable while the company is off ----
 setup_api.install(app, admin_required, current_user, _connected_providers)

@@ -479,3 +479,15 @@ export const machineAudit = (id: string, limit = 200) =>
 export const machineChoices = (project: string) =>
   fetch(`/api/machines/choices?project=${encodeURIComponent(project)}`).then(j<{ machines: MachineChoice[] }>)
 export const machineRemovalUrl = (id: string) => `/api/machines/${encodeURIComponent(id)}/removal`
+
+// your own data (docs/data-transfer.md): export to a file, upload + preview, restore
+export const exportData = () => req('/api/data/export', 'POST', {}).then(j<import('./dataTransfer').ExportResult>)
+export const dataDownloadUrl = (id: string) => `/api/data/export/${encodeURIComponent(id)}`
+export const uploadData = async (file: Blob) => {
+  await fetch('/api/me').catch(() => null)   // a fresh CSRF cookie: the file is sent once, not retried
+  return fetch('/api/data/import', {
+    method: 'POST', headers: { 'Content-Type': 'application/zip', ...securityHeaders('POST', document.cookie) }, body: file,
+  }).then(j<import('./dataTransfer').Preview>)
+}
+export const restoreData = (id: string, settings: boolean) =>
+  req(`/api/data/import/${encodeURIComponent(id)}`, 'POST', { settings }).then(j<import('./dataTransfer').Restored>)

@@ -7,7 +7,7 @@ import { t } from '../i18n'
 import { Overlay } from '../overlay/Overlay'
 
 // ---------- Change PIN (also the forced first-run flow) ----------
-export function ChangePin({ forced, onDone, onClose, onSecurity }: { forced: boolean; onDone: () => void; onClose?: () => void; onSecurity?: () => void }) {
+export function ChangePin({ forced, onDone, onClose, onSecurity, onData }: { forced: boolean; onDone: () => void; onClose?: () => void; onSecurity?: () => void; onData?: () => void }) {
   const [pin, setPin] = useState(''); const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 12)
@@ -30,6 +30,7 @@ export function ChangePin({ forced, onDone, onClose, onSecurity }: { forced: boo
         {err && <div style={{ color: 'var(--bad)', fontSize: '.85rem' }} role="alert"><ErrMsg text={err} /></div>}
         <button className="btn primary" disabled={busy || !pin} onClick={save}>{busy ? t('account.saving') : t('account.savePin')}</button>
         {!forced && onSecurity && <button className="btn" onClick={onSecurity}>🔐 {t('account.security')}</button>}
+        {!forced && onData && <button className="btn" onClick={onData} data-action="your-data">📦 {t('data.title')}</button>}
       </div>
     </Overlay>
   )

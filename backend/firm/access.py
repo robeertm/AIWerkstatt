@@ -23,7 +23,7 @@ Rule.__new__.__defaults__ = (None, None)
 # purposes of the fresh confirmation
 PURPOSES = ("release", "settings", "users", "providers", "secrets", "update", "project.delete", "account",
             "factors", "plan.approve", "chief.mode", "chief.proposal", "issue.post", "machine.add",
-            "machine.pair", "knowledge.restore")
+            "machine.pair", "knowledge.restore", "data")
 
 
 def _r(role, kind, confirm=None, area=None):
@@ -115,6 +115,9 @@ RULES = {
     "queue_priority_set": ADMIN_WRITE,
     "pool_slots_set": _r("admin", "write", "settings"),
     "quota_set": _r("admin", "write", "settings"),
+    # export/import of projects, tasks and settings (docs/data-transfer.md): the file holds the whole history
+    "data_export": _r("admin", "write", "data"), "data_download": ADMIN_READ,
+    "data_upload": ADMIN_WRITE, "data_restore": _r("admin", "write", "data"),
     "update_install": _r("admin", "write", "update"),
     "update_cancel": ADMIN_WRITE, "update_status": ADMIN_READ,
     # one-click container update (night update, hold, way back, set up the updater): going back to a version and

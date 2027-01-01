@@ -191,6 +191,8 @@ and merged, and checked before anything is swapped. Keep your own compose change
 an edited `docker-compose.yml` is never overwritten, the update then stops and says so.
 Details: [docs/updater.md](docs/updater.md).
 
+Moving to another machine? **Settings → Your data** saves projects, tasks and settings as one file (without keys) and restores it on a fresh installation: [docs/data-transfer.md](docs/data-transfer.md).
+
 More on the **Updates** page (admins), all of it one click, nothing to copy:
 
 - **Update automatically at night** — off until you switch it on. The stable version then installs by itself

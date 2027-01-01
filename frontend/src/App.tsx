@@ -72,7 +72,9 @@ export default function App() {
   const chiefHome = !!(me && me.logged_in && me.firm?.on && me.firm.features.some((f) => f.key === 'chief' && f.enabled) && me.user.role !== 'guest')
   const settingsOn = !!(me && me.logged_in && me.user.role === 'admin' && settingsOffered(me.setup))
   const machinesOn = !!(me && me.logged_in && me.user.role === 'admin')
-  const route = visibleRoute(rawRoute, firm, chiefHome, settingsOn, machinesOn)
+  // "Your data" (#/settings/data) is for every admin, also where the company part was never touched
+  const dataPage = !!(me && me.logged_in && me.user.role === 'admin') && rawRoute.page === 'settings' && rawRoute.sub[0] === 'data'
+  const route = visibleRoute(rawRoute, firm, chiefHome, settingsOn || dataPage, machinesOn)
   // A new page starts at the top (the hash changes, the browser would keep the old scroll position).
   useEffect(() => { window.scrollTo(0, 0) }, [route.page, route.page === 'project' ? route.id : route.page === 'thread' ? route.tid : route.page === 'firm' ? route.area : route.page === 'settings' ? 'settings' : route.page === 'machines' ? 'machines' : ''])
 
@@ -178,7 +180,8 @@ export default function App() {
       {showUsage && <UsageModal onClose={() => setShowUsage(false)} />}
       {showUsers && isAdmin && <AdminUsersModal meName={user.name} security={!!sec} onClose={() => setShowUsers(false)} />}
       {showAccount && <ChangePin forced={false} onDone={() => { setShowAccount(false); refreshMe() }} onClose={() => setShowAccount(false)}
-        onSecurity={sec ? () => { setShowAccount(false); setShowSecurity(true) } : undefined} />}
+        onSecurity={sec ? () => { setShowAccount(false); setShowSecurity(true) } : undefined}
+        onData={isAdmin ? () => { setShowAccount(false); go({ page: 'settings', sub: ['data'] }) } : undefined} />}
       {showSecurity && sec && <SecurityModal security={sec} onClose={() => setShowSecurity(false)} onChanged={refreshMe} />}
       {!guest && (onboard || showHelp) && !user.must_change && !wizardOpen && <Onboarding onClose={closeOnboard} firm={firm} />}
       {wizardOpen && <SetupWizard secondFactor={sec ? !!user.second_factor : null} onProviders={() => setShowProviders(true)}
