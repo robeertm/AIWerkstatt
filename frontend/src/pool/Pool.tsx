@@ -94,7 +94,7 @@ export function QueueList({ pool, names, reload }: { pool: PoolSnapshot; names: 
               <span className="qbtns" role="group" aria-label={t('pool.priority')}>
                 <button type="button" className="qbtn" disabled={busy} aria-pressed={r.urgent} title={r.urgent ? t('pool.backToNormal') : t('pool.markUrgent')}
                         onClick={() => act(r, r.urgent ? 'normal' : 'urgent')}>⚡</button>
-                <button type="button" className="qbtn" disabled={busy || !r.can_up} title={t('pool.nextTitle')} aria-label={t('pool.next')} onClick={() => act(r, 'front')}>⏫</button>
+                <button type="button" className="qbtn qbtn-next" disabled={busy || !r.can_up} title={t('pool.nextTitle')} aria-label={t('pool.next')} onClick={() => act(r, 'front')}>⏫<span className="qbtn-label">{t('pool.next')}</span></button>
                 <button type="button" className="qbtn" disabled={busy || !r.can_up} title={t('pool.moveUp')} aria-label={t('pool.moveUp')} onClick={() => act(r, 'up')}>▲</button>
                 <button type="button" className="qbtn" disabled={busy || !r.can_down} title={t('pool.moveDown')} aria-label={t('pool.moveDown')} onClick={() => act(r, 'down')}>▼</button>
               </span>

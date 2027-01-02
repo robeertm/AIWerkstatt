@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- Queue on phones: "Next" is now a wide, labelled button and the up and down buttons are larger.
+
 ## 0.89.1 — 2026-12-30
 
 ### Fixed

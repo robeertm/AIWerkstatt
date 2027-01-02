@@ -283,7 +283,11 @@ pre.code { white-space: pre-wrap; word-break: break-word; font-family: ui-monosp
 .qbtn { min-width: 44px; min-height: 44px; padding: 0; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
 .qbtn[aria-pressed="true"] { border-color: var(--warn); background: var(--warn); color: var(--on-status); }
 .qbtn:disabled { opacity: .35; cursor: default; }
+.qbtn-label { display: none; }
 @media (max-width: 560px) {
+  .qbtn { min-width: 56px; }
+  .qbtn-next { flex: 1; white-space: nowrap; }
+  .qbtn-label { display: inline; margin-left: .35rem; }
   .qrow { flex-wrap: wrap; }
   .qmain { flex-basis: calc(100% - 2.6rem); }
   .qbtns { flex-basis: 100%; justify-content: flex-end; }
